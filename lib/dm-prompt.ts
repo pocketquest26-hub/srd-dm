@@ -64,3 +64,43 @@ export function buildSystemPrompt(campaign: Campaign, openingScene: string): str
     openingScene,
   ].join("\n");
 }
+
+/**
+ * The same prompt, split into blocks so the API can cache the parts that rarely change.
+ * Block 1 (rules) and block 2 (character sheet + opening scene) are cached; block 3 changes every turn.
+ */
+export interface SystemBlock {
+  type: "text";
+  text: string;
+  cache_control?: { type: "ephemeral" };
+}
+
+export function buildSystemBlocks(campaign: Campaign, openingScene: string): SystemBlock[] {
+  const situation = campaign.regional_situation;
+  return [
+    { type: "text", text: DM_INSTRUCTIONS, cache_control: { type: "ephemeral" } },
+    {
+      type: "text",
+      text: [
+        "CHARACTER SHEET (current, as JSON)",
+        JSON.stringify(campaign.character_sheet),
+        "",
+        "OPENING SCENE (how this adventure began)",
+        openingScene,
+      ].join("\n"),
+      cache_control: { type: "ephemeral" },
+    },
+    {
+      type: "text",
+      text: [
+        "CAMPAIGN STATE",
+        "(The regional situation is hidden from the player. Use it to drive the world, but do not announce it.)",
+        `Regional situation: ${situation.title}. ${situation.summary}`,
+        `Known threats: ${situation.threats.join("; ")}`,
+        `Current scene: ${campaign.current_scene}`,
+        "Campaign notes (as JSON):",
+        JSON.stringify(campaign.notes),
+      ].join("\n"),
+    },
+  ];
+}

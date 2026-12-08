@@ -10,7 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { applyTurn } from "@/lib/dm-state";
-import { buildSystemPrompt } from "@/lib/dm-prompt";
+import { buildSystemBlocks } from "@/lib/dm-prompt";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
 
 export const runtime = "nodejs";
@@ -18,7 +18,7 @@ export const maxDuration = 60;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const MAX_MESSAGE_LENGTH = 1500;
-const HISTORY_LIMIT = 20; // most recent stored messages sent to the AI
+const HISTORY_LIMIT = 14; // most recent stored messages sent to the AI
 const MAX_STEPS = 8; // dice rolls plus the final report
 const DAILY_PLAYER_MESSAGE_CAP = 300;
 
@@ -34,6 +34,19 @@ const noteItem = {
   },
   required: ["name", "details"],
 };
+
+/** Marks the end of the conversation so far as cacheable; later steps in the same turn re-read it cheaply. */
+function withMessageCache(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const out = [...messages];
+  const last = out[out.length - 1];
+  if (!last || last.role !== "user") return out;
+  const blocks: Anthropic.ContentBlockParam[] =
+    typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...last.content];
+  const i = blocks.length - 1;
+  blocks[i] = { ...blocks[i], cache_control: { type: "ephemeral" } } as Anthropic.ContentBlockParam;
+  out[out.length - 1] = { ...last, content: blocks };
+  return out;
+}
 
 const TOOLS: Anthropic.Tool[] = [
   {
@@ -286,7 +299,7 @@ export async function POST(request: Request) {
 
   // 6. Ask the AI Dungeon Master (it may roll dice first)
   const client = new Anthropic({ apiKey });
-  const system = buildSystemPrompt(campaign, openingScene);
+  const system = buildSystemBlocks(campaign, openingScene);
   const rolls: string[] = [];
   let report: unknown = null;
   let fallbackText = "";
@@ -297,9 +310,18 @@ export async function POST(request: Request) {
         model: MODEL,
         max_tokens: 4000,
         system,
-        messages: conversation,
+        messages: withMessageCache(conversation),
         tools: TOOLS,
       });
+      console.log(
+        "DM usage",
+        JSON.stringify({
+          input: response.usage.input_tokens,
+          cache_read: response.usage.cache_read_input_tokens,
+          cache_write: response.usage.cache_creation_input_tokens,
+          output: response.usage.output_tokens,
+        }),
+      );
 
       const toolUses = response.content.filter(
         (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
