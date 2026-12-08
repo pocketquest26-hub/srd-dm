@@ -1,0 +1,459 @@
+"use client";
+
+import { useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import {
+  ABILITY_KEYS,
+  ABILITY_NAMES,
+  CLASS_IDS,
+  CLASSES,
+  abilityModifier,
+  type AbilityKey,
+  type ClassId,
+} from "@/lib/srd-data";
+import type { Campaign, CampaignMessage } from "@/lib/campaign";
+import {
+  applyLevelUp,
+  describeClassLevels,
+  fixedHp,
+  getClassLevels,
+  levelForXp,
+  multiclassCheck,
+  planLevelUp,
+  type LevelUpChoice,
+} from "@/lib/leveling";
+
+interface Props {
+  campaign: Campaign;
+  onClose: () => void;
+  onDone: (update: { campaign: Campaign; message: CampaignMessage | null }) => void;
+}
+
+interface ReqLine {
+  text: string;
+  met: boolean;
+}
+
+/** Lists every 13+ requirement for taking a level in `target`, each marked met or not. */
+function requirementLines(
+  scores: Record<AbilityKey, number>,
+  held: ClassId[],
+  target: ClassId,
+): ReqLine[] {
+  const lines: ReqLine[] = [];
+  for (const classId of [...held, target]) {
+    const name = CLASSES[classId].name;
+    const abilities = CLASSES[classId].primaryAbilities;
+    if (classId === "fighter" && abilities.length > 1) {
+      lines.push({
+        text: `${name}: ${abilities.map((a) => ABILITY_NAMES[a]).join(" or ")} 13+ (you have ${abilities
+          .map((a) => scores[a])
+          .join(" / ")})`,
+        met: abilities.some((a) => scores[a] >= 13),
+      });
+    } else {
+      for (const a of abilities) {
+        lines.push({
+          text: `${name}: ${ABILITY_NAMES[a]} 13+ (you have ${scores[a]})`,
+          met: scores[a] >= 13,
+        });
+      }
+    }
+  }
+  return lines;
+}
+
+const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+function Chip({
+  selected,
+  disabled,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`rounded-full border px-3 py-2 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
+        selected
+          ? "border-amber-400 bg-amber-400/20 text-amber-100"
+          : "border-neutral-700 bg-neutral-900 text-neutral-200 hover:border-neutral-500"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
+  const sheet = campaign.character_sheet;
+  const scores = {} as Record<AbilityKey, number>;
+  for (const k of ABILITY_KEYS) scores[k] = sheet.abilities[k].score;
+
+  const levels = getClassLevels(sheet);
+  const held = levels.map((l) => l.classId);
+  const conMod = abilityModifier(scores.con);
+  const reachedLevel = levelForXp(sheet.xp);
+
+  const [stage, setStage] = useState<"class" | "details">("class");
+  const [showMulticlass, setShowMulticlass] = useState(false);
+  const [classId, setClassId] = useState<ClassId | null>(null);
+  const [hpMethod, setHpMethod] = useState<"fixed" | "roll">("fixed");
+  const [asiMode, setAsiMode] = useState<"2" | "1-1">("2");
+  const [asiA, setAsiA] = useState<AbilityKey | null>(null);
+  const [asiB, setAsiB] = useState<AbilityKey | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Multiclass options, split by whether the SRD prerequisites are met
+  const others = CLASS_IDS.filter((id) => !held.includes(id));
+  const eligible = others.filter((id) => multiclassCheck(scores, held, id).eligible);
+  const locked = others.filter((id) => !multiclassCheck(scores, held, id).eligible);
+
+  function choose(id: ClassId) {
+    setClassId(id);
+    setAsiA(null);
+    setAsiB(null);
+    setError(null);
+    setStage("details");
+  }
+
+  const plan = classId ? planLevelUp(sheet, classId) : null;
+  const cls = classId ? CLASSES[classId] : null;
+
+  function asiValid(): boolean {
+    if (!plan?.needsAsi) return true;
+    if (asiMode === "2") return asiA !== null && scores[asiA] + 2 <= 20;
+    return (
+      asiA !== null &&
+      asiB !== null &&
+      asiA !== asiB &&
+      scores[asiA] + 1 <= 20 &&
+      scores[asiB] + 1 <= 20
+    );
+  }
+
+  async function confirm() {
+    if (!classId || !cls || !plan) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const choice: LevelUpChoice = { classId, hpMethod };
+      if (hpMethod === "roll") {
+        const buffer = new Uint32Array(1);
+        crypto.getRandomValues(buffer);
+        choice.rolled = (buffer[0] % cls.hitDie) + 1;
+      }
+      if (plan.needsAsi && asiA) {
+        choice.asi = asiMode === "2" ? { [asiA]: 2 } : { [asiA]: 1, ...(asiB ? { [asiB]: 1 } : {}) };
+      }
+
+      const { sheet: newSheet, summary } = applyLevelUp(sheet, choice);
+
+      const notes = {
+        ...campaign.notes,
+        events: [
+          ...(campaign.notes.events ?? []),
+          {
+            title: `Reached level ${newSheet.level}`,
+            details: describeClassLevels(getClassLevels(newSheet)),
+          },
+        ].slice(-200),
+      };
+
+      const supabase = createClient();
+      const { data: updated, error: updateError } = await supabase
+        .from("campaigns")
+        .update({ character_sheet: newSheet, notes, updated_at: new Date().toISOString() })
+        .eq("id", campaign.id)
+        .select("*")
+        .single();
+      if (updateError || !updated) throw new Error(updateError?.message ?? "Could not save your level up.");
+
+      // A short announcement in the story, so the Dungeon Master also sees it
+      const { data: message } = await supabase
+        .from("campaign_messages")
+        .insert({
+          campaign_id: campaign.id,
+          role: "dm",
+          content: `Level up! ${summary.join(" ")}`,
+          rolls: [],
+        })
+        .select("*")
+        .single();
+
+      onDone({ campaign: updated as Campaign, message: (message as CampaignMessage | null) ?? null });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setSaving(false);
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+
+  return (
+    <div className="fixed inset-0 z-40 overflow-y-auto bg-neutral-950 text-neutral-100">
+      <div className="mx-auto max-w-xl px-4 pb-16 pt-4">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-amber-100">Level Up</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="rounded-lg border border-neutral-600 px-3 py-1 text-sm disabled:opacity-40"
+          >
+            Cancel
+          </button>
+        </div>
+
+        <div className="mb-4 rounded-xl border border-amber-400/40 bg-neutral-900 p-4 text-sm">
+          <div className="font-semibold text-amber-100">
+            Level {sheet.level} → {sheet.level + 1}
+          </div>
+          <div className="mt-1 text-neutral-300">
+            Current classes: {describeClassLevels(levels)}. You have {sheet.xp} XP, enough for level {reachedLevel}.
+          </div>
+        </div>
+
+        {stage === "class" && (
+          <div>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+              Level up in your current class
+            </h3>
+            <div className="mb-6 grid gap-3">
+              {levels.map((l) => (
+                <button
+                  key={l.classId}
+                  type="button"
+                  onClick={() => choose(l.classId)}
+                  className="rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-left hover:border-amber-400"
+                >
+                  <div className="font-semibold">
+                    {CLASSES[l.classId].name} {l.level} → {l.level + 1}
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-400">
+                    Hit Point Die: d{CLASSES[l.classId].hitDie} / {CLASSES[l.classId].description}
+                  </p>
+                </button>
+              ))}
+            </div>
+
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Or multiclass</h3>
+            {!showMulticlass ? (
+              <button
+                type="button"
+                onClick={() => setShowMulticlass(true)}
+                className="w-full rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-left hover:border-amber-400"
+              >
+                <div className="font-semibold">Gain a level in a new class</div>
+                <p className="mt-1 text-xs text-neutral-400">
+                  Mix in another class. You need a score of 13 or higher in the primary ability of the new class
+                  and of each class you already have.
+                </p>
+              </button>
+            ) : (
+              <div>
+                <p className="mb-3 text-xs text-neutral-400">
+                  SRD rule: to take a level in a new class, you need a score of at least 13 in the primary
+                  ability of the new class and of your current classes.
+                </p>
+
+                {eligible.length > 0 ? (
+                  <div className="mb-6 grid gap-3">
+                    {eligible.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => choose(id)}
+                        className="rounded-xl border border-neutral-600 bg-neutral-900 p-4 text-left hover:border-amber-400"
+                      >
+                        <div className="font-semibold">{CLASSES[id].name}</div>
+                        <p className="mt-1 text-xs text-neutral-300">
+                          Hit Point Die: d{CLASSES[id].hitDie} / Primary Ability: {CLASSES[id].primaryAbilityNote}
+                        </p>
+                        <p className="mt-1 text-xs text-neutral-400">{CLASSES[id].description}</p>
+                        <p className="mt-2 text-xs text-emerald-400">Prerequisites met</p>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mb-6 rounded-xl border border-neutral-800 bg-neutral-900 p-3 text-sm text-neutral-400">
+                    You don&apos;t meet the prerequisites for any other class yet.
+                  </p>
+                )}
+
+                {locked.length > 0 && (
+                  <>
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                      Prerequisites not met
+                    </h4>
+                    <div className="grid gap-3">
+                      {locked.map((id) => (
+                        <div
+                          key={id}
+                          aria-disabled="true"
+                          className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4"
+                        >
+                          <div className="font-semibold text-neutral-500">{CLASSES[id].name}</div>
+                          <p className="mt-1 text-xs text-neutral-600">
+                            Hit Point Die: d{CLASSES[id].hitDie} / Primary Ability: {CLASSES[id].primaryAbilityNote}
+                          </p>
+                          <ul className="mt-2 space-y-1 text-xs">
+                            {requirementLines(scores, held, id).map((r) => (
+                              <li
+                                key={r.text}
+                                className={
+                                  r.met
+                                    ? "text-neutral-600"
+                                    : "rounded bg-red-500/15 px-2 py-1 font-semibold text-red-400"
+                                }
+                              >
+                                {r.met ? "✓ " : "✗ "}
+                                {r.text}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {stage === "details" && cls && plan && (
+          <div>
+            <div className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+              <div className="font-semibold text-amber-100">
+                {plan.isNewClass
+                  ? `New class: ${cls.name} (level 1)`
+                  : `${cls.name} level ${plan.newClassLevel}`}
+              </div>
+              {plan.isNewClass && (
+                <p className="mt-1 text-xs text-neutral-400">
+                  When you gain your first level in a new class, you gain only some of its starting proficiencies.
+                  Your Hit Points for this level use the normal level-up amount, not the level 1 amount.
+                </p>
+              )}
+              {plan.subclassGained && (
+                <p className="mt-2 text-xs text-neutral-300">
+                  At this level you gain a subclass: {cls.srdSubclass} (the SRD&apos;s subclass for this class).
+                </p>
+              )}
+              {plan.epicBoon && (
+                <p className="mt-2 text-xs text-neutral-300">
+                  At this level you gain an Epic Boon feat. Picking one is not supported yet.
+                </p>
+              )}
+            </div>
+
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Hit Points</h3>
+            <div className="mb-4 flex flex-wrap gap-2">
+              <Chip selected={hpMethod === "fixed"} onClick={() => setHpMethod("fixed")}>
+                Fixed: {fixedHp(cls.hitDie)} {sign(conMod)} Con = +{Math.max(1, fixedHp(cls.hitDie) + conMod)}
+              </Chip>
+              <Chip selected={hpMethod === "roll"} onClick={() => setHpMethod("roll")}>
+                Roll 1d{cls.hitDie} {sign(conMod)} Con
+              </Chip>
+            </div>
+
+            {plan.needsAsi && (
+              <div className="mb-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+                  Ability Score Improvement
+                </h3>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <Chip
+                    selected={asiMode === "2"}
+                    onClick={() => {
+                      setAsiMode("2");
+                      setAsiB(null);
+                    }}
+                  >
+                    +2 to one score
+                  </Chip>
+                  <Chip selected={asiMode === "1-1"} onClick={() => setAsiMode("1-1")}>
+                    +1 to two scores
+                  </Chip>
+                </div>
+
+                <div className="mb-1 text-xs text-neutral-400">
+                  {asiMode === "2" ? "Raise this score by 2" : "Raise this score by 1"}
+                </div>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {ABILITY_KEYS.map((k) => (
+                    <Chip
+                      key={k}
+                      selected={asiA === k}
+                      disabled={scores[k] + (asiMode === "2" ? 2 : 1) > 20 || asiB === k}
+                      onClick={() => setAsiA(k)}
+                    >
+                      {ABILITY_NAMES[k]} {scores[k]} → {scores[k] + (asiMode === "2" ? 2 : 1)}
+                    </Chip>
+                  ))}
+                </div>
+
+                {asiMode === "1-1" && (
+                  <>
+                    <div className="mb-1 text-xs text-neutral-400">And a different score by 1</div>
+                    <div className="flex flex-wrap gap-2">
+                      {ABILITY_KEYS.map((k) => (
+                        <Chip
+                          key={k}
+                          selected={asiB === k}
+                          disabled={scores[k] + 1 > 20 || asiA === k}
+                          onClick={() => setAsiB(k)}
+                        >
+                          {ABILITY_NAMES[k]} {scores[k]} → {scores[k] + 1}
+                        </Chip>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            <p className="mb-4 text-xs text-neutral-500">
+              New class features come from the SRD class table. Detailed feature entries and spell choices are
+              coming in a later update; the Dungeon Master applies them in play for now.
+            </p>
+
+            {error && (
+              <p className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">
+                {error}
+              </p>
+            )}
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setStage("class")}
+                disabled={saving}
+                className="w-1/3 rounded-xl border border-neutral-600 p-3 font-semibold disabled:opacity-40"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={confirm}
+                disabled={saving || !asiValid()}
+                className="w-2/3 rounded-xl bg-amber-400 p-3 font-bold text-neutral-950 disabled:opacity-40"
+              >
+                {saving ? "Leveling up..." : `Level up to ${plan.newTotalLevel}`}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

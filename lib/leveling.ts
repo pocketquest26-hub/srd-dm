@@ -1,0 +1,427 @@
+/**
+ * lib/leveling.ts
+ *
+ * Level advancement and multiclassing, following the SRD 5.2.1 chapter
+ * "Character Creation" (Level Advancement and Multiclassing).
+ *
+ * Not included yet: the full list of class features for every class level,
+ * multiclass starting proficiencies, and general feats other than
+ * Ability Score Improvement. See the notes added to the sheet on level up.
+ */
+
+import {
+  ABILITY_KEYS,
+  ABILITY_NAMES,
+  CLASSES,
+  SKILLS,
+  abilityModifier,
+  proficiencyBonus,
+  type AbilityKey,
+  type ClassId,
+  type SpellLevel,
+  type SpellcastingSection,
+} from "@/lib/srd-data";
+import { SKILL_KEYS } from "@/lib/character-builder";
+import type { ClassLevel, PlaySheet } from "@/lib/campaign";
+
+/* ------------------------------------------------------------------ */
+/* Experience points                                                   */
+/* ------------------------------------------------------------------ */
+
+export const MAX_LEVEL = 20;
+
+/** XP needed for each level (index 0 is level 1). SRD "Character Advancement" table. */
+export const XP_THRESHOLDS = [
+  0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000,
+  195000, 225000, 265000, 305000, 355000,
+];
+
+export function xpForLevel(level: number): number | null {
+  return level >= 1 && level <= MAX_LEVEL ? XP_THRESHOLDS[level - 1] : null;
+}
+
+export function levelForXp(xp: number): number {
+  let level = 1;
+  for (let i = 0; i < MAX_LEVEL; i++) {
+    if (xp >= XP_THRESHOLDS[i]) level = i + 1;
+  }
+  return level;
+}
+
+export function canLevelUp(sheet: PlaySheet): boolean {
+  return sheet.level < MAX_LEVEL && levelForXp(sheet.xp) > sheet.level;
+}
+
+/** Fixed Hit Points per level before the Constitution modifier: Barbarian 7, d10 classes 6, d8 classes 5, d6 classes 4. */
+export function fixedHp(hitDie: number): number {
+  return hitDie / 2 + 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Class levels                                                        */
+/* ------------------------------------------------------------------ */
+
+export function getClassLevels(sheet: PlaySheet): ClassLevel[] {
+  if (sheet.classLevels && sheet.classLevels.length > 0) return sheet.classLevels;
+  return [
+    {
+      classId: sheet.classId,
+      level: sheet.level,
+      ...(sheet.subclass ? { subclass: sheet.subclass } : {}),
+    },
+  ];
+}
+
+export function describeClassLevels(levels: ClassLevel[]): string {
+  return levels.map((l) => `${CLASSES[l.classId].name} ${l.level}`).join(" / ");
+}
+
+/* ------------------------------------------------------------------ */
+/* Multiclass prerequisites                                            */
+/* ------------------------------------------------------------------ */
+
+export interface MulticlassRequirement {
+  classId: ClassId;
+  abilities: AbilityKey[];
+  /** "all": every listed ability needs 13. "any": one of them is enough. */
+  mode: "all" | "any";
+  met: boolean;
+}
+
+/**
+ * SRD: you need a score of at least 13 in the primary ability of the new
+ * class and of every class you already have. Fighter's primary ability is
+ * Strength or Dexterity, so either one counts.
+ */
+export function multiclassCheck(
+  scores: Record<AbilityKey, number>,
+  held: ClassId[],
+  target: ClassId,
+): { eligible: boolean; requirements: MulticlassRequirement[] } {
+  const requirements = [...held, target].map((classId): MulticlassRequirement => {
+    const abilities = CLASSES[classId].primaryAbilities;
+    const mode = classId === "fighter" ? "any" : "all";
+    const met =
+      mode === "any"
+        ? abilities.some((a) => scores[a] >= 13)
+        : abilities.every((a) => scores[a] >= 13);
+    return { classId, abilities, mode, met };
+  });
+  return { eligible: requirements.every((r) => r.met), requirements };
+}
+
+/* ------------------------------------------------------------------ */
+/* Ability Score Improvement levels                                    */
+/* ------------------------------------------------------------------ */
+
+const DEFAULT_ASI_LEVELS = [4, 8, 12, 16];
+const ASI_LEVELS: Partial<Record<ClassId, number[]>> = {
+  fighter: [4, 6, 8, 12, 14, 16],
+  rogue: [4, 8, 10, 12, 16],
+};
+export const EPIC_BOON_LEVEL = 19;
+
+/* ------------------------------------------------------------------ */
+/* Spell slots (SRD Multiclass Spellcaster table and Pact Magic)       */
+/* ------------------------------------------------------------------ */
+
+/** Index 0 is caster level 1. Each row lists slots for spell levels 1, 2, 3, and so on. */
+const MULTICLASS_SLOTS: number[][] = [
+  [2],
+  [3],
+  [4, 2],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 3],
+  [4, 3, 3, 1],
+  [4, 3, 3, 2],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 2, 1, 1],
+];
+
+/** Warlock Pact Magic by Warlock level: number of slots and their spell level. */
+const PACT_SLOTS: { slots: number; level: SpellLevel }[] = [
+  { slots: 1, level: 1 },
+  { slots: 2, level: 1 },
+  { slots: 2, level: 2 },
+  { slots: 2, level: 2 },
+  { slots: 2, level: 3 },
+  { slots: 2, level: 3 },
+  { slots: 2, level: 4 },
+  { slots: 2, level: 4 },
+  { slots: 2, level: 5 },
+  { slots: 2, level: 5 },
+  { slots: 3, level: 5 },
+  { slots: 3, level: 5 },
+  { slots: 3, level: 5 },
+  { slots: 3, level: 5 },
+  { slots: 3, level: 5 },
+  { slots: 3, level: 5 },
+  { slots: 4, level: 5 },
+  { slots: 4, level: 5 },
+  { slots: 4, level: 5 },
+  { slots: 4, level: 5 },
+];
+
+const SPELL_LEVELS: SpellLevel[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/** Total spell slots for the character's class levels. */
+export function computeSlots(levels: ClassLevel[]): Record<SpellLevel, number> {
+  const totals = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 } as Record<SpellLevel, number>;
+
+  // Bard, Cleric, Druid, Sorcerer, Wizard count fully; Paladin and Ranger count half (rounded up).
+  let casterLevel = 0;
+  for (const l of levels) {
+    const type = CLASSES[l.classId].caster;
+    if (type === "full") casterLevel += l.level;
+    if (type === "half") casterLevel += Math.ceil(l.level / 2);
+  }
+  if (casterLevel > 0) {
+    const row = MULTICLASS_SLOTS[Math.min(MAX_LEVEL, casterLevel) - 1];
+    row.forEach((n, i) => {
+      totals[SPELL_LEVELS[i]] = n;
+    });
+  }
+
+  // Pact Magic slots are added on top (they are shared with Spellcasting slots in the SRD).
+  const warlock = levels.find((l) => l.classId === "warlock");
+  if (warlock) {
+    const pact = PACT_SLOTS[Math.min(MAX_LEVEL, warlock.level) - 1];
+    totals[pact.level] += pact.slots;
+  }
+  return totals;
+}
+
+/* ------------------------------------------------------------------ */
+/* Planning and applying a level up                                    */
+/* ------------------------------------------------------------------ */
+
+export interface LevelUpPlan {
+  newTotalLevel: number;
+  newClassLevel: number;
+  isNewClass: boolean;
+  needsAsi: boolean;
+  epicBoon: boolean;
+  subclassGained: boolean;
+  hitDie: 6 | 8 | 10 | 12;
+}
+
+export function planLevelUp(sheet: PlaySheet, classId: ClassId): LevelUpPlan {
+  const existing = getClassLevels(sheet).find((l) => l.classId === classId);
+  const newClassLevel = (existing?.level ?? 0) + 1;
+  const asiLevels = ASI_LEVELS[classId] ?? DEFAULT_ASI_LEVELS;
+  return {
+    newTotalLevel: sheet.level + 1,
+    newClassLevel,
+    isNewClass: !existing,
+    needsAsi: asiLevels.includes(newClassLevel),
+    epicBoon: newClassLevel === EPIC_BOON_LEVEL,
+    subclassGained: newClassLevel === 3,
+    hitDie: CLASSES[classId].hitDie,
+  };
+}
+
+export interface LevelUpChoice {
+  classId: ClassId;
+  hpMethod: "fixed" | "roll";
+  /** The die result when hpMethod is "roll". */
+  rolled?: number;
+  /** Ability increases for Ability Score Improvement, such as { str: 2 } or { str: 1, con: 1 }. */
+  asi?: Partial<Record<AbilityKey, number>>;
+}
+
+const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+function modsOf(sheet: PlaySheet): Record<AbilityKey, number> {
+  const mods = {} as Record<AbilityKey, number>;
+  for (const k of ABILITY_KEYS) mods[k] = abilityModifier(sheet.abilities[k].score);
+  return mods;
+}
+
+/** Armor Class with no armor, including Barbarian and Monk Unarmored Defense. */
+function unarmoredAc(levels: ClassLevel[], mods: Record<AbilityKey, number>): number {
+  const options = [10 + mods.dex];
+  if (levels.some((l) => l.classId === "barbarian")) options.push(10 + mods.dex + mods.con);
+  if (levels.some((l) => l.classId === "monk")) options.push(10 + mods.dex + mods.wis);
+  return Math.max(...options);
+}
+
+/** Applies one level up and returns the new sheet plus a readable summary. Throws if the choice is invalid. */
+export function applyLevelUp(
+  sheet: PlaySheet,
+  choice: LevelUpChoice,
+): { sheet: PlaySheet; summary: string[] } {
+  if (sheet.level >= MAX_LEVEL) throw new Error("This character is already at the maximum level.");
+  if (levelForXp(sheet.xp) <= sheet.level) throw new Error("Not enough experience points for the next level.");
+
+  const plan = planLevelUp(sheet, choice.classId);
+  const cls = CLASSES[choice.classId];
+  const next: PlaySheet = structuredClone(sheet);
+  const summary: string[] = [];
+
+  const oldLevels = getClassLevels(sheet).map((l) => ({ ...l }));
+  const oldMods = modsOf(sheet);
+  const oldBaseAc = unarmoredAc(oldLevels, oldMods);
+
+  // 1. Class and level
+  const levels = getClassLevels(next).map((l) => ({ ...l }));
+  let entry = levels.find((l) => l.classId === choice.classId);
+  if (entry) {
+    entry.level += 1;
+  } else {
+    entry = { classId: choice.classId, level: 1 };
+    levels.push(entry);
+  }
+  next.classLevels = levels;
+  next.level = sheet.level + 1;
+  summary.push(`You are now level ${next.level} (${describeClassLevels(levels)}).`);
+
+  // 2. Hit points and Hit Point Dice
+  let base: number;
+  if (choice.hpMethod === "roll") {
+    const r = Math.trunc(choice.rolled ?? 0);
+    if (r < 1 || r > cls.hitDie) throw new Error("Invalid hit die roll.");
+    base = r;
+  } else {
+    base = fixedHp(cls.hitDie);
+  }
+  const gain = Math.max(1, base + oldMods.con);
+  next.hitPoints.max += gain;
+  next.hitPoints.current += gain;
+  summary.push(
+    `Hit Points +${gain} (${choice.hpMethod === "roll" ? `rolled ${base}` : `fixed ${base}`} ${sign(oldMods.con)} Constitution).`,
+  );
+  const pool = next.hitDice.find((h) => h.die === cls.hitDie);
+  if (pool) pool.total += 1;
+  else next.hitDice.push({ die: cls.hitDie, total: 1, spent: 0 });
+
+  // 3. Ability Score Improvement
+  if (plan.needsAsi) {
+    const asi = choice.asi ?? {};
+    const picked = ABILITY_KEYS.filter((k) => (asi[k] ?? 0) > 0);
+    const total = picked.reduce((sum, k) => sum + (asi[k] ?? 0), 0);
+    if (total !== 2 || picked.length < 1 || picked.length > 2) {
+      throw new Error("Choose your Ability Score Improvement.");
+    }
+    for (const k of picked) {
+      const inc = asi[k] ?? 0;
+      if (next.abilities[k].score + inc > 20) throw new Error(`${ABILITY_NAMES[k]} cannot go above 20.`);
+      next.abilities[k].score += inc;
+    }
+    const text = picked.map((k) => `${ABILITY_NAMES[k]} +${asi[k]}`).join(", ");
+    next.feats.push({
+      name: "Ability Score Improvement",
+      description: `Increased ${text}.`,
+      source: `${cls.name} level ${entry.level}`,
+    });
+    summary.push(`Ability Score Improvement: ${text}.`);
+  }
+
+  // Ability modifiers may have changed
+  for (const k of ABILITY_KEYS) next.abilities[k].modifier = abilityModifier(next.abilities[k].score);
+  const conDelta = next.abilities.con.modifier - oldMods.con;
+  if (conDelta !== 0) {
+    const extra = conDelta * next.level;
+    next.hitPoints.max += extra;
+    next.hitPoints.current += extra;
+    summary.push(`Constitution modifier changed: Hit Point maximum ${sign(extra)}.`);
+  }
+
+  // 4. Class features (detailed entries are coming in a later update)
+  if (plan.subclassGained) {
+    entry.subclass = cls.srdSubclass;
+    if (levels[0].classId === entry.classId) next.subclass = cls.srdSubclass;
+    next.classFeatures.push({
+      name: `Subclass: ${cls.srdSubclass}`,
+      description:
+        "The SRD includes this one subclass for the class. Its features are applied by the Dungeon Master in play; a full feature list is coming in a later update.",
+      source: cls.name,
+    });
+    summary.push(`Subclass: ${cls.srdSubclass}.`);
+  }
+  if (plan.epicBoon) {
+    next.classFeatures.push({
+      name: "Epic Boon (level 19)",
+      description:
+        "You gain an Epic Boon feat. Choosing an Epic Boon is not supported yet; the Dungeon Master will record it in play.",
+      source: cls.name,
+    });
+    summary.push("Epic Boon: choosing one is coming in a later update.");
+  }
+  next.classFeatures.push({
+    name: `${cls.name} level ${entry.level}`,
+    description: plan.isNewClass
+      ? "First level in a new class: you gain only some of its starting proficiencies (see the class description in the SRD) and its level 1 features. The Dungeon Master applies them in play; detailed entries are coming in a later update."
+      : "You gain this level's class features from the SRD class table. The Dungeon Master applies them in play; detailed entries are coming in a later update.",
+    source: cls.name,
+  });
+  summary.push(`New ${cls.name} features for level ${entry.level} come from the SRD class table (detailed entries coming later).`);
+
+  // 5. Proficiency Bonus and everything that uses it
+  const pb = proficiencyBonus(next.level);
+  next.proficiencyBonus = pb;
+  for (const k of ABILITY_KEYS) {
+    const a = next.abilities[k];
+    a.saveBonus = a.modifier + (a.saveProficient ? pb : 0);
+  }
+  for (const k of SKILL_KEYS) {
+    const s = next.skills[k];
+    s.bonus =
+      next.abilities[SKILLS[k].ability].modifier + (s.proficient ? pb : 0) + (s.expertise ? pb : 0);
+  }
+  next.passivePerception = 10 + next.skills.perception.bonus;
+  next.passiveInsight = 10 + next.skills.insight.bonus;
+  next.passiveInvestigation = 10 + next.skills.investigation.bonus;
+  next.initiative = next.abilities.dex.modifier + (next.feats.some((f) => f.name === "Alert") ? pb : 0);
+  for (const attack of next.attacks) {
+    if (attack.name === "Unarmed Strike") {
+      attack.attackBonusOrSaveDC = sign(next.abilities.str.modifier + pb);
+      attack.damage = `${Math.max(1, 1 + next.abilities.str.modifier)}`;
+    }
+  }
+
+  // Armor Class: only recalculated when it was the plain unarmored value
+  if (sheet.armorClass === oldBaseAc) {
+    next.armorClass = unarmoredAc(levels, modsOf(next));
+  }
+
+  // Spellcasting
+  const casterClasses = levels.filter((l) => CLASSES[l.classId].caster !== "none");
+  if (casterClasses.length > 0) {
+    const totals = computeSlots(levels);
+    const slots = {} as SpellcastingSection["slots"];
+    for (const lvl of SPELL_LEVELS) {
+      const expended = next.spellcasting?.slots[lvl]?.expended ?? 0;
+      slots[lvl] = { total: totals[lvl], expended: Math.min(expended, totals[lvl]) };
+    }
+    const ability: AbilityKey =
+      next.spellcasting?.ability ?? CLASSES[casterClasses[0].classId].spellcastingAbility ?? "int";
+    const mod = next.abilities[ability].modifier;
+    next.spellcasting = {
+      ability,
+      modifier: mod,
+      saveDC: 8 + pb + mod,
+      attackBonus: pb + mod,
+      slots,
+      spells: next.spellcasting?.spells ?? [],
+    };
+    summary.push("Spell slots updated using the SRD tables.");
+  } else if (next.spellcasting) {
+    const mod = next.abilities[next.spellcasting.ability].modifier;
+    next.spellcasting.modifier = mod;
+    next.spellcasting.saveDC = 8 + pb + mod;
+    next.spellcasting.attackBonus = pb + mod;
+  }
+
+  return { sheet: next, summary };
+}

@@ -1,0 +1,387 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import SheetView from "@/components/SheetView";
+import LevelUpModal from "@/components/LevelUpModal";
+import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
+import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
+
+type Tab = "adventure" | "notes";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "adventure", label: "Adventure" },
+  { id: "notes", label: "Notes" },
+];
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function NoteList({ title, empty, entries }: { title: string; empty: string; entries: NoteEntry[] }) {
+  return (
+    <Panel title={title}>
+      {entries.length === 0 ? (
+        <p className="text-sm text-neutral-500">{empty}</p>
+      ) : (
+        <ul className="space-y-2 text-sm text-neutral-300">
+          {entries.map((e, i) => (
+            <li key={`${e.title}-${i}`}>
+              <span className="font-medium text-neutral-100">{e.title}</span>
+              {e.details ? `: ${e.details}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/** Splits narration so that rolls wrapped in the special markers can be styled. */
+function renderNarration(text: string): ReactNode[] {
+  return text.split(/(\u27E6[^\u27E7]*\u27E7)/g).map((part, i) =>
+    part.startsWith("\u27E6") ? (
+      <span
+        key={i}
+        className="mx-0.5 inline-block rounded bg-amber-400/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-amber-200"
+      >
+        {part.slice(1, -1)}
+      </span>
+    ) : (
+      <span key={i}>{part}</span>
+    ),
+  );
+}
+
+function DmBubble({ message }: { message: CampaignMessage }) {
+  return (
+    <div>
+      {message.rolls.length > 0 && (
+        <ul className="mb-2 space-y-0.5 rounded-lg border border-neutral-800 bg-neutral-900 p-2 font-mono text-[11px] text-neutral-400">
+          {message.rolls.map((r, i) => (
+            <li key={`${i}-${r}`}>Roll: {r}</li>
+          ))}
+        </ul>
+      )}
+      <div className="whitespace-pre-wrap rounded-2xl bg-neutral-800 p-4 text-sm leading-relaxed">
+        {renderNarration(message.content)}
+      </div>
+    </div>
+  );
+}
+
+export default function AdventurePage() {
+  const { id } = useParams<{ id: string }>();
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [messages, setMessages] = useState<CampaignMessage[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("adventure");
+  const [showSheet, setShowSheet] = useState(false);
+  const [showLevelUp, setShowLevelUp] = useState(false);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const lastDmRef = useRef<HTMLDivElement>(null);
+  const thinkingRef = useRef<HTMLDivElement>(null);
+  const promptsEndRef = useRef<HTMLDivElement>(null);
+
+  // Load the campaign and the story so far
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const supabase = createClient();
+        const { data: campaignData, error: campaignError } = await supabase
+          .from("campaigns")
+          .select("*")
+          .eq("id", id)
+          .single();
+        if (cancelled) return;
+        if (campaignError) {
+          setLoadError(campaignError.message);
+          return;
+        }
+        const { data: messageData } = await supabase
+          .from("campaign_messages")
+          .select("*")
+          .eq("campaign_id", id)
+          .order("seq", { ascending: true })
+          .limit(300);
+        if (cancelled) return;
+        setCampaign(campaignData as Campaign);
+        setMessages((messageData ?? []) as CampaignMessage[]);
+      } catch (e) {
+        if (!cancelled) setLoadError(e instanceof Error ? e.message : "Could not load this adventure.");
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Top pane: show the start of the newest narration (or the "thinking" line while waiting)
+  useEffect(() => {
+    if (tab !== "adventure") return;
+    if (sending) thinkingRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    else lastDmRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [messages, sending, tab]);
+
+  // Bottom pane: keep your newest prompt in view
+  useEffect(() => {
+    promptsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, tab]);
+
+  async function send() {
+    const text = input.trim();
+    if (!text || sending || !campaign) return;
+
+    setSending(true);
+    setSendError(null);
+    setInput("");
+    const optimistic: CampaignMessage = {
+      id: `local-${Date.now()}`,
+      campaign_id: id,
+      role: "player",
+      content: text,
+      rolls: [],
+      created_at: new Date().toISOString(),
+    };
+    setMessages((m) => [...m, optimistic]);
+
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("You are signed out. Reload the page.");
+
+      const response = await fetch("/api/dm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ campaignId: id, message: text }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "The Dungeon Master could not respond.");
+
+      setMessages((m) => [...m.filter((x) => x.id !== optimistic.id), ...(data.messages as CampaignMessage[])]);
+      setCampaign(data.campaign as Campaign);
+    } catch (e) {
+      setMessages((m) => m.filter((x) => x.id !== optimistic.id));
+      setInput(text);
+      setSendError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (loadError) {
+    return (
+      <main className="mx-auto max-w-xl p-6 text-neutral-100">
+        <p className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">
+          Could not open this adventure: {loadError}
+        </p>
+        <Link href="/create" className="text-amber-300 underline">
+          Create a character
+        </Link>
+      </main>
+    );
+  }
+
+  if (!campaign) {
+    return <main className="mx-auto max-w-xl p-6 text-neutral-400">Loading your adventure...</main>;
+  }
+
+  const sheet = campaign.character_sheet;
+  const levelReady = canLevelUp(sheet);
+  const nextXp = xpForLevel(sheet.level + 1);
+
+  // Top pane shows only the Dungeon Master's narration; bottom pane shows only your prompts.
+  const storedNarration = messages.filter((m) => m.role === "dm");
+  const narration: CampaignMessage[] =
+    storedNarration.length > 0
+      ? storedNarration
+      : [
+          {
+            id: "opening",
+            campaign_id: id,
+            role: "dm",
+            content: campaign.last_narration,
+            rolls: [],
+            created_at: campaign.created_at,
+          },
+        ];
+  const prompts = messages.filter((m) => m.role === "player");
+
+  return (
+    <main className="mx-auto flex h-dvh max-w-xl flex-col text-neutral-100">
+      <header className="shrink-0 border-b border-neutral-800 bg-neutral-950 px-4 pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="truncate text-base font-bold text-amber-100">{sheet.name}</h1>
+          <button
+            type="button"
+            onClick={() => setShowSheet(true)}
+            className="shrink-0 rounded-lg border border-amber-400/60 px-3 py-1 text-xs font-semibold text-amber-100"
+          >
+            View Character Sheet
+          </button>
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-neutral-400">
+          <span>
+            Level {sheet.level} ({describeClassLevels(getClassLevels(sheet))}) / XP {sheet.xp}
+            {nextXp !== null ? ` of ${nextXp}` : ""}
+          </span>
+          {levelReady && (
+            <button
+              type="button"
+              onClick={() => setShowLevelUp(true)}
+              className="shrink-0 animate-pulse rounded-lg bg-amber-400 px-3 py-1 text-xs font-bold text-neutral-950"
+            >
+              Level Up!
+            </button>
+          )}
+        </div>
+        <nav className="mt-2 flex gap-1">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`flex-1 rounded-t-lg px-2 py-2 text-sm font-medium ${
+                tab === t.id ? "bg-neutral-800 text-amber-100" : "text-neutral-400"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      {tab === "adventure" && (
+        <>
+          {/* TOP: Dungeon Master narration */}
+          <section className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <p className="mb-3 text-[10px] uppercase tracking-wide text-neutral-500">
+              Dungeon Master / Current scene: {campaign.current_scene}
+            </p>
+            <div className="space-y-4">
+              {narration.map((m, i) => (
+                <div
+                  key={m.id}
+                  ref={i === narration.length - 1 ? lastDmRef : undefined}
+                  className="scroll-mt-2"
+                >
+                  <DmBubble message={m} />
+                </div>
+              ))}
+              {sending && (
+                <div ref={thinkingRef} className="text-sm italic text-neutral-500">
+                  The Dungeon Master is thinking...
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* BOTTOM: your prompts and the input box */}
+          <section className="flex h-[40dvh] shrink-0 flex-col border-t border-amber-400/30 bg-neutral-950">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              <p className="mb-2 text-[10px] uppercase tracking-wide text-neutral-500">Your prompts</p>
+              {prompts.length === 0 ? (
+                <p className="text-sm text-neutral-500">Type what your character says or does below.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {prompts.map((p) => (
+                    <li
+                      key={p.id}
+                      className="whitespace-pre-wrap rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm leading-relaxed text-amber-50"
+                    >
+                      {p.content}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div ref={promptsEndRef} />
+            </div>
+
+            <div className="shrink-0 border-t border-neutral-800 p-3">
+              {sendError && (
+                <p className="mb-2 rounded-lg border border-red-500/50 bg-red-500/10 p-2 text-xs text-red-200">
+                  {sendError}
+                </p>
+              )}
+              <div className="flex items-end gap-2">
+                <textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                  rows={2}
+                  maxLength={1500}
+                  disabled={sending}
+                  placeholder="What do you do?"
+                  className="flex-1 resize-none rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={send}
+                  disabled={sending || input.trim().length === 0}
+                  className="rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {tab === "notes" && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
+          <NoteList title="Key NPCs" empty="No key NPCs recorded yet." entries={campaign.notes.npcs} />
+          <NoteList title="Items" empty="No notable items recorded yet." entries={campaign.notes.items} />
+          <NoteList title="Events" empty="No events recorded yet." entries={campaign.notes.events} />
+        </div>
+      )}
+
+      {showSheet && (
+        <div className="fixed inset-0 z-30 overflow-y-auto bg-neutral-950">
+          <div className="mx-auto max-w-xl px-4 pb-12 pt-4">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-amber-100">Character Sheet</h2>
+              <button
+                type="button"
+                onClick={() => setShowSheet(false)}
+                className="rounded-lg border border-neutral-600 px-3 py-1 text-sm"
+              >
+                Close
+              </button>
+            </div>
+            <SheetView sheet={campaign.character_sheet} />
+          </div>
+        </div>
+      )}
+      {showLevelUp && (
+        <LevelUpModal
+          campaign={campaign}
+          onClose={() => setShowLevelUp(false)}
+          onDone={({ campaign: updated, message }) => {
+            setCampaign(updated);
+            if (message) setMessages((m) => [...m, message]);
+            setShowLevelUp(false);
+          }}
+        />
+      )}
+    </main>
+  );
+}

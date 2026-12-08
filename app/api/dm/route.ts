@@ -1,0 +1,407 @@
+/**
+ * app/api/dm/route.ts
+ *
+ * One turn of the game: takes the player's message, asks the AI Dungeon Master
+ * to respond (it can roll dice), saves the story and the updated campaign state.
+ */
+
+import Anthropic from "@anthropic-ai/sdk";
+import { createClient } from "@supabase/supabase-js";
+import { randomInt } from "node:crypto";
+import { NextResponse } from "next/server";
+import { applyTurn } from "@/lib/dm-state";
+import { buildSystemPrompt } from "@/lib/dm-prompt";
+import type { Campaign, CampaignMessage } from "@/lib/campaign";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+const MAX_MESSAGE_LENGTH = 1500;
+const HISTORY_LIMIT = 20; // most recent stored messages sent to the AI
+const MAX_STEPS = 8; // dice rolls plus the final report
+const DAILY_PLAYER_MESSAGE_CAP = 300;
+
+/* ------------------------------------------------------------------ */
+/* Tools the AI can use                                                */
+/* ------------------------------------------------------------------ */
+
+const noteItem = {
+  type: "object" as const,
+  properties: {
+    name: { type: "string" },
+    details: { type: "string" },
+  },
+  required: ["name", "details"],
+};
+
+const TOOLS: Anthropic.Tool[] = [
+  {
+    name: "roll_dice",
+    description:
+      "Roll dice for the game. Use this for every attack, check, save, damage roll, and initiative roll. Never invent roll results.",
+    input_schema: {
+      type: "object",
+      properties: {
+        notation: {
+          type: "string",
+          description: "Dice notation such as 1d20+5, 2d6+3, or 1d8. One kind of die per roll.",
+        },
+        mode: {
+          type: "string",
+          enum: ["normal", "advantage", "disadvantage"],
+          description: "Only applies to a single d20 roll.",
+        },
+        reason: { type: "string", description: "What the roll is for, such as Perception check or Goblin attack." },
+      },
+      required: ["notation", "reason"],
+    },
+  },
+  {
+    name: "report_turn",
+    description:
+      "Report the result of this turn. Call this exactly once, last, after any dice rolls. It sends your narration to the player and records what changed.",
+    input_schema: {
+      type: "object",
+      properties: {
+        narration: { type: "string", description: "Your narration and reply to the player." },
+        current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
+        npc_updates: { type: "array", items: noteItem },
+        item_updates: { type: "array", items: noteItem },
+        event_log: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { title: { type: "string" }, details: { type: "string" } },
+            required: ["title", "details"],
+          },
+        },
+        character_changes: {
+          type: "object",
+          properties: {
+            hit_point_change: { type: "integer" },
+            xp_gained: { type: "integer", description: "Experience Points earned this turn." },
+            conditions_added: { type: "array", items: { type: "string" } },
+            conditions_removed: { type: "array", items: { type: "string" } },
+            coin_changes: {
+              type: "object",
+              properties: {
+                cp: { type: "integer" },
+                sp: { type: "integer" },
+                ep: { type: "integer" },
+                gp: { type: "integer" },
+                pp: { type: "integer" },
+              },
+            },
+            equipment_changes: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  action: { type: "string", enum: ["add", "remove", "equip", "unequip"] },
+                  name: { type: "string" },
+                  quantity: { type: "integer" },
+                  slot: { type: "string" },
+                  notes: { type: "string" },
+                },
+                required: ["action", "name"],
+              },
+            },
+            armor_class: { type: "integer" },
+            shield_equipped: { type: "boolean" },
+            appearance_changes: { type: "array", items: { type: "string" } },
+          },
+        },
+      },
+      required: ["narration", "current_scene"],
+    },
+  },
+];
+
+/** Marks where a roll starts and ends inside stored narration, so the page can style it. */
+const ROLL_OPEN = "\u27E6";
+const ROLL_CLOSE = "\u27E7";
+
+interface RollOutcome {
+  /** What the AI is told (it needs the numbers to narrate the result). */
+  summary: string;
+  /** What the player sees inside the narration, such as 4/20+4=8. Null if the roll was invalid. */
+  inline: string | null;
+}
+
+/** Rolls dice with real randomness. */
+function rollDice(input: unknown, token: string): RollOutcome {
+  const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const notation = typeof obj.notation === "string" ? obj.notation.replace(/\s+/g, "").toLowerCase() : "";
+  const mode = obj.mode === "advantage" || obj.mode === "disadvantage" ? obj.mode : "normal";
+  const reason = typeof obj.reason === "string" ? obj.reason.slice(0, 120) : "";
+
+  const match = /^(\d{1,2})d(\d{1,3})([+-]\d{1,3})?$/.exec(notation);
+  if (!match) {
+    return { summary: `Invalid dice notation "${notation}". Use a form like 1d20+5.`, inline: null };
+  }
+
+  const count = Number(match[1]);
+  const sides = Number(match[2]);
+  const modifier = match[3] ? Number(match[3]) : 0;
+  if (count < 1 || count > 20 || sides < 2 || sides > 100) {
+    return { summary: "Dice out of range.", inline: null };
+  }
+
+  const modText = modifier === 0 ? "" : modifier > 0 ? `+${modifier}` : `${modifier}`;
+  const label = reason || notation;
+  const instruction = `Write ${token} in your narration right after the sentence describing the attempt, then narrate the outcome to match this result.`;
+
+  // One d20 with advantage or disadvantage
+  if (mode !== "normal" && count === 1 && sides === 20) {
+    const a = randomInt(1, 21);
+    const b = randomInt(1, 21);
+    const kept = mode === "advantage" ? Math.max(a, b) : Math.min(a, b);
+    const total = kept + modifier;
+    return {
+      summary: `${token} ${label}: d20 with ${mode}, rolled ${a} and ${b}, kept ${kept}${modText} = ${total}. ${instruction}`,
+      inline: `${ROLL_OPEN}${kept}/20${modText}=${total} (${mode}: ${a}, ${b})${ROLL_CLOSE}`,
+    };
+  }
+
+  const dice = Array.from({ length: count }, () => randomInt(1, sides + 1));
+  const sum = dice.reduce((x, y) => x + y, 0);
+  const total = sum + modifier;
+
+  // Single die reads like 4/20+4=8; several dice read like (3+5)/12+3=11
+  const shown = count === 1 ? `${dice[0]}/${sides}` : `(${dice.join("+")})/${count * sides}`;
+  return {
+    summary: `${token} ${label}: ${count}d${sides}${modText} = [${dice.join(", ")}]${modText} = ${total}. ${instruction}`,
+    inline: `${ROLL_OPEN}${shown}${modText}=${total}${ROLL_CLOSE}`,
+  };
+}
+
+/** Swaps {{roll:N}} tokens in the narration for the real rolls, and returns the rolls that were never used. */
+function insertRolls(narration: string, rolls: string[]): { text: string; unused: string[] } {
+  const used = new Set<number>();
+  const text = narration.replace(/\{\{\s*roll:(\d+)\s*\}\}/gi, (_m, n: string) => {
+    const index = Number(n) - 1;
+    if (index >= 0 && index < rolls.length) {
+      used.add(index);
+      return rolls[index];
+    }
+    return "";
+  });
+  return { text, unused: rolls.filter((_r, i) => !used.has(i)) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Route                                                               */
+/* ------------------------------------------------------------------ */
+
+function fail(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status });
+}
+
+export async function POST(request: Request) {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) return fail("The server is missing ANTHROPIC_API_KEY.", 500);
+
+  // 1. Read and check the request
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return fail("Invalid request.", 400);
+  }
+  const input = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const campaignId = typeof input.campaignId === "string" ? input.campaignId : "";
+  const playerText = typeof input.message === "string" ? input.message.trim() : "";
+  if (!campaignId || !playerText) return fail("Missing campaign or message.", 400);
+  if (playerText.length > MAX_MESSAGE_LENGTH) {
+    return fail(`Please keep messages under ${MAX_MESSAGE_LENGTH} characters.`, 400);
+  }
+
+  // 2. Identify the user from their Supabase session token
+  const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return fail("You are signed out. Reload the page.", 401);
+
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
+  const { data: userData, error: userError } = await supabase.auth.getUser(token);
+  if (userError || !userData.user) return fail("You are signed out. Reload the page.", 401);
+  const user = userData.user;
+
+  // 3. Load the campaign (row level security makes sure it belongs to this user)
+  const { data: campaignRow, error: campaignError } = await supabase
+    .from("campaigns")
+    .select("*")
+    .eq("id", campaignId)
+    .single();
+  if (campaignError || !campaignRow) return fail("Adventure not found.", 404);
+  const campaign = campaignRow as Campaign;
+
+  // 4. Simple daily limit to protect your API bill
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { count: recentCount } = await supabase
+    .from("campaign_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("role", "player")
+    .gte("created_at", since);
+  if ((recentCount ?? 0) >= DAILY_PLAYER_MESSAGE_CAP) {
+    return fail("You have reached today's message limit. Please come back tomorrow.", 429);
+  }
+
+  // 5. Load the story so far
+  const { data: recentRows } = await supabase
+    .from("campaign_messages")
+    .select("*")
+    .eq("campaign_id", campaignId)
+    .order("seq", { ascending: false })
+    .limit(HISTORY_LIMIT);
+  const recent = ((recentRows ?? []) as (CampaignMessage & { seq: number })[]).reverse();
+
+  const { data: firstRows } = await supabase
+    .from("campaign_messages")
+    .select("*")
+    .eq("campaign_id", campaignId)
+    .order("seq", { ascending: true })
+    .limit(1);
+  const firstMessage = ((firstRows ?? []) as CampaignMessage[])[0];
+  const hasStoredOpening = firstMessage?.role === "dm";
+  const openingScene = hasStoredOpening ? firstMessage.content : campaign.last_narration;
+
+  // The AI conversation must start with the player, so skip any leading DM messages.
+  const history = [...recent];
+  while (history.length > 0 && history[0].role === "dm") history.shift();
+
+  const conversation: Anthropic.MessageParam[] = [
+    ...history.map<Anthropic.MessageParam>((m) => ({
+      role: m.role === "player" ? "user" : "assistant",
+      content: m.content.replace(/[\u27E6\u27E7]/g, ""),
+    })),
+    { role: "user", content: playerText },
+  ];
+
+  // 6. Ask the AI Dungeon Master (it may roll dice first)
+  const client = new Anthropic({ apiKey });
+  const system = buildSystemPrompt(campaign, openingScene);
+  const rolls: string[] = [];
+  let report: unknown = null;
+  let fallbackText = "";
+
+  try {
+    for (let step = 0; step < MAX_STEPS && report === null; step++) {
+      const response = await client.messages.create({
+        model: MODEL,
+        max_tokens: 4000,
+        system,
+        messages: conversation,
+        tools: TOOLS,
+      });
+
+      const toolUses = response.content.filter(
+        (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
+      );
+      const reportCall = toolUses.find((t) => t.name === "report_turn");
+      const rollCalls = toolUses.filter((t) => t.name === "roll_dice");
+
+      // The normal ending: the AI reported the turn without asking for more dice.
+      if (reportCall && rollCalls.length === 0) {
+        report = reportCall.input;
+        break;
+      }
+
+      conversation.push({ role: "assistant", content: response.content });
+
+      // The AI answered in plain text instead of using the tools: keep it as a backup and ask again.
+      if (toolUses.length === 0) {
+        const plain = response.content
+          .filter((block): block is Anthropic.TextBlock => block.type === "text")
+          .map((block) => block.text)
+          .join("\n")
+          .trim();
+        if (plain) fallbackText = plain;
+        conversation.push({
+          role: "user",
+          content: "Call report_turn now with your narration and any changes. Do not reply with plain text.",
+        });
+        continue;
+      }
+
+      // Answer every tool call: roll the dice, and ask for the report again if it came too early.
+      const results = toolUses.map((t): Anthropic.ToolResultBlockParam => {
+        if (t.name === "roll_dice") {
+          const token = `{{roll:${rolls.length + 1}}}`;
+          const outcome = rollDice(t.input, token);
+          if (!outcome.inline) {
+            return { type: "tool_result", tool_use_id: t.id, content: outcome.summary, is_error: true };
+          }
+          rolls.push(outcome.inline);
+          return { type: "tool_result", tool_use_id: t.id, content: outcome.summary };
+        }
+        if (t.name === "report_turn") {
+          return {
+            type: "tool_result",
+            tool_use_id: t.id,
+            content:
+              "Not recorded: you called report_turn in the same step as dice rolls. Call report_turn again now, using the roll results.",
+            is_error: true,
+          };
+        }
+        return { type: "tool_result", tool_use_id: t.id, content: "Unknown tool.", is_error: true };
+      });
+      conversation.push({ role: "user", content: results });
+    }
+  } catch (e) {
+    const detail = e instanceof Anthropic.APIError ? `(${e.status ?? "error"}: ${e.message})` : "";
+    console.error("Anthropic error", e);
+    return fail(`The Dungeon Master is unavailable right now ${detail}. Please try again.`, 502);
+  }
+
+  // 7. Apply the turn report to the campaign state
+  const turn = applyTurn(
+    campaign,
+    report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null),
+  );
+  if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
+
+  const inserted = insertRolls(turn.narration, rolls);
+  turn.narration = inserted.text;
+
+  const now = new Date().toISOString();
+  const { data: updatedRow, error: updateError } = await supabase
+    .from("campaigns")
+    .update({
+      notes: turn.notes,
+      character_sheet: turn.sheet,
+      current_scene: turn.currentScene,
+      last_narration: turn.narration,
+      updated_at: now,
+    })
+    .eq("id", campaignId)
+    .select("*")
+    .single();
+  if (updateError || !updatedRow) return fail("Could not save the adventure. Please try again.", 500);
+
+  // 8. Save the messages (and the opening scene, the first time)
+  const rows = [
+    ...(hasStoredOpening || recent.length > 0
+      ? []
+      : [{ campaign_id: campaignId, user_id: user.id, role: "dm", content: campaign.last_narration, rolls: [] }]),
+    { campaign_id: campaignId, user_id: user.id, role: "player", content: playerText, rolls: [] },
+    { campaign_id: campaignId, user_id: user.id, role: "dm", content: turn.narration, rolls: inserted.unused },
+  ];
+  const { data: savedMessages, error: messageError } = await supabase
+    .from("campaign_messages")
+    .insert(rows)
+    .select("*");
+  if (messageError) return fail("Could not save the story. Please try again.", 500);
+
+  const messages = ((savedMessages ?? []) as (CampaignMessage & { seq: number })[]).sort(
+    (a, b) => a.seq - b.seq,
+  );
+
+  return NextResponse.json({ campaign: updatedRow, messages });
+}

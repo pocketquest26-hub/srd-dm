@@ -1,0 +1,207 @@
+/**
+ * lib/campaign.ts
+ *
+ * Campaign types, the list of regional situations, and the opening scene.
+ * The regional situations are common fantasy backdrops written for this app.
+ */
+
+import { CLASSES, type ClassId } from "@/lib/srd-data";
+import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
+
+/** One class and how many levels the character has in it. */
+export interface ClassLevel {
+  classId: ClassId;
+  level: number;
+  subclass?: string;
+}
+
+/** The saved sheet plus things that change during play. */
+export type PlaySheet = SavedSheet & {
+  appearanceNotes?: string[];
+  /** Levels in each class. If missing, the character has only their starting class. */
+  classLevels?: ClassLevel[];
+};
+
+export interface RegionalSituation {
+  id: string;
+  title: string;
+  summary: string;
+  threats: string[];
+  /** Short label for where the story opens. */
+  sceneTitle: string;
+  /** Opening narration, written to the player as "you". */
+  narration: string;
+}
+
+export interface NoteEntry {
+  title: string;
+  details: string;
+}
+
+export interface CampaignNotes {
+  npcs: NoteEntry[];
+  items: NoteEntry[];
+  events: NoteEntry[];
+}
+
+export const EMPTY_NOTES: CampaignNotes = { npcs: [], items: [], events: [] };
+
+/** A row in the Supabase "campaigns" table. */
+export interface Campaign {
+  id: string;
+  user_id: string;
+  character_id: string;
+  title: string;
+  character_sheet: PlaySheet;
+  regional_situation: RegionalSituation;
+  notes: CampaignNotes;
+  current_scene: string;
+  last_narration: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A row in the Supabase "campaign_messages" table. */
+export interface CampaignMessage {
+  id: string;
+  campaign_id: string;
+  role: "player" | "dm";
+  content: string;
+  /** Dice results the DM rolled before this narration, as readable lines. */
+  rolls: string[];
+  created_at: string;
+}
+
+export const REGIONAL_SITUATIONS: RegionalSituation[] = [
+  {
+    id: "corrupt-ruler",
+    title: "A Corrupt Local Ruler",
+    summary:
+      "The lord who governs this region taxes the poor, shields smugglers who pay him, and has the local magistrate in his pocket. Honest folk are afraid to speak.",
+    threats: ["Hired guards loyal to the ruler", "Courts that convict on false charges", "Informants in every tavern"],
+    sceneTitle: "A tax checkpoint on the main road",
+    narration:
+      "The road narrows at a stone checkpoint where armed guards wave travelers into a line. A clerk with an ink-stained ledger demands coin from a farmer who clearly has none, and the guards do nothing when he is shoved to the mud. Nobody in the line meets your eyes. When it is your turn, the clerk looks you over and smiles a little too warmly.",
+  },
+  {
+    id: "marauder-bands",
+    title: "Marauder Bands",
+    summary:
+      "Roving bands of armed raiders strike farms and caravans, then vanish into the hills. The region's militia is too thin to answer them all.",
+    threats: ["Night raids on outlying farms", "Ambushes along the trade roads", "A rumored warlord uniting the bands"],
+    sceneTitle: "A burned farmstead at the edge of the hills",
+    narration:
+      "Smoke still curls from the blackened beams of a farmstead beside the road. A few survivors huddle near a well, and a boy points toward the hills where the raiders fled. An older woman grips a rusted pitchfork and looks at you like a last hope she does not quite trust.",
+  },
+  {
+    id: "goblin-orc-pressure",
+    title: "Goblin and Orc Pressure",
+    summary:
+      "Goblin and orc warbands are pushing out of the badlands, raiding border villages and claiming old watchtowers. Something is driving them to move.",
+    threats: ["Goblin ambushes in the woods", "Orc war parties near the border", "A new leader gathering the tribes"],
+    sceneTitle: "A frightened border village at dusk",
+    narration:
+      "Dusk settles over a border village where every door is barred and a lone sentry watches the tree line. Someone has scratched crude warning marks into the village gate, and fresh tracks cross the muddy road, too many and too fast to be a hunting party. A tavern keeper waves you inside and bolts the door behind you.",
+  },
+  {
+    id: "rising-undead",
+    title: "The Dead Are Rising",
+    summary:
+      "Graves are opening across the region and the restless dead wander at night. Priests argue about the cause while the living bury their dead with iron and fear.",
+    threats: ["Skeletons and zombies near graveyards", "A necromancer in hiding", "Haunted roads after dark"],
+    sceneTitle: "A fog-bound graveyard outside town",
+    narration:
+      "Thin fog clings to the old graveyard beside the road, and the earth over several graves has been churned from below. A grave-keeper stands nearby with a lantern and a shaking hand, insisting he saw something walk out last night. The bell in the village chapel tolls once, though no one is there to ring it.",
+  },
+  {
+    id: "territorial-dragon",
+    title: "A Territorial Dragon",
+    summary:
+      "A dragon has claimed the mountains above the region. Livestock vanish, mines have gone silent, and every village wonders whose turn comes next.",
+    threats: ["Sudden aerial attacks", "Cultists and kobolds serving the dragon", "Abandoned mines and scorched passes"],
+    sceneTitle: "A mountain village beneath a scorched ridge",
+    narration:
+      "A great shadow once crossed the sun above this village, and the people have not stopped looking up since. The ridge behind the houses is scorched black, and a half-eaten ox lies in a field no one dares approach. The village elder greets you with tired eyes and asks quietly whether you have come to run or to help.",
+  },
+  {
+    id: "secret-cult",
+    title: "A Secret Cult",
+    summary:
+      "A hidden cult is recruiting among the desperate, and people have begun to vanish. Its true patron and purpose are still a mystery.",
+    threats: ["Cultists posing as ordinary townsfolk", "Disappearances at night", "Strange rituals in forgotten places"],
+    sceneTitle: "A quiet market town with too many missing faces",
+    narration:
+      "The market square is busy but uneasy, and handbills for missing people flutter from posts and doors. A woman presses a worn charm into your hand and whispers that her brother went to a meeting in the old chapel three nights ago. When you look up, a stranger across the square is watching you and slips away into the crowd.",
+  },
+  {
+    id: "blight-and-plague",
+    title: "Blight and Plague",
+    summary:
+      "A wasting sickness spreads through the villages while crops rot in the fields. Some say it is a natural plague, and others whisper that it was sent.",
+    threats: ["Quarantined villages", "Desperate folk hoarding food and medicine", "A hidden source of the blight"],
+    sceneTitle: "A quarantined village road",
+    narration:
+      "Villagers have stacked carts across the road and hung white rags from the fence posts. Behind them, you can see fields turned gray and sunken, and a healer in a cloth mask who raises a hand to stop you. She says the sickness began near the old mill, and nobody who went to look has come back.",
+  },
+  {
+    id: "bandit-road",
+    title: "Bandits on the Trade Road",
+    summary:
+      "Organized bandits control the main trade road and demand tolls from every caravan. Prices climb and travel slows to a crawl.",
+    threats: ["Roadside ambushes", "Bandit scouts in nearby towns", "A hidden fortress or camp"],
+    sceneTitle: "A stalled caravan at a roadside inn",
+    narration:
+      "A line of wagons sits idle in the yard of a roadside inn, and the drivers argue over whether to risk the next stretch of road. A merchant spots you and offers coin for an escort, speaking low so the others will not hear. Across the room, a quiet traveler by the fire has not touched his drink and keeps glancing at the door.",
+  },
+  {
+    id: "noble-feud",
+    title: "A Feud Between Noble Houses",
+    summary:
+      "Two noble houses are one insult away from open war. Commoners are caught between their soldiers, taxes, and schemes.",
+    threats: ["Soldiers from both houses on the roads", "Assassinations and sabotage", "Rumors fed by a third party"],
+    sceneTitle: "A town square divided by two banners",
+    narration:
+      "Two banners hang on opposite sides of the town square, and soldiers in matching colors eye one another across the cobblestones. A merchant mutters that a duel is set for tomorrow, and a young page tugs your sleeve, saying her mistress needs someone who is not sworn to either house. Somewhere nearby a bell begins to ring, and the crowd goes still.",
+  },
+  {
+    id: "fey-encroachment",
+    title: "Fey Encroachment",
+    summary:
+      "The border of an ancient forest is creeping outward, and fey bargains are tempting and trapping travelers. Paths no longer lead where they used to.",
+    threats: ["Lost travelers and changed roads", "Fey creatures offering dangerous deals", "Villagers who made promises they cannot keep"],
+    sceneTitle: "A forest road that was not here yesterday",
+    narration:
+      "A road of pale stones winds into the trees where a farmer swears there was only a field yesterday. Tiny lights drift between the trunks, and the villagers behind you refuse to step past the first marker stone. A voice from the leaves says your name kindly, as if it has been waiting a long time.",
+  },
+  {
+    id: "awakened-ruins",
+    title: "Awakening Ruins",
+    summary:
+      "An earthquake has split open an ancient ruin, drawing treasure hunters and stirring things best left asleep.",
+    threats: ["Monsters spilling from the ruin", "Rival treasure hunters", "An ancient guardian or curse"],
+    sceneTitle: "A camp at the edge of a newly opened ruin",
+    narration:
+      "A torn crater of old stone has opened in the hillside, and tents and campfires crowd its rim. Treasure hunters trade rumors about glowing runes and strange sounds from below, and one of them has not come back up. A weathered scholar spots you and asks whether you are here for gold or for answers.",
+  },
+];
+
+export function pickRandomSituation(): RegionalSituation {
+  return REGIONAL_SITUATIONS[Math.floor(Math.random() * REGIONAL_SITUATIONS.length)];
+}
+
+/** Builds the starting scene label and the opening narration. */
+export function buildOpeningScene(
+  sheet: SavedSheet,
+  situation: RegionalSituation,
+): { currentScene: string; lastNarration: string } {
+  const cls = CLASSES[sheet.classId];
+  const identity = `${speciesLabel(sheet.speciesId, sheet.speciesOptionId)} ${cls.name}`;
+  const article = /^[AEIOU]/i.test(identity) ? "an" : "a";
+
+  const intro = `${sheet.name}, you are ${article} ${identity}, and you have just arrived in a region that is in trouble.`;
+
+  return {
+    currentScene: situation.sceneTitle,
+    lastNarration: `${intro}\n\n${situation.narration}`,
+  };
+}

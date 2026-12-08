@@ -1,0 +1,278 @@
+import type { ReactNode } from "react";
+import {
+  ABILITY_KEYS,
+  ABILITY_NAMES,
+  BACKGROUNDS,
+  CLASSES,
+  SKILLS,
+  SPECIES,
+  type AbilityKey,
+} from "@/lib/srd-data";
+import { SKILL_KEYS, speciesLabel } from "@/lib/character-builder";
+import type { PlaySheet } from "@/lib/campaign";
+
+const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+const pips = (filled: number, total: number) => "●".repeat(filled) + "○".repeat(Math.max(0, total - filled));
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="rounded-lg border border-neutral-800 bg-neutral-950 p-2 text-center">
+      <div className="text-[10px] uppercase tracking-wide text-neutral-400">{label}</div>
+      <div className="text-lg font-bold">{value}</div>
+      {sub && <div className="text-[10px] text-neutral-500">{sub}</div>}
+    </div>
+  );
+}
+
+function FeatureList({ items }: { items: { name: string; description: string; source?: string }[] }) {
+  if (items.length === 0) return <p className="text-sm text-neutral-500">None.</p>;
+  return (
+    <ul className="space-y-2 text-sm text-neutral-300">
+      {items.map((f) => (
+        <li key={f.name}>
+          <span className="font-medium text-neutral-100">{f.name}</span>
+          {f.source ? ` (${f.source})` : ""}: {f.description}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function SheetView({ sheet }: { sheet: PlaySheet }) {
+  const cls = CLASSES[sheet.classId];
+  const bg = BACKGROUNDS[sheet.backgroundId];
+  const species = SPECIES[sheet.speciesId];
+  const sc = sheet.spellcasting;
+  const hitDice = sheet.hitDice[0];
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="mb-4 rounded-xl border border-amber-400/40 bg-neutral-900 p-4">
+        <h2 className="text-2xl font-bold text-amber-100">{sheet.name}</h2>
+        <p className="text-sm text-neutral-300">
+          Level {sheet.level} {sheet.gender} {speciesLabel(sheet.speciesId, sheet.speciesOptionId)} {cls.name}
+        </p>
+        <p className="text-xs text-neutral-400">
+          {bg.name} background / {sheet.size} {species.creatureType} / {sheet.alignment}
+        </p>
+        <p className="mt-1 text-xs text-neutral-500">
+          Experience points: {sheet.xp} / Heroic Inspiration: {sheet.heroicInspiration ? "Yes" : "No"}
+        </p>
+      </div>
+
+      {/* Core combat numbers */}
+      <div className="mb-4 grid grid-cols-3 gap-2">
+        <Stat label="Armor Class" value={sheet.armorClass} sub={sheet.shieldEquipped ? "Shield equipped" : "No shield"} />
+        <Stat label="Initiative" value={fmt(sheet.initiative)} />
+        <Stat label="Speed" value={`${sheet.speed} ft`} />
+        <Stat label="Proficiency" value={fmt(sheet.proficiencyBonus)} />
+        <Stat label="Hit Points" value={`${sheet.hitPoints.current}/${sheet.hitPoints.max}`} sub={`Temp ${sheet.hitPoints.temporary}`} />
+        <Stat
+          label="Hit Dice"
+          value={`${hitDice.total - hitDice.spent}d${hitDice.die}`}
+          sub={`${hitDice.spent} spent`}
+        />
+      </div>
+
+      <Panel title="Death saves, exhaustion, conditions">
+        <p className="text-sm text-neutral-300">
+          Successes {pips(sheet.deathSaves.successes, 3)} / Failures {pips(sheet.deathSaves.failures, 3)}
+        </p>
+        <p className="text-sm text-neutral-300">Exhaustion level: {sheet.exhaustionLevel}</p>
+        <p className="text-sm text-neutral-300">
+          Conditions: {sheet.conditions.length ? sheet.conditions.join(", ") : "None"}
+        </p>
+      </Panel>
+
+      {/* Abilities with saving throws and their skills */}
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+        Ability scores, saving throws, and skills
+      </h3>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        {ABILITY_KEYS.map((k: AbilityKey) => {
+          const a = sheet.abilities[k];
+          const skills = SKILL_KEYS.filter((s) => SKILLS[s].ability === k);
+          return (
+            <div key={k} className="rounded-xl border border-neutral-800 bg-neutral-900 p-3">
+              <div className="flex items-baseline justify-between">
+                <span className="font-semibold">{ABILITY_NAMES[k]}</span>
+                <span className="text-2xl font-bold">{a.score}</span>
+              </div>
+              <div className="text-xs text-neutral-400">Modifier {fmt(a.modifier)}</div>
+              <ul className="mt-2 space-y-1 text-sm">
+                <li className={`flex justify-between ${a.saveProficient ? "text-amber-100" : "text-neutral-400"}`}>
+                  <span>
+                    {a.saveProficient ? "● " : "○ "}Saving Throw
+                  </span>
+                  <span>{fmt(a.saveBonus)}</span>
+                </li>
+                {skills.map((s) => {
+                  const sk = sheet.skills[s];
+                  return (
+                    <li
+                      key={s}
+                      className={`flex justify-between ${sk.proficient ? "text-amber-100" : "text-neutral-400"}`}
+                    >
+                      <span>
+                        {sk.expertise ? "◆ " : sk.proficient ? "● " : "○ "}
+                        {SKILLS[s].name}
+                      </span>
+                      <span>{fmt(sk.bonus)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mb-4 text-xs text-neutral-500">● proficient / ◆ expertise / ○ not proficient</p>
+
+      <Panel title="Passive scores, senses, resistances">
+        <p className="text-sm text-neutral-300">
+          Passive Perception {sheet.passivePerception} / Insight {sheet.passiveInsight} / Investigation{" "}
+          {sheet.passiveInvestigation}
+        </p>
+        <p className="text-sm text-neutral-300">Senses: {sheet.senses.length ? sheet.senses.join(", ") : "None special"}</p>
+        <p className="text-sm text-neutral-300">
+          Resistances: {sheet.resistances.length ? sheet.resistances.join(", ") : "None"}
+        </p>
+      </Panel>
+
+      <Panel title="Weapons and damage">
+        <ul className="space-y-1 text-sm text-neutral-300">
+          {sheet.attacks.map((a) => (
+            <li key={a.name}>
+              {a.name}: {a.attackBonusOrSaveDC} to hit, {a.damage} {a.damageType}
+              {a.mastery ? ` / Mastery: ${a.mastery}` : ""}
+              {a.notes ? ` / ${a.notes}` : ""}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-sm text-neutral-300">
+          Weapon Mastery: {sheet.weaponMasteries.length ? sheet.weaponMasteries.join(", ") : "None chosen yet"}
+        </p>
+      </Panel>
+
+      <Panel title="Class features">
+        <FeatureList items={sheet.classFeatures} />
+      </Panel>
+
+      <Panel title="Species traits">
+        <FeatureList items={sheet.speciesTraits} />
+      </Panel>
+
+      <Panel title="Feats">
+        <FeatureList items={sheet.feats} />
+      </Panel>
+
+      <Panel title="Equipment training and proficiencies">
+        <p className="text-sm text-neutral-300">
+          Armor training: Light {sheet.armorTraining.light ? "●" : "○"} / Medium{" "}
+          {sheet.armorTraining.medium ? "●" : "○"} / Heavy {sheet.armorTraining.heavy ? "●" : "○"} / Shields{" "}
+          {sheet.armorTraining.shields ? "●" : "○"}
+        </p>
+        <p className="text-sm text-neutral-300">Weapons: {sheet.weaponProficiencies.join(", ")}</p>
+        <p className="text-sm text-neutral-300">Tools: {sheet.toolProficiencies.join(", ")}</p>
+      </Panel>
+
+      <Panel title="Equipment">
+        {sheet.equipment.length ? (
+          <ul className="space-y-1 text-sm text-neutral-300">
+            {sheet.equipment.map((e) => (
+              <li key={e.name}>
+                {e.equipped ? "● " : "○ "}
+                {e.name}
+                {e.quantity > 1 ? ` x${e.quantity}` : ""}
+                {e.notes ? ` (${e.notes})` : ""}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-neutral-300">No gear.</p>
+        )}
+        <p className="mt-1 text-xs text-neutral-500">● equipped / ○ carried</p>
+        <p className="mt-2 text-sm text-neutral-300">
+          Magic item attunement: {sheet.attunedItems.length} of 3
+          {sheet.attunedItems.length ? ` (${sheet.attunedItems.join(", ")})` : ""}
+        </p>
+        <p className="mt-2 text-sm text-neutral-300">
+          Coins: CP {sheet.coins.cp} / SP {sheet.coins.sp} / EP {sheet.coins.ep} / GP {sheet.coins.gp} / PP{" "}
+          {sheet.coins.pp}
+        </p>
+        <p className="mt-1 text-xs text-neutral-500">
+          Armor Class assumes no armor. Class starting equipment comes in a later phase.
+        </p>
+      </Panel>
+
+      {sc && (
+        <Panel title="Spellcasting">
+          <p className="text-sm text-neutral-300">
+            Ability: {ABILITY_NAMES[sc.ability]} / Modifier {fmt(sc.modifier)} / Save DC {sc.saveDC} / Attack{" "}
+            {fmt(sc.attackBonus)}
+          </p>
+          <ul className="mt-1 text-sm text-neutral-300">
+            {([1, 2, 3, 4, 5, 6, 7, 8, 9] as const)
+              .filter((l) => sc.slots[l].total > 0)
+              .map((l) => (
+                <li key={l}>
+                  Level {l} slots: {pips(sc.slots[l].total - sc.slots[l].expended, sc.slots[l].total)} (
+                  {sc.slots[l].total - sc.slots[l].expended} of {sc.slots[l].total} available)
+                </li>
+              ))}
+          </ul>
+          {sc.spells.length > 0 && (
+            <ul className="mt-2 space-y-1 text-sm text-neutral-300">
+              {sc.spells.map((sp) => (
+                <li key={`${sp.level}-${sp.name}`}>
+                  {sp.level === 0 ? "Cantrip" : `Level ${sp.level}`}: {sp.name}
+                  {sp.notes ? ` (${sp.notes})` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+          {cls.caster !== "none" && (
+            <p className="mt-2 text-xs text-neutral-500">Choosing your class spells comes in a later phase.</p>
+          )}
+        </Panel>
+      )}
+
+      <Panel title="Languages">
+        <p className="text-sm text-neutral-300">{sheet.languages.join(", ")} (two more to choose later)</p>
+      </Panel>
+
+      {sheet.backstoryAndPersonality && (
+        <Panel title="Backstory and personality">
+          <p className="whitespace-pre-wrap text-sm text-neutral-300">{sheet.backstoryAndPersonality}</p>
+        </Panel>
+      )}
+      {(sheet.appearance || (sheet.appearanceNotes?.length ?? 0) > 0) && (
+        <Panel title="Appearance">
+          {sheet.appearance && (
+            <p className="whitespace-pre-wrap text-sm text-neutral-300">{sheet.appearance}</p>
+          )}
+          {sheet.appearanceNotes && sheet.appearanceNotes.length > 0 && (
+            <div className="mt-3">
+              <div className="text-xs uppercase tracking-wide text-neutral-400">Changes since creation</div>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-neutral-300">
+                {sheet.appearanceNotes.map((n, i) => (
+                  <li key={`${i}-${n}`}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
