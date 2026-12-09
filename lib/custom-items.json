@@ -132,7 +132,7 @@
   "category": "Tattoo",
   "rarity": "very rare",
   "attunement": true,
-  "description": "Up to 3 times per Long Rest, when you hit a creature with a weapon attack, you can regain Hit Points equal to half the damage you dealt (rounded down). It does not work on constructs or undead. (Healing strength of the Vampiric Touch spell.)",
+  "description": "Up to 3 times per Long Rest, when you hit a creature with a weapon attack, you can regain Hit Points equal to half the damage you dealt (rounded down). Like the Vampiric Touch spell it is based on, it has no exception for constructs or undead.",
   "source": "PocketQuest original"
  },
  {
