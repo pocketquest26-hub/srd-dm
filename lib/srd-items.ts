@@ -53,3 +53,6 @@ export function customItemDetails(): string {
     (i) => `${i.name} (${i.rarity || "varies"}${i.attunement ? ", requires attunement" : ""}): ${i.description}`,
   ).join("\n");
 }
+
+/** The owner's tattoo items (category "Tattoo"). They are bought from a tattooist and cost extra. */
+export const TATTOO_ITEMS: SrdMagicItem[] = CUSTOM_ITEMS.filter((i) => i.category.toLowerCase() === "tattoo");

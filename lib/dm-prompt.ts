@@ -6,7 +6,7 @@
  */
 
 import type { Campaign } from "@/lib/campaign";
-import { CUSTOM_ITEMS, MAGIC_ITEMS_LOADED, customItemDetails, magicItemPromptList } from "@/lib/srd-items";
+import { CUSTOM_ITEMS, TATTOO_ITEMS, MAGIC_ITEMS_LOADED, customItemDetails, magicItemPromptList } from "@/lib/srd-items";
 import { clockPromptLines, getClock } from "@/lib/world-clock";
 import { resourcesPromptLine } from "@/lib/resources";
 
@@ -52,6 +52,9 @@ ${MAGIC_ITEMS_LOADED ? `MAGIC ITEMS
 - The only magic items that exist in this game are the ones listed here (grouped by rarity): the SRD 5.2.1 magic items plus any extra items the game's owner has approved. Use these names and rules. Some entries stand for a family (for example "Weapon (+1)" means a +1 weapon of any type, and "Flame Tongue Weapon" means a Flame Tongue in any suitable weapon type). Potions of Healing and Spell Scrolls, which the SRD lists with its ordinary equipment, also exist. Never invent other magic items, and if the player asks for one that is not listed, say it does not exist in this world. Match rarity to the character's level and the danger overcome, and give magic items out sparingly.
 ${magicItemPromptList()}
 ${CUSTOM_ITEMS.length > 0 ? `\nRules for the owner's extra items (not in the SRD):\n${customItemDetails()}\n` : ""}
+` : ""}${TATTOO_ITEMS.length > 0 ? `MAGIC TATTOOS
+- The items in the owner's extra list with the category Tattoo are magic tattoos. They are not carried or worn: a skilled tattooist inks them onto the character's skin, which takes a few hours and only a tattooist (an NPC with the right skill) can do. Because a tattoo is permanent and takes special ink and skill, it always costs noticeably more than a comparable carried item: charge about one and a half times the normal price for an equivalent magic item of the same rarity, and make good tattooists hard to find in small places. Tattoos follow the attunement rules in their own description.
+
 ` : ""}COMBAT AND INITIATIVE
 - Whenever combat begins, roll Initiative (a d20 plus Dexterity modifier, plus any Initiative bonuses on the sheet such as Alert) for the character and for every enemy or enemy group with the roll_dice tool, before anyone acts. Remember the order and keep it for the whole fight: turns go from the highest Initiative to the lowest, round after round. Tell the player the order in the narration, for example "Order: you 17, goblins 12, wolf 9". Enemies of the same kind may share one roll. Break ties in the player's favor.
 - AMBUSH (house rule for this game): when the character's side ambushes an enemy that is not aware of them, there is no Initiative roll yet. The player decides who on their side acts and in what order, and they get a free turn (an ambush round) in which the unaware enemies cannot act or react. If the player's side is ambushed instead, the enemies take that free turn first, and you describe it without deciding what the player character does or feels. As soon as the ambush round ends, roll Initiative for everyone as above, and the next round and every round after it follows Initiative order.
