@@ -108,7 +108,7 @@
   "category": "Tattoo",
   "rarity": "very rare",
   "attunement": true,
-  "description": "You can cast Telekinesis at will, but only on objects that are not worn or carried. (Same strength as a Ring of Telekinesis.)",
+  "description": "You can cast Telekinesis at will, following the spell's normal rules (including concentration). The spell has no limit on what it can target, so neither does the tattoo.",
   "source": "PocketQuest original"
  },
  {
