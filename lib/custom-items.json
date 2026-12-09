@@ -164,7 +164,7 @@
   "category": "Tattoo",
   "rarity": "legendary",
   "attunement": true,
-  "description": "Once per turn, when you hit a creature with a weapon attack, you regain Hit Points equal to all of the damage you dealt. It has no exception for constructs or undead.",
+  "description": "The tattoo has 8 charges and regains all expended charges after a Long Rest. When you hit a creature with an attack, you can expend 1 charge to deal an extra 4d6 force damage to it, and you regain Hit Points equal to all of the damage that hit dealt, including the force damage. It has no exception for constructs or undead. Only one charge can be expended per hit.",
   "source": "PocketQuest original"
  }
 ]
