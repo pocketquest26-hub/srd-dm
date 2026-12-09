@@ -15,7 +15,8 @@ if (IF_EMPTY) {
   }
 }
 
-const BASE = "https://api.open5e.com/v2/items/";
+// Open5e keeps magic items on their own endpoint (/v2/items/ holds ordinary equipment).
+const BASE = "https://api.open5e.com/v2/magicitems/";
 const FILTERS = ["document__key=srd-2024", "document__key__iexact=srd-2024"];
 
 const text = (v) => {
@@ -53,12 +54,11 @@ if (rows.length === 0) {
   process.exit(IF_EMPTY ? 0 : 1);
 }
 
-console.log(`Downloaded ${rows.length} SRD items in total (magic and ordinary equipment).`);
+console.log(`Downloaded ${rows.length} SRD magic items.`);
 console.log("Fields on the first item:", Object.keys(rows[0]).join(", "));
 
 // Keep the magic items only. Open5e marks them with is_magic_item; fall back to having a rarity.
-const hasFlag = rows.some((r) => "is_magic_item" in r);
-const magic = rows.filter((r) => (hasFlag ? r.is_magic_item === true : text(r.rarity) !== ""));
+const magic = rows;
 
 const items = magic.map((r) => ({
   name: text(r.name),
@@ -68,7 +68,7 @@ const items = magic.map((r) => ({
   description: text(r.desc),
 }));
 
-writeFileSync("lib/srd-items.json", JSON.stringify(items, null, 1));
+if (items.length > 0) writeFileSync("lib/srd-items.json", JSON.stringify(items, null, 1));
 
 const perRarity = {};
 for (const i of items) perRarity[i.rarity || "unknown"] = (perRarity[i.rarity || "unknown"] ?? 0) + 1;
