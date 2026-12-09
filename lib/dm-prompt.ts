@@ -49,7 +49,7 @@ TIME AND THREATS
 - Life goes on during calm: show the aftermath and the knock-on effects of what the character did (grief, gratitude, rebuilding, shortages, rumors, rivals, changed relationships).
 
 ${MAGIC_ITEMS_LOADED ? `MAGIC ITEMS
-- The only magic items that exist in this game are the ones listed here (grouped by rarity): the SRD 5.2.1 magic items plus any extra items the game's owner has approved. Use these names and rules. Never invent other magic items, and if the player asks for one that is not listed, say it does not exist in this world. Match rarity to the character's level and the danger overcome, and give magic items out sparingly.
+- The only magic items that exist in this game are the ones listed here (grouped by rarity): the SRD 5.2.1 magic items plus any extra items the game's owner has approved. Use these names and rules. Some entries stand for a family (for example "Weapon (+1)" means a +1 weapon of any type, and "Flame Tongue Weapon" means a Flame Tongue in any suitable weapon type). Potions of Healing and Spell Scrolls, which the SRD lists with its ordinary equipment, also exist. Never invent other magic items, and if the player asks for one that is not listed, say it does not exist in this world. Match rarity to the character's level and the danger overcome, and give magic items out sparingly.
 ${magicItemPromptList()}
 ${CUSTOM_ITEMS.length > 0 ? `\nRules for the owner's extra items (not in the SRD):\n${customItemDetails()}\n` : ""}
 ` : ""}COMBAT AND INITIATIVE
