@@ -252,16 +252,10 @@ function OptionsStep({ state, patch }: StepProps) {
                 {t.name}
                 {t.level ? ` (level ${t.level})` : ""}
               </span>
-              : {t.description}
-              {sp.id === "human" && t.name === "Versatile" && (
-                <ul className="mt-2 space-y-2 border-l border-neutral-700 pl-3 text-xs">
-                  {ORIGIN_FEATS.map((f) => (
-                    <li key={f}>
-                      <span className="font-medium text-neutral-100">{f}</span>: {featDescription(f)}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              :{" "}
+              {sp.id === "human" && t.name === "Versatile"
+                ? "You gain an Origin feat of your choice (Skilled is recommended). (Choose below.)"
+                : t.description}
             </li>
           ))}
         </ul>
