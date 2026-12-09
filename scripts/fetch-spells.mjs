@@ -1,6 +1,20 @@
 // Downloads the SRD 5.2.1 spell list from the Open5e API into lib/srd-spells.json.
 // Run once from the project folder:  node scripts/fetch-spells.mjs
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+
+// With --if-empty (used automatically before every build), do nothing if the spells are already
+// downloaded, and never fail the build if the download does not work.
+const IF_EMPTY = process.argv.includes("--if-empty");
+if (IF_EMPTY) {
+  try {
+    if (JSON.parse(readFileSync("lib/srd-spells.json", "utf8")).length > 0) {
+      console.log("SRD spells already downloaded.");
+      process.exit(0);
+    }
+  } catch {
+    // fall through and download
+  }
+}
 
 const BASE = "https://api.open5e.com/v2/spells/";
 const FILTERS = ["document__key=srd-2024", "document__key__iexact=srd-2024"];
@@ -51,7 +65,7 @@ for (const f of FILTERS) {
 }
 if (rows.length === 0) {
   console.error("No spells downloaded. Please send me the messages above.");
-  process.exit(1);
+  process.exit(IF_EMPTY ? 0 : 1);
 }
 
 const spells = rows.map((r) => {
