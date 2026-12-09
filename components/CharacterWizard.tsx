@@ -867,6 +867,11 @@ function AppearanceStep({ state, patch }: StepProps) {
 export default function CharacterWizard() {
   const [state, setState] = useState<WizardState>(initialState);
   const [stepIndex, setStepIndex] = useState(0);
+
+  // Start each new step at the top of the page.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [stepIndex]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
