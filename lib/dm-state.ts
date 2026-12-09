@@ -8,7 +8,7 @@
 
 import type { Campaign, CampaignNotes, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem } from "@/lib/srd-data";
-import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize } from "@/lib/world-clock";
+import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
@@ -180,7 +180,7 @@ export function applyTurn(
 
   const currentScene = text(report.current_scene, 120) || campaign.current_scene;
   // World clock: a pending new development was told to the AI this turn, so clear it first.
-  let clock = { ...getClock(campaign.notes), pendingEvent: undefined };
+  let clock: WorldClock = { ...getClock(campaign.notes), pendingEvent: undefined };
   const size = THREAT_SIZES.includes(report.main_threat_resolved as ThreatSize)
     ? (report.main_threat_resolved as ThreatSize)
     : null;
