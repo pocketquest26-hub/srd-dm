@@ -34,6 +34,8 @@ const RARITY_ORDER = ["common", "uncommon", "rare", "very rare", "legendary", "a
 /** A compact list for the Dungeon Master's instructions: names grouped by rarity. */
 export function magicItemPromptList(): string {
   if (!MAGIC_ITEMS_LOADED) return "";
+  // Safety: a list this long would not be the SRD list and would make every turn expensive.
+  if (MAGIC_ITEMS.length > 600) return "";
   const groups = new Map<string, string[]>();
   for (const i of [...MAGIC_ITEMS, ...CUSTOM_ITEMS]) {
     const r = i.rarity || "varies";

@@ -54,11 +54,19 @@ if (rows.length === 0) {
   process.exit(IF_EMPTY ? 0 : 1);
 }
 
-console.log(`Downloaded ${rows.length} SRD magic items.`);
+console.log(`Downloaded ${rows.length} magic items from all sources (before keeping only SRD 5.2.1).`);
 console.log("Fields on the first item:", Object.keys(rows[0]).join(", "));
 
-// Keep the magic items only. Open5e marks them with is_magic_item; fall back to having a rarity.
-const magic = rows;
+// The server may ignore the document filter, so check each item's own document here and keep only SRD 5.2.1.
+const docKey = (r) => {
+  const d = r.document;
+  const k = typeof d === "string" ? d : (d?.key ?? d?.name ?? d?.url ?? "");
+  return String(k).toLowerCase();
+};
+const perDoc = {};
+for (const r of rows) perDoc[docKey(r) || "unknown"] = (perDoc[docKey(r) || "unknown"] ?? 0) + 1;
+console.log("Items by document:", perDoc);
+const magic = rows.filter((r) => /srd[-_ ]?(5[-_.]?2|2024)/.test(docKey(r)));
 
 const items = magic.map((r) => ({
   name: text(r.name),
