@@ -6,6 +6,7 @@
  */
 
 import type { Campaign } from "@/lib/campaign";
+import { MAGIC_ITEMS_LOADED, magicItemPromptList } from "@/lib/srd-items";
 import { clockPromptLines, getClock } from "@/lib/world-clock";
 import { resourcesPromptLine } from "@/lib/resources";
 
@@ -47,7 +48,11 @@ TIME AND THREATS
 - When the main threat has truly been overcome, report it once with main_threat_resolved, sized by how big it was. After that the game runs a period of calm and later decides when something new begins. During calm, do not invent new threats on your own; follow what the WORLD CLOCK says. Small side quests (clearing a cave of goblins, finding a lost item) are not the main threat and never end or restart the calm.
 - Life goes on during calm: show the aftermath and the knock-on effects of what the character did (grief, gratitude, rebuilding, shortages, rumors, rivals, changed relationships).
 
-COMBAT AND INITIATIVE
+${MAGIC_ITEMS_LOADED ? `MAGIC ITEMS
+- The only magic items that exist in this game are the SRD 5.2.1 magic items listed here (grouped by rarity). Use these names and the SRD rules for them. Never invent other magic items. Match rarity to the character's level and the danger overcome, and give magic items out sparingly.
+${magicItemPromptList()}
+
+` : ""}COMBAT AND INITIATIVE
 - Whenever combat begins, roll Initiative (a d20 plus Dexterity modifier, plus any Initiative bonuses on the sheet such as Alert) for the character and for every enemy or enemy group with the roll_dice tool, before anyone acts. Remember the order and keep it for the whole fight: turns go from the highest Initiative to the lowest, round after round. Tell the player the order in the narration, for example "Order: you 17, goblins 12, wolf 9". Enemies of the same kind may share one roll. Break ties in the player's favor.
 - AMBUSH (house rule for this game): when the character's side ambushes an enemy that is not aware of them, there is no Initiative roll yet. The player decides who on their side acts and in what order, and they get a free turn (an ambush round) in which the unaware enemies cannot act or react. If the player's side is ambushed instead, the enemies take that free turn first, and you describe it without deciding what the player character does or feels. As soon as the ambush round ends, roll Initiative for everyone as above, and the next round and every round after it follows Initiative order.
 - A fight that is not an ambush (both sides notice each other, or it breaks out suddenly) starts with Initiative rolls immediately. Do not make the player wait for the enemies to act first without an Initiative roll. If the fight ends and a new one starts later, roll Initiative again.

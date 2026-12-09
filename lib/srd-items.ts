@@ -1,0 +1,37 @@
+/**
+ * SRD 5.2.1 magic items, downloaded from Open5e into lib/srd-items.json by
+ * scripts/fetch-items.mjs before every build. If the file is empty the game simply
+ * skips the list.
+ */
+
+import raw from "./srd-items.json";
+
+export interface SrdMagicItem {
+  name: string;
+  category: string;
+  rarity: string;
+  attunement: boolean;
+  description: string;
+}
+
+export const MAGIC_ITEMS: SrdMagicItem[] = (raw as SrdMagicItem[])
+  .filter((i) => i && typeof i.name === "string" && i.name.length > 0)
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+export const MAGIC_ITEMS_LOADED = MAGIC_ITEMS.length > 0;
+
+const RARITY_ORDER = ["common", "uncommon", "rare", "very rare", "legendary", "artifact"];
+
+/** A compact list for the Dungeon Master's instructions: names grouped by rarity. */
+export function magicItemPromptList(): string {
+  if (!MAGIC_ITEMS_LOADED) return "";
+  const groups = new Map<string, string[]>();
+  for (const i of MAGIC_ITEMS) {
+    const r = i.rarity || "varies";
+    groups.set(r, [...(groups.get(r) ?? []), i.attunement ? `${i.name} (attunement)` : i.name]);
+  }
+  const keys = [...groups.keys()].sort(
+    (a, b) => (RARITY_ORDER.indexOf(a) + 1 || 99) - (RARITY_ORDER.indexOf(b) + 1 || 99),
+  );
+  return keys.map((k) => `${k}: ${groups.get(k)!.join("; ")}`).join("\n");
+}
