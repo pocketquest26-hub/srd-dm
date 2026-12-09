@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 export default function ResetPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,21 +42,25 @@ export default function ResetPage() {
       ) : (
         <div className="grid gap-3">
           <input
-            type="password"
+            type={showPw ? "text" : "password"}
             autoComplete="new-password"
             placeholder="New password (8 or more characters)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400"
+            className="w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-amber-400"
           />
           <input
-            type="password"
+            type={showPw ? "text" : "password"}
             autoComplete="new-password"
             placeholder="Confirm new password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            className="w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400"
+            className="w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-amber-400"
           />
+          <label className="flex items-center gap-2 text-xs text-neutral-300">
+            <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />
+            Show password while I type
+          </label>
           {error && <p className="text-xs text-red-300">{error}</p>}
           <button
             type="button"

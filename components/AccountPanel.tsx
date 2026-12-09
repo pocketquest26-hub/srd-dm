@@ -7,7 +7,7 @@ type Status = "loading" | "none" | "guest" | "member";
 type Mode = "login" | "create";
 
 const field =
-  "w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400";
+  "w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-amber-400";
 
 export default function AccountPanel() {
   const [status, setStatus] = useState<Status>("loading");
@@ -17,6 +17,7 @@ export default function AccountPanel() {
   const [formEmail, setFormEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -210,7 +211,7 @@ export default function AccountPanel() {
               className={field}
             />
             <input
-              type="password"
+              type={showPw ? "text" : "password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               placeholder="Password (8 or more characters)"
               value={password}
@@ -219,7 +220,7 @@ export default function AccountPanel() {
             />
             {mode === "create" && (
               <input
-                type="password"
+                type={showPw ? "text" : "password"}
                 autoComplete="new-password"
                 placeholder="Confirm password"
                 value={confirm}
@@ -228,6 +229,10 @@ export default function AccountPanel() {
               />
             )}
           </div>
+          <label className="mt-2 flex items-center gap-2 text-xs text-neutral-300">
+            <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />
+            Show password while I type
+          </label>
           {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
           <button
             type="button"
