@@ -1,1 +1,170 @@
-[]
+[
+ {
+  "name": "Ember Mark",
+  "category": "Tattoo",
+  "rarity": "common",
+  "attunement": false,
+  "description": "You can cast the Light cantrip at will.",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Wanderer's Rose",
+  "category": "Tattoo",
+  "rarity": "common",
+  "attunement": false,
+  "description": "You always know which way is north and the time of day.",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Ward of the Oak",
+  "category": "Tattoo",
+  "rarity": "uncommon",
+  "attunement": true,
+  "description": "You gain a +1 bonus to Armor Class and to all saving throws. (Same strength as a Cloak of Protection.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Springheel Rune",
+  "category": "Tattoo",
+  "rarity": "uncommon",
+  "attunement": true,
+  "description": "You can cast Jump on yourself as many times as you like. (Same strength as a Ring of Jumping.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Brawn Brand",
+  "category": "Tattoo",
+  "rarity": "uncommon",
+  "attunement": true,
+  "description": "While you are attuned, your Strength score is 19. This has no effect if your score is already 19 or higher, and it does not stack with other items that set an ability score (only the highest applies). (Same strength as Gauntlets of Ogre Power.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Mind Brand",
+  "category": "Tattoo",
+  "rarity": "uncommon",
+  "attunement": true,
+  "description": "While you are attuned, your Intelligence score is 19. This has no effect if your score is already 19 or higher, and it does not stack with other items that set an ability score (only the highest applies). (Same strength as a Headband of Intellect.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Stoneskin Sigil",
+  "category": "Tattoo",
+  "rarity": "rare",
+  "attunement": true,
+  "description": "You have Resistance to one damage type, chosen when the tattoo is inked. It cannot be changed afterward. (Same strength as a Ring of Resistance.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Storm-Etched Palm",
+  "category": "Tattoo",
+  "rarity": "rare",
+  "attunement": true,
+  "description": "The tattoo has 7 charges. As an action, expend 1 charge to cast Lightning Bolt (save DC 15; each extra charge expended raises the spell level by 1, to a maximum of 7th). It regains 1d6+1 charges at dawn. If you expend its last charge, roll a d20; on a 1 the tattoo fades and is lost. (Same strength as a Wand of Lightning Bolts.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Vigor Brand",
+  "category": "Tattoo",
+  "rarity": "rare",
+  "attunement": true,
+  "description": "While you are attuned, your Constitution score is 19. This has no effect if your score is already 19 or higher, and it does not stack with other items that set an ability score (only the highest applies). (Same strength as an Amulet of Health.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Swiftness Brand",
+  "category": "Tattoo",
+  "rarity": "rare",
+  "attunement": true,
+  "description": "While you are attuned, your Dexterity score is 19. This has no effect if your score is already 19 or higher, and it does not stack with other items that set an ability score (only the highest applies).",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Sage Brand",
+  "category": "Tattoo",
+  "rarity": "rare",
+  "attunement": true,
+  "description": "While you are attuned, your Wisdom score is 19. This has no effect if your score is already 19 or higher, and it does not stack with other items that set an ability score (only the highest applies).",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Charm Brand",
+  "category": "Tattoo",
+  "rarity": "rare",
+  "attunement": true,
+  "description": "While you are attuned, your Charisma score is 19. This has no effect if your score is already 19 or higher, and it does not stack with other items that set an ability score (only the highest applies).",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Phoenix Ink",
+  "category": "Tattoo",
+  "rarity": "very rare",
+  "attunement": true,
+  "description": "You regain 1d6 Hit Points every 10 minutes while you have at least 1 Hit Point. If you lose a body part, it regrows in 1d6+1 days. (Same strength as a Ring of Regeneration.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Puppeteer's Palm",
+  "category": "Tattoo",
+  "rarity": "very rare",
+  "attunement": true,
+  "description": "You can cast Telekinesis at will, but only on objects that are not worn or carried. (Same strength as a Ring of Telekinesis.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Shifting Sigil",
+  "category": "Tattoo",
+  "rarity": "very rare",
+  "attunement": true,
+  "description": "After each Long Rest, choose a damage type. Until your next Long Rest you have Resistance to that damage type. (Stronger than a Ring of Resistance, so it is Very Rare.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Titan's Brand",
+  "category": "Tattoo",
+  "rarity": "very rare",
+  "attunement": true,
+  "description": "While you are attuned, your Strength score is 23. This has no effect if your score is already 23 or higher, and it does not stack with other items that set an ability score (only the highest applies). (Same strength as a Frost Giant or Stone Giant Belt.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Bloodthirst Mark",
+  "category": "Tattoo",
+  "rarity": "very rare",
+  "attunement": true,
+  "description": "Up to 3 times per Long Rest, when you hit a creature with a weapon attack, you can regain Hit Points equal to half the damage you dealt (rounded down). It does not work on constructs or undead. (Healing strength of the Vampiric Touch spell.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Veil of Nothing",
+  "category": "Tattoo",
+  "rarity": "legendary",
+  "attunement": true,
+  "description": "As an action, you become Invisible. The invisibility ends if you attack, cast a spell, or use an action to end it. (Same strength as a Ring of Invisibility.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Heart of the Mountain",
+  "category": "Tattoo",
+  "rarity": "legendary",
+  "attunement": true,
+  "description": "You have Resistance to nonmagical damage. Once per dawn, as an action, you become immune to nonmagical damage for 10 minutes. (Same strength as Armor of Invulnerability.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Storm Giant's Brand",
+  "category": "Tattoo",
+  "rarity": "legendary",
+  "attunement": true,
+  "description": "While you are attuned, your Strength score is 29. This has no effect if your score is already 29 or higher, and it does not stack with other items that set an ability score (only the highest applies). (Same strength as a Storm Giant Belt.)",
+  "source": "PocketQuest original"
+ },
+ {
+  "name": "Crimson Hunger",
+  "category": "Tattoo",
+  "rarity": "legendary",
+  "attunement": true,
+  "description": "Once per turn, when you hit a creature with a weapon attack, you regain Hit Points equal to the damage you dealt. It does not work on constructs or undead. (Stronger than any SRD item, so it is Legendary.)",
+  "source": "PocketQuest original"
+ }
+]
