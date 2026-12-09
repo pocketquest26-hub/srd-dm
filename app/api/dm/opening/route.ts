@@ -10,6 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { buildSystemBlocks, openingRequest } from "@/lib/dm-prompt";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
+import { getClock, TIMES, type TimeOfDay } from "@/lib/world-clock";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -99,17 +100,25 @@ export async function POST(request: Request) {
   // Expected: "SCENE: label" on the first line, then the narration.
   let scene = campaign.current_scene;
   let narration = text;
-  const match = text.match(/^\s*SCENE:\s*(.+?)\s*\n+([\s\S]*)$/i);
+  let time: TimeOfDay | null = null;
+  const match = text.match(/^\s*SCENE:\s*(.+?)\s*\n+(?:\s*TIME:\s*(\w+)\s*\n+)?([\s\S]*)$/i);
   if (match) {
     scene = match[1].slice(0, 120);
-    narration = match[2].trim();
+    const t = (match[2] ?? "").toLowerCase();
+    if (TIMES.includes(t as TimeOfDay)) time = t as TimeOfDay;
+    narration = match[3].trim();
   }
   narration = narration.replace(/[\u27E6\u27E7]/g, "").replace(/\{\{\s*roll:\d+\s*\}\}/gi, "");
   if (narration.length < 40) return fail("The Dungeon Master gave an unusable opening. Please try again.", 502);
 
   const { data: updatedRow, error: updateError } = await supabase
     .from("campaigns")
-    .update({ current_scene: scene, last_narration: narration, updated_at: new Date().toISOString() })
+    .update({
+      current_scene: scene,
+      last_narration: narration,
+      notes: { ...campaign.notes, clock: { ...getClock(campaign.notes), ...(time ? { time } : {}) } },
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", campaignId)
     .select("*")
     .single();

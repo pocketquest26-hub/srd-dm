@@ -8,6 +8,7 @@ import SheetView from "@/components/SheetView";
 import LevelUpModal from "@/components/LevelUpModal";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
+import { formatClock, getClock } from "@/lib/world-clock";
 
 type Tab = "adventure" | "notes";
 
@@ -281,6 +282,7 @@ export default function AdventurePage() {
             </button>
           )}
         </div>
+        <div className="mt-0.5 text-xs text-amber-200/80">{formatClock(getClock(campaign.notes))}</div>
         <nav className="mt-2 flex gap-1">
           {TABS.map((t) => (
             <button

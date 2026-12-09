@@ -8,6 +8,7 @@
 
 import type { Campaign, CampaignNotes, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem } from "@/lib/srd-data";
+import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
@@ -167,17 +168,31 @@ export interface TurnResult {
 }
 
 /** Returns null if the report is unusable (for example, it has no narration). */
-export function applyTurn(campaign: Campaign, report: unknown): TurnResult | null {
+export function applyTurn(
+  campaign: Campaign,
+  report: unknown,
+  rand: (maxExclusive: number) => number,
+): TurnResult | null {
   if (!isRecord(report)) return null;
 
   const narration = text(report.narration, 6000);
   if (!narration) return null;
 
   const currentScene = text(report.current_scene, 120) || campaign.current_scene;
+  // World clock: a pending new development was told to the AI this turn, so clear it first.
+  let clock = { ...getClock(campaign.notes), pendingEvent: undefined };
+  const size = THREAT_SIZES.includes(report.main_threat_resolved as ThreatSize)
+    ? (report.main_threat_resolved as ThreatSize)
+    : null;
+  if (size) clock = resolveThreat(clock, size, rand);
+  const periods = int(report.time_passed_periods);
+  if (periods !== null && periods > 0) clock = advanceClock(clock, periods, rand);
+
   const notes: CampaignNotes = {
     npcs: upsertNotes(campaign.notes.npcs ?? [], report.npc_updates),
     items: upsertNotes(campaign.notes.items ?? [], report.item_updates),
     events: appendEvents(campaign.notes.events ?? [], report.event_log),
+    clock,
   };
   const sheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
 

@@ -79,6 +79,17 @@ const TOOLS: Anthropic.Tool[] = [
       properties: {
         narration: { type: "string", description: "Your narration and reply to the player." },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
+        time_passed_periods: {
+          type: "integer",
+          description:
+            "How much in-game time passed during this turn, in quarter-days (morning, afternoon, evening, night). 0 for most turns; 1 for several hours; 2 for half a day (such as a long rest or a half-day journey); 4 for a full day. Leave out or use 0 if little time passed.",
+        },
+        main_threat_resolved: {
+          type: "string",
+          enum: ["minor", "moderate", "major", "epic"],
+          description:
+            "Set ONLY on the turn the central storyline threat (the enemy or crisis driving the campaign) has truly been overcome. The value is how big that threat was. Never set it for small side quests.",
+        },
         npc_updates: { type: "array", items: noteItem },
         item_updates: { type: "array", items: noteItem },
         event_log: {
@@ -386,6 +397,7 @@ export async function POST(request: Request) {
   const turn = applyTurn(
     campaign,
     report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null),
+    (max) => randomInt(max),
   );
   if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
 

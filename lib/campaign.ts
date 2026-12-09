@@ -7,6 +7,7 @@
 
 import { CLASSES, type ClassId } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
+import type { WorldClock } from "@/lib/world-clock";
 
 /** One class and how many levels the character has in it. */
 export interface ClassLevel {
@@ -42,6 +43,8 @@ export interface CampaignNotes {
   npcs: NoteEntry[];
   items: NoteEntry[];
   events: NoteEntry[];
+  /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
+  clock?: WorldClock;
 }
 
 export const EMPTY_NOTES: CampaignNotes = { npcs: [], items: [], events: [] };
