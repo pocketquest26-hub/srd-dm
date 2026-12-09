@@ -88,6 +88,8 @@ export default function AdventurePage() {
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [openingLoading, setOpeningLoading] = useState(false);
+  const openingStarted = useRef(false);
 
   const lastDmRef = useRef<HTMLDivElement>(null);
   const thinkingRef = useRef<HTMLDivElement>(null);
@@ -128,6 +130,35 @@ export default function AdventurePage() {
     };
   }, [id]);
 
+  // A brand-new adventure has no story yet: ask the Dungeon Master to open it from the backstory.
+  useEffect(() => {
+    if (!campaign || messages.length > 0 || openingStarted.current) return;
+    openingStarted.current = true;
+    async function writeOpening() {
+      setOpeningLoading(true);
+      try {
+        const supabase = createClient();
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) return;
+        const response = await fetch("/api/dm/opening", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ campaignId: id }),
+        });
+        const data = await response.json();
+        if (!response.ok) return;
+        setCampaign(data.campaign as Campaign);
+        setMessages(data.messages as CampaignMessage[]);
+      } catch {
+        // If this fails, the plain starting scene is shown and the game still works.
+      } finally {
+        setOpeningLoading(false);
+      }
+    }
+    writeOpening();
+  }, [campaign, messages.length, id]);
+
   // Top pane: show the start of the newest narration (or the "thinking" line while waiting)
   useEffect(() => {
     if (tab !== "adventure") return;
@@ -142,7 +173,7 @@ export default function AdventurePage() {
 
   async function send() {
     const text = input.trim();
-    if (!text || sending || !campaign) return;
+    if (!text || sending || openingLoading || !campaign) return;
 
     setSending(true);
     setSendError(null);
@@ -208,7 +239,9 @@ export default function AdventurePage() {
   const narration: CampaignMessage[] =
     storedNarration.length > 0
       ? storedNarration
-      : [
+      : openingLoading
+        ? []
+        : [
           {
             id: "opening",
             campaign_id: id,
@@ -281,6 +314,11 @@ export default function AdventurePage() {
                   <DmBubble message={m} />
                 </div>
               ))}
+              {openingLoading && (
+                <div className="text-sm italic text-neutral-500">
+                  The Dungeon Master is setting the scene from your backstory...
+                </div>
+              )}
               {sending && (
                 <div ref={thinkingRef} className="text-sm italic text-neutral-500">
                   The Dungeon Master is thinking...
@@ -328,14 +366,14 @@ export default function AdventurePage() {
                   }}
                   rows={2}
                   maxLength={1500}
-                  disabled={sending}
+                  disabled={sending || openingLoading}
                   placeholder="What do you do?"
                   className="flex-1 resize-none rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60"
                 />
                 <button
                   type="button"
                   onClick={send}
-                  disabled={sending || input.trim().length === 0}
+                  disabled={sending || openingLoading || input.trim().length === 0}
                   className="rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
                 >
                   Send

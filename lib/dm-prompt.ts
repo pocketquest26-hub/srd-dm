@@ -12,7 +12,7 @@ import type { Campaign } from "@/lib/campaign";
  * variable to "rich" for longer, more atmospheric narration. Anything else
  * (or unset) uses the standard style.
  */
-const RICH = (process.env.NARRATION_STYLE || "").toLowerCase() === "rich";
+export const RICH = (process.env.NARRATION_STYLE || "").toLowerCase() === "rich";
 
 const NARRATION_LENGTH_RULE = RICH
   ? `- Write in second person, present tense ("you"). Be richly atmospheric: usually three to five paragraphs, up to about 350 words, not counting the roll tokens. Ground every scene in concrete sensory detail (light, weather, sounds, smells, textures, temperature), name specific objects and landmarks instead of generic ones, and use strong verbs and fresh, original imagery. Give places a mood and history. Let action scenes move with energy: short, hard sentences for impact, longer ones for sweep. Never pad: every sentence should add atmosphere, information, or tension.`
@@ -114,4 +114,26 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string): Sys
       ].join("\n"),
     },
   ];
+}
+
+/**
+ * The one-time request that writes the opening scene from the character's own backstory.
+ * Sent as the user message of a tool-free call, so the reply is plain text.
+ */
+export function openingRequest(): string {
+  const length = RICH ? "about 400 to 500 words" : "about 250 to 350 words";
+  return [
+    "Write the OPENING SCENE of this adventure. This is a special one-time request: do not use any tools, and reply in plain text only, in exactly this format:",
+    "SCENE: <a short label for where and what is happening>",
+    "",
+    "<the narration>",
+    "",
+    "How to write it:",
+    `- Length: ${length}, in second person, present tense.`,
+    "- Start the story at a specific, concrete moment and place taken directly from the character's backstoryAndPersonality (for example, if they lost their home to raiders, begin at the ruins or the graves, not in a tavern). Retell the key parts of their background in the Dungeon Master's voice as part of the scene: what happened, what they carry, and who they are, using their own details and names. Use the character's species, class, background, and appearance where they fit naturally.",
+    "- If the backstory is empty or generic, choose an opening that fits their background and class.",
+    "- Do not invent major events that contradict the backstory. Do not decide the character's feelings or actions beyond what the backstory states.",
+    "- Let the hidden regional situation show up only as something the character can notice, hear, or has already experienced. Never name or summarize it.",
+    "- End on the present moment, with something the world presents to the player, not a list of options. Do not roll dice.",
+  ].join("\n");
 }
