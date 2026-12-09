@@ -5,6 +5,7 @@
  */
 
 import raw from "./srd-items.json";
+import customRaw from "./custom-items.json";
 
 export interface SrdMagicItem {
   name: string;
@@ -14,11 +15,19 @@ export interface SrdMagicItem {
   description: string;
 }
 
+/**
+ * Magic items the game owner has approved from other sources. They are listed in lib/custom-items.json
+ * (name, category, rarity, attunement, description, source) and are allowed in the game next to the SRD items.
+ */
+export const CUSTOM_ITEMS: SrdMagicItem[] = (customRaw as SrdMagicItem[]).filter(
+  (i) => i && typeof i.name === "string" && i.name.length > 0,
+);
+
 export const MAGIC_ITEMS: SrdMagicItem[] = (raw as SrdMagicItem[])
   .filter((i) => i && typeof i.name === "string" && i.name.length > 0)
   .sort((a, b) => a.name.localeCompare(b.name));
 
-export const MAGIC_ITEMS_LOADED = MAGIC_ITEMS.length > 0;
+export const MAGIC_ITEMS_LOADED = MAGIC_ITEMS.length > 0 || CUSTOM_ITEMS.length > 0;
 
 const RARITY_ORDER = ["common", "uncommon", "rare", "very rare", "legendary", "artifact"];
 
@@ -26,7 +35,7 @@ const RARITY_ORDER = ["common", "uncommon", "rare", "very rare", "legendary", "a
 export function magicItemPromptList(): string {
   if (!MAGIC_ITEMS_LOADED) return "";
   const groups = new Map<string, string[]>();
-  for (const i of MAGIC_ITEMS) {
+  for (const i of [...MAGIC_ITEMS, ...CUSTOM_ITEMS]) {
     const r = i.rarity || "varies";
     groups.set(r, [...(groups.get(r) ?? []), i.attunement ? `${i.name} (attunement)` : i.name]);
   }
@@ -34,4 +43,11 @@ export function magicItemPromptList(): string {
     (a, b) => (RARITY_ORDER.indexOf(a) + 1 || 99) - (RARITY_ORDER.indexOf(b) + 1 || 99),
   );
   return keys.map((k) => `${k}: ${groups.get(k)!.join("; ")}`).join("\n");
+}
+
+/** Full rules text for the owner's extra items, because the Dungeon Master cannot look them up in the SRD. */
+export function customItemDetails(): string {
+  return CUSTOM_ITEMS.map(
+    (i) => `${i.name} (${i.rarity || "varies"}${i.attunement ? ", requires attunement" : ""}): ${i.description}`,
+  ).join("\n");
 }
