@@ -16,6 +16,7 @@ export default function AccountPanel() {
   const [mode, setMode] = useState<Mode>("create");
   const [formEmail, setFormEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +61,9 @@ export default function AccountPanel() {
       const mail = formEmail.trim();
       if (!mail || password.length < 8) {
         throw new Error("Enter your email and a password of at least 8 characters.");
+      }
+      if (mode === "create" && password !== confirm) {
+        throw new Error("The two passwords do not match.");
       }
 
       if (mode === "login") {
@@ -123,12 +127,20 @@ export default function AccountPanel() {
 
   if (status === "member") {
     return (
-      <div className="flex w-full max-w-sm flex-col items-center gap-1 text-xs text-neutral-400">
-        <span>Signed in as {email}</span>
-        <button type="button" onClick={logOut} className="underline">
-          Log out
-        </button>
-      </div>
+      <>
+        <p className="text-center text-xs text-neutral-400">
+          Signed in as {email}. You stay signed in on this device until you log out.
+        </p>
+        <div className="fixed inset-x-0 bottom-0 flex justify-center border-t border-neutral-800 bg-neutral-950/95 p-3">
+          <button
+            type="button"
+            onClick={logOut}
+            className="w-full max-w-sm rounded-xl border border-neutral-600 px-6 py-3 font-semibold text-neutral-200"
+          >
+            Log out
+          </button>
+        </div>
+      </>
     );
   }
 
@@ -205,6 +217,16 @@ export default function AccountPanel() {
               onChange={(e) => setPassword(e.target.value)}
               className={field}
             />
+            {mode === "create" && (
+              <input
+                type="password"
+                autoComplete="new-password"
+                placeholder="Confirm password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                className={field}
+              />
+            )}
           </div>
           {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
           <button

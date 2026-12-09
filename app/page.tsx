@@ -4,7 +4,7 @@ import AccountPanel from "@/components/AccountPanel";
 
 export default function Home() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-neutral-950 p-8">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-neutral-950 p-8 pb-28">
       <h1 className="text-center text-5xl font-bold text-amber-100">PocketQuest</h1>
       <ContinueQuest />
       <Link
