@@ -68,13 +68,55 @@ for (const r of rows) perDoc[docKey(r) || "unknown"] = (perDoc[docKey(r) || "unk
 console.log("Items by document:", perDoc);
 const magic = rows.filter((r) => /srd[-_ ]?(5[-_.]?2|2024)/.test(docKey(r)));
 
-const items = magic.map((r) => ({
-  name: text(r.name),
-  category: text(r.category),
-  rarity: text(r.rarity).toLowerCase().replace(/_/g, " "),
-  attunement: Boolean(r.requires_attunement),
-  description: text(r.desc),
-}));
+const WEAPONS = ["battleaxe", "blowgun", "club", "dagger", "dart", "flail", "glaive", "greataxe", "greatclub", "greatsword", "halberd", "hand crossbow", "handaxe", "heavy crossbow", "javelin", "lance", "light crossbow", "light hammer", "longbow", "longsword", "mace", "maul", "morningstar", "musket", "pike", "pistol", "quarterstaff", "rapier", "scimitar", "shortbow", "shortsword", "sickle", "sling", "spear", "trident", "war pick", "warhammer", "whip"];
+const ARMORS = ["breastplate", "chain mail", "chain shirt", "half plate", "half plate armor", "hide armor", "leather armor", "padded", "padded armor", "plate", "plate armor", "ring mail", "scale mail", "splint", "splint armor", "studded leather", "studded leather armor"];
+const byLength = (a, b) => b.length - a.length;
+const W = [...WEAPONS].sort(byLength);
+const A = [...ARMORS].sort(byLength);
+
+// Open5e lists every weapon or armor type as its own entry (for example "Flame Tongue Longsword",
+// "Flame Tongue Rapier"). Collapse those into one item each, so the count and the list are real items.
+function groupKey(name) {
+  let n = name.trim();
+  const plus = n.match(/^(.*?) \(\+(\d)\)$/);
+  if (plus) {
+    const noun = plus[1].toLowerCase();
+    if (WEAPONS.includes(noun)) return `Weapon (+${plus[2]})`;
+    if (ARMORS.includes(noun)) return `Armor (+${plus[2]})`;
+    return n;
+  }
+  n = n.replace(/ \+\d$/, "").replace(/ \([^)]*\)$/, "").trim();
+  const low = n.toLowerCase();
+  for (const noun of W) {
+    if (low.endsWith(` ${noun}`)) return `${n.slice(0, n.length - noun.length - 1)} Weapon`;
+    if (low.startsWith(`${noun} of `)) return `Weapon of ${n.slice(noun.length + 4)}`;
+  }
+  for (const noun of A) {
+    if (low.endsWith(` ${noun}`)) return `${n.slice(0, n.length - noun.length - 1)} Armor`;
+    if (low.startsWith(`${noun} of `)) return `Armor of ${n.slice(noun.length + 4)}`;
+  }
+  return n;
+}
+
+const keys = magic.map((r) => groupKey(text(r.name)));
+const keyCount = {};
+for (const k of keys) keyCount[k] = (keyCount[k] ?? 0) + 1;
+const seen = new Set();
+const items = [];
+magic.forEach((r, idx) => {
+  const key = keys[idx];
+  const name = keyCount[key] > 1 ? key : text(r.name);
+  if (seen.has(name)) return;
+  seen.add(name);
+  items.push({
+    name,
+    category: text(r.category),
+    rarity: text(r.rarity).toLowerCase().replace(/_/g, " "),
+    attunement: Boolean(r.requires_attunement),
+    description: text(r.desc),
+  });
+});
+console.log(`SRD entries before combining variants: ${magic.length}`);
 
 if (items.length > 0) writeFileSync("lib/srd-items.json", JSON.stringify(items, null, 1));
 
