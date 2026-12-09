@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 
 export default function ResetPage() {
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +16,7 @@ export default function ResetPage() {
     setError(null);
     try {
       if (password.length < 8) throw new Error("Use at least 8 characters.");
+      if (password !== confirm) throw new Error("The two passwords do not match.");
       const supabase = createClient();
       const { error: e } = await supabase.auth.updateUser({ password });
       if (e) throw e;
@@ -44,6 +46,14 @@ export default function ResetPage() {
             placeholder="New password (8 or more characters)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            className="w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400"
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder="Confirm new password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
             className="w-full rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400"
           />
           {error && <p className="text-xs text-red-300">{error}</p>}
