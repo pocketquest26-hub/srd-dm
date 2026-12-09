@@ -132,7 +132,7 @@
   "category": "Tattoo",
   "rarity": "very rare",
   "attunement": true,
-  "description": "Up to 3 times per Long Rest, when you hit a creature with a weapon attack, you can regain Hit Points equal to half the damage you dealt (rounded down). Like the Vampiric Touch spell it is based on, it has no exception for constructs or undead.",
+  "description": "Up to 5 times per Long Rest, when you hit a creature with a weapon attack, you can regain Hit Points equal to all of the damage you dealt. It has no exception for constructs or undead.",
   "source": "PocketQuest original"
  },
  {
@@ -164,7 +164,7 @@
   "category": "Tattoo",
   "rarity": "legendary",
   "attunement": true,
-  "description": "Once per turn, when you hit a creature with a weapon attack, you regain Hit Points equal to the damage you dealt. It does not work on constructs or undead. (Stronger than any SRD item, so it is Legendary.)",
+  "description": "Once per turn, when you hit a creature with a weapon attack, you regain Hit Points equal to all of the damage you dealt. It has no exception for constructs or undead.",
   "source": "PocketQuest original"
  }
 ]
