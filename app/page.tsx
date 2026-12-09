@@ -11,7 +11,7 @@ export default function Home() {
         href="/create"
         className="rounded-xl border border-amber-400/60 px-6 py-3 font-semibold text-amber-100"
       >
-        New Quest
+        New Character
       </Link>
       <AccountPanel />
       <Link href="/about" className="text-xs text-neutral-500 underline">

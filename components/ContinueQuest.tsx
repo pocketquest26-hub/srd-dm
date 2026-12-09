@@ -12,6 +12,7 @@ interface QuestSummary {
 
 export default function ContinueQuest() {
   const [quests, setQuests] = useState<QuestSummary[] | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -20,6 +21,7 @@ export default function ContinueQuest() {
         const supabase = createClient();
         // Only look if this browser already has a session. Never creates a new one.
         const { data: sessionData } = await supabase.auth.getSession();
+        if (!cancelled) setIsGuest(Boolean(sessionData.session?.user?.is_anonymous));
         if (!sessionData.session) {
           if (!cancelled) setQuests([]);
           return;
@@ -56,6 +58,12 @@ export default function ContinueQuest() {
       <p className="text-center text-xs text-neutral-400">
         {latest.title.split(":")[0]} / last played {new Date(latest.updated_at).toLocaleDateString()}
       </p>
+      {isGuest && (
+        <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-center text-xs text-amber-100">
+          Your characters are saved to this browser only. Use &quot;Save my account&quot; below
+          to open them on any phone or computer.
+        </p>
+      )}
 
       {others.length > 0 && (
         <details className="w-full text-sm text-neutral-300">
