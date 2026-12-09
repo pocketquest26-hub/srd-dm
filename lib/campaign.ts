@@ -21,6 +21,8 @@ export type PlaySheet = SavedSheet & {
   appearanceNotes?: string[];
   /** Levels in each class. If missing, the character has only their starting class. */
   classLevels?: ClassLevel[];
+  /** How many of each class resource (such as Focus Points) are spent, by resource id. */
+  resourceUsed?: Record<string, number>;
 };
 
 export interface RegionalSituation {

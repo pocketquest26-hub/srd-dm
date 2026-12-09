@@ -7,7 +7,9 @@
  */
 
 import type { Campaign, CampaignNotes, NoteEntry, PlaySheet } from "@/lib/campaign";
-import type { EquipmentItem } from "@/lib/srd-data";
+import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
+import { findResource, resourcesFor } from "@/lib/resources";
+import { getClassLevels } from "@/lib/leveling";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
@@ -149,6 +151,69 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   const ac = int(changes.armor_class);
   if (ac !== null && ac >= 5 && ac <= 30) next.armorClass = ac;
   if (typeof changes.shield_equipped === "boolean") next.shieldEquipped = changes.shield_equipped;
+
+  // Spell slots spent (or given back with a negative count)
+  if (next.spellcasting) {
+    for (const u of list(changes.spell_slots_used)) {
+      if (!isRecord(u)) continue;
+      const level = int(u.level);
+      const count = int(u.count);
+      if (level === null || count === null || level < 1 || level > 9) continue;
+      const slot = next.spellcasting.slots[level as SpellLevel];
+      if (!slot) continue;
+      slot.expended = Math.min(slot.total, Math.max(0, slot.expended + Math.max(-9, Math.min(9, count))));
+    }
+  }
+
+  // Class resources spent (or given back), such as Focus Points
+  for (const u of list(changes.resources_used)) {
+    if (!isRecord(u)) continue;
+    const res = findResource(next, text(u.name, 60));
+    const count = int(u.count);
+    if (!res || count === null) continue;
+    const used = Math.min(res.max, Math.max(0, res.used + Math.max(-20, Math.min(20, count))));
+    next.resourceUsed = { ...(next.resourceUsed ?? {}), [res.id]: used };
+  }
+
+  // Hit Dice spent on a Short Rest
+  const diceSpent = int(changes.hit_dice_spent);
+  if (diceSpent !== null && diceSpent > 0) {
+    let left = Math.min(diceSpent, 20);
+    for (const pool of next.hitDice) {
+      const take = Math.min(left, pool.total - pool.spent);
+      pool.spent += take;
+      left -= take;
+    }
+  }
+
+  // Rests: the game restores everything, not the AI
+  if (changes.rest_taken === "short" || changes.rest_taken === "long") {
+    const long = changes.rest_taken === "long";
+    const used = { ...(next.resourceUsed ?? {}) };
+    for (const r of resourcesFor(next)) {
+      if (long || r.recharge === "short") used[r.id] = 0;
+    }
+    next.resourceUsed = used;
+
+    // Warlock Pact Magic slots come back on a Short Rest (only when Warlock is the character's only spell class).
+    const onlyWarlock = getClassLevels(next).every((c) => c.classId === "warlock");
+    if (next.spellcasting && (long || onlyWarlock)) {
+      for (const l of [1, 2, 3, 4, 5, 6, 7, 8, 9] as const) next.spellcasting.slots[l].expended = 0;
+    }
+
+    if (long) {
+      next.hitPoints.current = next.hitPoints.max;
+      next.hitPoints.temporary = 0;
+      // Regain up to half of your total Hit Dice (at least one).
+      const totalDice = next.hitDice.reduce((sum, p) => sum + p.total, 0);
+      let regain = Math.max(1, Math.floor(totalDice / 2));
+      for (const pool of next.hitDice) {
+        const give = Math.min(regain, pool.spent);
+        pool.spent -= give;
+        regain -= give;
+      }
+    }
+  }
 
   // Appearance changes are kept as a running list on the sheet
   const notes = [...(next.appearanceNotes ?? [])];

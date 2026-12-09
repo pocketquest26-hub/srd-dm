@@ -131,6 +131,36 @@ const TOOLS: Anthropic.Tool[] = [
                 required: ["action", "name"],
               },
             },
+            spell_slots_used: {
+              type: "array",
+              description:
+                "Spell slots spent this turn: one entry per slot, with the slot level used and count 1. Use a negative count to give a slot back. Cantrips use none.",
+              items: {
+                type: "object",
+                properties: { level: { type: "integer" }, count: { type: "integer" } },
+                required: ["level", "count"],
+              },
+            },
+            resources_used: {
+              type: "array",
+              description:
+                "Class resources spent this turn, such as Monk Focus Points (name them, for example Focus Points). Use a negative count to give some back.",
+              items: {
+                type: "object",
+                properties: { name: { type: "string" }, count: { type: "integer" } },
+                required: ["name", "count"],
+              },
+            },
+            hit_dice_spent: {
+              type: "integer",
+              description: "Hit Dice the character spent during a Short Rest this turn.",
+            },
+            rest_taken: {
+              type: "string",
+              enum: ["short", "long"],
+              description:
+                "Set when the character FINISHES a rest this turn. The game then restores spell slots, resources, and (for a long rest) hit points and Hit Dice. Do not also report those yourself.",
+            },
             armor_class: { type: "integer" },
             shield_equipped: { type: "boolean" },
             appearance_changes: { type: "array", items: { type: "string" } },
