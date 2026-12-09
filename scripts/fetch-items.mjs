@@ -81,4 +81,5 @@ if (items.length > 0) writeFileSync("lib/srd-items.json", JSON.stringify(items, 
 const perRarity = {};
 for (const i of items) perRarity[i.rarity || "unknown"] = (perRarity[i.rarity || "unknown"] ?? 0) + 1;
 console.log(`MAGIC ITEM COUNT: ${items.length}`);
+for (let i = 0; i < items.length; i += 60) console.log("NAMES:", items.slice(i, i + 60).map((x) => x.name).join(" | "));
 console.log("By rarity:", perRarity);
