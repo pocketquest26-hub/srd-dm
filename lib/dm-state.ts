@@ -192,6 +192,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     const used = { ...(next.resourceUsed ?? {}) };
     for (const r of resourcesFor(next)) {
       if (long || r.recharge === "short") used[r.id] = 0;
+      else if (r.recharge === "short-one") used[r.id] = Math.max(0, r.used - 1);
     }
     next.resourceUsed = used;
 

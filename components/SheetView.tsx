@@ -10,7 +10,7 @@ import {
 } from "@/lib/srd-data";
 import { SKILL_KEYS, speciesLabel } from "@/lib/character-builder";
 import type { PlaySheet } from "@/lib/campaign";
-import { resourcesFor } from "@/lib/resources";
+import { rechargeLabel, resourcesFor } from "@/lib/resources";
 
 const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 const pips = (filled: number, total: number) => "●".repeat(filled) + "○".repeat(Math.max(0, total - filled));
@@ -221,10 +221,10 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
           <ul className="text-sm text-neutral-300">
             {resourcesFor(sheet).map((r) => (
               <li key={r.id}>
-                {r.name}: {pips(r.max - r.used, r.max)} ({r.max - r.used} of {r.max} available)
+                {r.name}: {r.max <= 12 ? `${pips(r.max - r.used, r.max)} ` : ""}({r.max - r.used} of {r.max} available)
                 <span className="text-xs text-neutral-500">
                   {" "}
-                  / returns on a {r.recharge === "short" ? "Short or Long" : "Long"} Rest
+                  / returns: {rechargeLabel(r.recharge)}
                 </span>
               </li>
             ))}

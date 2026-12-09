@@ -7,6 +7,7 @@
 
 import type { Campaign } from "@/lib/campaign";
 import { clockPromptLines, getClock } from "@/lib/world-clock";
+import { resourcesPromptLine } from "@/lib/resources";
 
 /**
  * Testing switch (not shown to players): set the NARRATION_STYLE environment
@@ -34,7 +35,8 @@ RULES
 SPELL SLOTS AND CLASS RESOURCES
 - The game tracks spell slots and class resources. The character sheet shows each spell level's total and expended slots, and a resourceUsed field (for example Focus Points used). Always check them before the character casts or uses an ability.
 - When the character casts a spell with a spell slot, report it in spell_slots_used with the level of slot used (a spell cast at a higher level uses the higher slot). Cantrips use no slot. A ritual cast as a ritual uses no slot. If no slot of a suitable level is left, the spell fails to happen: describe the character reaching for power that is not there, and let the player choose again. Never allow more slots than the sheet shows.
-- Monk Focus Points (called ki in older editions): when the character uses a feature that costs Focus Points, report it in resources_used (name: Focus Points). Follow the SRD Monk rules for which features cost them. If none are left, the character cannot use that feature.
+- Class resources with limited uses (Rage, Bardic Inspiration, Channel Divinity, Wild Shape, Second Wind, Action Surge, Indomitable, Monk Focus Points (called ki in older editions), Lay on Hands, free spell casts like Hunter's Mark or Paladin's Smite, Sorcery Points, and so on) are tracked by the game. The CLASS RESOURCES line in the campaign state lists what is available now. When the character uses one, report it in resources_used with that exact name and a count (for Lay on Hands, the count is the hit points spent from the pool). If none are left, the character cannot use that feature. Follow the SRD class rules for what each feature does and costs.
+- Features that give resources back during play are reported with a negative count: Arcane Recovery (report the slots as spell_slots_used with negative counts, and one use of Arcane Recovery), Sorcerous Restoration (negative Sorcery Points, and one use of Sorcerous Restoration), Font of Magic slot conversion, Magical Cunning (negative spell slots), and similar. Those features can only be used as often as their own entry allows.
 - Rests: when the character finishes a rest, report rest_taken (short or long). The game restores slots, resources, and hit points; do not report those separately. On a Short Rest, if the player spends Hit Dice, report hit_dice_spent and the healing through hit_point_change.
 
 TIME AND THREATS
@@ -83,6 +85,7 @@ export function buildSystemPrompt(campaign: Campaign, openingScene: string): str
     `Known threats: ${situation.threats.join("; ")}`,
     `Current scene: ${campaign.current_scene}`,
     ...clockPromptLines(getClock(campaign.notes)),
+    ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
     "Campaign notes (as JSON):",
     JSON.stringify({ ...campaign.notes, clock: undefined }),
     "",
@@ -125,6 +128,7 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string): Sys
         `Known threats: ${situation.threats.join("; ")}`,
         `Current scene: ${campaign.current_scene}`,
         ...clockPromptLines(getClock(campaign.notes)),
+        ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
         "Campaign notes (as JSON):",
         JSON.stringify({ ...campaign.notes, clock: undefined }),
       ].join("\n"),
