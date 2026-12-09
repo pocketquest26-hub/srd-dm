@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { TERMS_VERSION } from "@/lib/terms";
 
 type Status = "loading" | "none" | "guest" | "member";
 type Mode = "login" | "create";
@@ -18,6 +19,7 @@ export default function AccountPanel() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +68,10 @@ export default function AccountPanel() {
       if (mode === "create" && password !== confirm) {
         throw new Error("The two passwords do not match.");
       }
+      if (mode === "create" && !agreed) {
+        throw new Error("Please read and agree to the User Agreement to create an account.");
+      }
+      const terms = { accepted_terms_version: TERMS_VERSION, accepted_terms_at: new Date().toISOString() };
 
       if (mode === "login") {
         const { error: e } = await supabase.auth.signInWithPassword({ email: mail, password });
@@ -76,7 +82,7 @@ export default function AccountPanel() {
 
       if (status === "guest") {
         // Turn this browser's guest account into a real account. Your characters stay with it.
-        const { error: e } = await supabase.auth.updateUser({ email: mail, password });
+        const { error: e } = await supabase.auth.updateUser({ email: mail, password, data: terms });
         if (e) throw e;
         const { data } = await supabase.auth.getUser();
         if (data.user && !data.user.is_anonymous) {
@@ -87,7 +93,7 @@ export default function AccountPanel() {
           setMessage(`We sent a confirmation link to ${mail}. Open it to finish saving your account.`);
         }
       } else {
-        const { data, error: e } = await supabase.auth.signUp({ email: mail, password });
+        const { data, error: e } = await supabase.auth.signUp({ email: mail, password, options: { data: terms } });
         if (e) throw e;
         if (data.session) {
           window.location.href = "/";
@@ -233,6 +239,23 @@ export default function AccountPanel() {
             <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />
             Show password while I type
           </label>
+          {mode === "create" && (
+            <label className="mt-2 flex items-start gap-2 text-xs text-neutral-300">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={agreed}
+                onChange={(e) => setAgreed(e.target.checked)}
+              />
+              <span>
+                I have read and agree to the{" "}
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline">
+                  User Agreement
+                </a>
+                .
+              </span>
+            </label>
+          )}
           {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
           <button
             type="button"
