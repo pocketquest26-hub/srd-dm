@@ -10,7 +10,7 @@
  */
 
 import type { PlaySheet } from "@/lib/campaign";
-import type { AbilityKey } from "@/lib/srd-data";
+import { SPECIES, type AbilityKey } from "@/lib/srd-data";
 import { getClassLevels } from "@/lib/leveling";
 
 /**
@@ -52,6 +52,38 @@ function steps(level: number, table: [number, number][]): number {
   for (const [from, uses] of table) if (level >= from) out = uses;
   return out;
 }
+
+const isSpecies = (s: PlaySheet, id: string) => s.speciesId === id;
+const pb = (s: PlaySheet) => s.proficiencyBonus;
+
+/** Elf and Tiefling lineage spells: each can be cast once without a slot per Long Rest, from level 3 and 5. */
+function lineageSpellDefs(sheet: PlaySheet): ResourceDef[] {
+  if (sheet.speciesId !== "elf" && sheet.speciesId !== "tiefling") return [];
+  const option = SPECIES[sheet.speciesId].optionGroup?.options.find((o) => o.id === sheet.speciesOptionId);
+  return (option?.grantedSpells ?? []).map((g) => ({
+    id: `lineage-${g.spell.toLowerCase().replace(/[^a-z]+/g, "-")}`,
+    name: `${g.spell} (lineage, free cast)`,
+    recharge: "long" as const,
+    max: (s: PlaySheet) => (s.level >= g.level ? 1 : 0),
+  }));
+}
+
+const SPECIES_DEFS: ResourceDef[] = [
+  // SRD 5.2.1 species traits with limited uses
+  { id: "breath-weapon", name: "Breath Weapon", recharge: "long", max: (s) => (isSpecies(s, "dragonborn") ? pb(s) : 0) },
+  { id: "draconic-flight", name: "Draconic Flight", recharge: "long", max: (s) => (isSpecies(s, "dragonborn") && s.level >= 5 ? 1 : 0) },
+  { id: "stonecunning", name: "Stonecunning", recharge: "long", max: (s) => (isSpecies(s, "dwarf") ? pb(s) : 0) },
+  {
+    id: "speak-with-animals",
+    name: "Speak with Animals (Forest Gnome, free cast)",
+    recharge: "long",
+    max: (s) => (isSpecies(s, "gnome") && s.speciesOptionId === "forest-gnome" ? pb(s) : 0),
+  },
+  { id: "giant-ancestry", name: "Giant Ancestry", recharge: "long", max: (s) => (isSpecies(s, "goliath") ? pb(s) : 0) },
+  { id: "large-form", name: "Large Form", recharge: "long", max: (s) => (isSpecies(s, "goliath") && s.level >= 5 ? 1 : 0) },
+  { id: "adrenaline-rush", name: "Adrenaline Rush", recharge: "short", max: (s) => (isSpecies(s, "orc") ? pb(s) : 0) },
+  { id: "relentless-endurance", name: "Relentless Endurance", recharge: "long", max: (s) => (isSpecies(s, "orc") ? 1 : 0) },
+];
 
 const DEFS: ResourceDef[] = [
   // Barbarian
@@ -242,7 +274,7 @@ const DEFS: ResourceDef[] = [
 /** The character's resources that apply right now, with how many are used. */
 export function resourcesFor(sheet: PlaySheet): ResourceStatus[] {
   const out: ResourceStatus[] = [];
-  for (const d of DEFS) {
+  for (const d of [...DEFS, ...SPECIES_DEFS, ...lineageSpellDefs(sheet)]) {
     const max = d.max(sheet);
     if (max <= 0) continue;
     const used = Math.min(max, Math.max(0, sheet.resourceUsed?.[d.id] ?? 0));
@@ -282,7 +314,7 @@ export function resourcesPromptLine(sheet: PlaySheet): string | null {
   const all = resourcesFor(sheet);
   if (all.length === 0) return null;
   return (
-    "CLASS RESOURCES (available / maximum; use these exact names in resources_used): " +
+    "CLASS AND SPECIES RESOURCES (available / maximum; use these exact names in resources_used): " +
     all.map((r) => `${r.name} ${r.max - r.used}/${r.max}`).join("; ")
   );
 }

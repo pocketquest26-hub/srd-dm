@@ -9,7 +9,8 @@
 import type { Campaign, CampaignNotes, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
 import { findResource, resourcesFor } from "@/lib/resources";
-import { getClassLevels } from "@/lib/leveling";
+import { getClassLevels, mergePrep } from "@/lib/leveling";
+import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
@@ -202,7 +203,13 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
       for (const l of [1, 2, 3, 4, 5, 6, 7, 8, 9] as const) next.spellcasting.slots[l].expended = 0;
     }
 
+    // Chances to change prepared spells (the player does this on the sheet)
+    next.spellPrep = mergePrep(next.spellPrep, prepChancesAfterRest(next, long ? "long" : "short"));
+    if (next.spellPrep.length === 0) delete next.spellPrep;
+
     if (long) {
+      // Human Resourceful: Heroic Inspiration after every Long Rest
+      if (next.speciesId === "human") next.heroicInspiration = true;
       next.hitPoints.current = next.hitPoints.max;
       next.hitPoints.temporary = 0;
       // Regain up to half of your total Hit Dice (at least one).

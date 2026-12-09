@@ -16,6 +16,14 @@ export interface ClassLevel {
   subclass?: string;
 }
 
+/** A chance to change prepared spells (after a rest, or on gaining a level), waiting for the player. */
+export interface PrepChance {
+  classId: ClassId;
+  /** "all": change the whole prepared list. "one": replace at most one spell. */
+  mode: "all" | "one";
+  reason: string;
+}
+
 /** The saved sheet plus things that change during play. */
 export type PlaySheet = SavedSheet & {
   appearanceNotes?: string[];
@@ -23,6 +31,8 @@ export type PlaySheet = SavedSheet & {
   classLevels?: ClassLevel[];
   /** How many of each class resource (such as Focus Points) are spent, by resource id. */
   resourceUsed?: Record<string, number>;
+  /** Waiting chances to change prepared spells. */
+  spellPrep?: PrepChance[];
 };
 
 export interface RegionalSituation {

@@ -144,7 +144,7 @@ const TOOLS: Anthropic.Tool[] = [
             resources_used: {
               type: "array",
               description:
-                "Class resources used this turn (Rage, Channel Divinity, Second Wind, Focus Points, Lay on Hands HP, and so on). Use the exact name from the CLASS RESOURCES line. Use a negative count to give some back.",
+                "Class resources used this turn (Rage, Channel Divinity, Second Wind, Focus Points, Lay on Hands HP, and so on). Use the exact name from the CLASS AND SPECIES RESOURCES line. Use a negative count to give some back.",
               items: {
                 type: "object",
                 properties: { name: { type: "string" }, count: { type: "integer" } },

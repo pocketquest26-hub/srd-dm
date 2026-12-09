@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import SheetView from "@/components/SheetView";
 import LevelUpModal from "@/components/LevelUpModal";
+import SpellPrepModal from "@/components/SpellPrepModal";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
 import { formatClock, getClock } from "@/lib/world-clock";
@@ -87,6 +88,7 @@ export default function AdventurePage() {
   const [tab, setTab] = useState<Tab>("adventure");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
+  const [showPrep, setShowPrep] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [openingLoading, setOpeningLoading] = useState(false);
@@ -272,6 +274,15 @@ export default function AdventurePage() {
             Level {sheet.level} ({describeClassLevels(getClassLevels(sheet))}) / XP {sheet.xp}
             {nextXp !== null ? ` of ${nextXp}` : ""}
           </span>
+          {(sheet.spellPrep?.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowPrep(true)}
+              className="shrink-0 animate-pulse rounded-lg border border-amber-400 px-3 py-1 text-xs font-bold text-amber-100"
+            >
+              Prepare Spells
+            </button>
+          )}
           {levelReady && (
             <button
               type="button"
@@ -411,6 +422,14 @@ export default function AdventurePage() {
           </div>
         </div>
       )}
+      {showPrep && (sheet.spellPrep?.length ?? 0) > 0 && (
+        <SpellPrepModal
+          campaign={campaign}
+          onClose={() => setShowPrep(false)}
+          onDone={(updated) => setCampaign(updated)}
+        />
+      )}
+
       {showLevelUp && (
         <LevelUpModal
           campaign={campaign}

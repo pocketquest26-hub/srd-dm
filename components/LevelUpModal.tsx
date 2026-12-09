@@ -8,14 +8,17 @@ import {
   CLASS_IDS,
   CLASSES,
   abilityModifier,
+  SKILLS,
   type AbilityKey,
   type ClassId,
+  type SkillKey,
 } from "@/lib/srd-data";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
 import SpellPicker from "@/components/SpellPicker";
 import { ALL_SPELLS, SPELLS_LOADED, spellsForClass } from "@/lib/srd-spells";
 import {
   applyLevelUp,
+  multiclassNeeds,
   describeClassLevels,
   fixedHp,
   getClassLevels,
@@ -116,6 +119,9 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
   const [newCantrips, setNewCantrips] = useState<string[]>([]);
   const [newSpells, setNewSpells] = useState<string[]>([]);
   const [newPrepared, setNewPrepared] = useState<string[]>([]);
+  const [mcSkill, setMcSkill] = useState<SkillKey | null>(null);
+  const [mcInstrument, setMcInstrument] = useState<string | null>(null);
+  const [mcTool, setMcTool] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -131,12 +137,16 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
     setNewCantrips([]);
     setNewSpells([]);
     setNewPrepared([]);
+    setMcSkill(null);
+    setMcInstrument(null);
+    setMcTool(null);
     setError(null);
     setStage("details");
   }
 
   const plan = classId ? planLevelUp(sheet, classId) : null;
   const cls = classId ? CLASSES[classId] : null;
+  const mc = classId && plan?.isNewClass ? multiclassNeeds(sheet, classId) : null;
 
   // Spells for a spellcasting class
   const needs = classId && cls && cls.caster !== "none" && SPELLS_LOADED ? levelUpSpellNeeds(sheet, classId) : null;
@@ -161,6 +171,14 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
       newSpells.length === needs.spells &&
       newPrepared.length === needs.prepared
     );
+  }
+
+  function multiclassValid(): boolean {
+    if (!mc) return true;
+    if (mc.skillOptions && !mcSkill) return false;
+    if (mc.instrumentOptions && !mcInstrument) return false;
+    if (mc.toolReplacement && !mcTool) return false;
+    return true;
   }
 
   function asiValid(): boolean {
@@ -188,6 +206,14 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
       }
       if (plan.needsAsi && asiA) {
         choice.asi = asiMode === "2" ? { [asiA]: 2 } : { [asiA]: 1, ...(asiB ? { [asiB]: 1 } : {}) };
+      }
+
+      if (mc) {
+        choice.multiclass = {
+          ...(mcSkill ? { skill: mcSkill } : {}),
+          ...(mcInstrument ? { instrument: mcInstrument } : {}),
+          ...(mcTool ? { tool: mcTool } : {}),
+        };
       }
 
       if (needs) choice.spells = { cantrips: newCantrips, spells: newSpells, prepared: newPrepared };
@@ -393,6 +419,67 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               )}
             </div>
 
+            {mc && (
+              <div className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+                  New proficiencies from {cls.name}
+                </h3>
+                {mc.automatic.length > 0 && (
+                  <p className="mb-2 text-sm text-neutral-300">You gain: {mc.automatic.join(", ")}.</p>
+                )}
+                {mc.automatic.length === 0 && !mc.skillOptions && !mc.instrumentOptions && !mc.toolReplacement && (
+                  <p className="text-sm text-neutral-300">This class gives no new proficiencies when you multiclass into it.</p>
+                )}
+
+                {mc.skillOptions && (
+                  <div className="mb-3">
+                    <div className="mb-1 text-xs text-neutral-400">
+                      Choose one skill proficiency (skills you already have are not offered)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {mc.skillOptions.map((k) => (
+                        <Chip key={k} selected={mcSkill === k} onClick={() => setMcSkill(mcSkill === k ? null : k)}>
+                          {SKILLS[k].name}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {mc.instrumentOptions && (
+                  <div className="mb-3">
+                    <div className="mb-1 text-xs text-neutral-400">Choose one musical instrument</div>
+                    <div className="flex flex-wrap gap-2">
+                      {mc.instrumentOptions.map((i) => (
+                        <Chip
+                          key={i}
+                          selected={mcInstrument === i}
+                          onClick={() => setMcInstrument(mcInstrument === i ? null : i)}
+                        >
+                          {i}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {mc.toolReplacement && (
+                  <div>
+                    <div className="mb-1 text-xs text-neutral-400">
+                      You already have {mc.toolReplacement.granted}, so choose a different tool instead
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {mc.toolReplacement.options.map((t) => (
+                        <Chip key={t} selected={mcTool === t} onClick={() => setMcTool(mcTool === t ? null : t)}>
+                          {t}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Hit Points</h3>
             <div className="mb-4 flex flex-wrap gap-2">
               <Chip selected={hpMethod === "fixed"} onClick={() => setHpMethod("fixed")}>
@@ -531,7 +618,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               <button
                 type="button"
                 onClick={confirm}
-                disabled={saving || !asiValid() || !spellsValid()}
+                disabled={saving || !asiValid() || !spellsValid() || !multiclassValid()}
                 className="w-2/3 rounded-xl bg-amber-400 p-3 font-bold text-neutral-950 disabled:opacity-40"
               >
                 {saving ? "Leveling up..." : `Level up to ${plan.newTotalLevel}`}

@@ -18,6 +18,7 @@ import {
   proficiencyBonus,
   type AbilityKey,
   type ClassId,
+  type SkillKey,
   type SpellLevel,
   type SpellcastingSection,
   type SpellEntry,
@@ -25,7 +26,7 @@ import {
 import { SPELLS_LOADED, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { SKILL_KEYS } from "@/lib/character-builder";
-import type { ClassLevel, PlaySheet } from "@/lib/campaign";
+import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
 
 /* ------------------------------------------------------------------ */
 /* Experience points                                                   */
@@ -246,6 +247,124 @@ export interface LevelUpChoice {
    * and, for a Wizard, the spellbook spells to prepare (existing and new).
    */
   spells?: { cantrips: string[]; spells: string[]; prepared?: string[] };
+  /** Choices for the proficiencies gained when taking a first level in a new class. */
+  multiclass?: { skill?: SkillKey; instrument?: string; tool?: string };
+}
+
+/* ------------------------------------------------------------------ */
+/* Proficiencies gained when multiclassing (SRD 5.2.1, each class's "As a Multiclass Character") */
+/* ------------------------------------------------------------------ */
+
+type ArmorKey = "light" | "medium" | "heavy" | "shields";
+
+interface MulticlassGrant {
+  weapons: string[];
+  armor: ArmorKey[];
+  /** One skill of the player's choice, from this list or from any skill. */
+  skill?: SkillKey[] | "any";
+  instrument?: boolean;
+  tool?: string;
+}
+
+const MARTIAL_WEAPONS = "Martial weapons";
+
+export const MULTICLASS_GRANTS: Record<ClassId, MulticlassGrant> = {
+  barbarian: { weapons: [MARTIAL_WEAPONS], armor: ["shields"] },
+  bard: { weapons: [], armor: ["light"], skill: "any", instrument: true },
+  cleric: { weapons: [], armor: ["light", "medium", "shields"] },
+  druid: { weapons: [], armor: ["light", "shields"] },
+  fighter: { weapons: [MARTIAL_WEAPONS], armor: ["light", "medium", "shields"] },
+  monk: { weapons: [], armor: [] },
+  paladin: { weapons: [MARTIAL_WEAPONS], armor: ["light", "medium", "shields"] },
+  ranger: {
+    weapons: [MARTIAL_WEAPONS],
+    armor: ["light", "medium", "shields"],
+    skill: ["animalHandling", "athletics", "insight", "investigation", "nature", "perception", "stealth", "survival"],
+  },
+  rogue: {
+    weapons: [],
+    armor: ["light"],
+    skill: [
+      "acrobatics", "athletics", "deception", "insight", "intimidation",
+      "investigation", "perception", "persuasion", "sleightOfHand", "stealth",
+    ],
+    tool: "Thieves' Tools",
+  },
+  sorcerer: { weapons: [], armor: [] },
+  warlock: { weapons: [], armor: ["light"] },
+  wizard: { weapons: [], armor: [] },
+};
+
+export const MUSICAL_INSTRUMENTS = [
+  "Bagpipes", "Drum", "Dulcimer", "Flute", "Horn", "Lute", "Lyre", "Pan Flute", "Shawm", "Viol",
+];
+
+/** Tools to pick from when a granted tool proficiency is one you already have. */
+export const TOOL_CHOICES = [
+  "Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools",
+  "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Disguise Kit", "Forgery Kit",
+  "Glassblower's Tools", "Herbalism Kit", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools",
+  "Navigator's Tools", "Painter's Supplies", "Poisoner's Kit", "Potter's Tools", "Smith's Tools",
+  "Thieves' Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools",
+];
+
+export interface MulticlassNeeds {
+  /** Skills that can be picked (never ones the character already has). Null when no skill is granted. */
+  skillOptions: SkillKey[] | null;
+  /** Instruments that can be picked (never ones already held). Null when none is granted. */
+  instrumentOptions: string[] | null;
+  /** The granted tool, when the character already has it and must pick a different tool instead. */
+  toolReplacement: { granted: string; options: string[] } | null;
+  /** Plain-language list of what is gained without a choice (or already owned and so skipped). */
+  automatic: string[];
+}
+
+/** What a first level in a new class gives, and which choices the player must make. */
+export function multiclassNeeds(sheet: PlaySheet, classId: ClassId): MulticlassNeeds {
+  const g = MULTICLASS_GRANTS[classId];
+  const automatic: string[] = [];
+  const armorNames: Record<ArmorKey, string> = {
+    light: "Light armor", medium: "Medium armor", heavy: "Heavy armor", shields: "Shields",
+  };
+  for (const a of g.armor) {
+    if (!sheet.armorTraining[a]) automatic.push(`${armorNames[a]} training`);
+  }
+  for (const w of g.weapons) {
+    if (!sheet.weaponProficiencies.includes(w)) automatic.push(`${w} proficiency`);
+  }
+
+  let skillOptions: SkillKey[] | null = null;
+  if (g.skill) {
+    const pool = g.skill === "any" ? SKILL_KEYS : g.skill;
+    skillOptions = pool.filter((k) => !sheet.skills[k].proficient);
+    // If every skill on the class list is already known, any other skill may be chosen.
+    if (skillOptions.length === 0) skillOptions = SKILL_KEYS.filter((k) => !sheet.skills[k].proficient);
+    if (skillOptions.length === 0) skillOptions = null;
+  }
+
+  const have = sheet.toolProficiencies.map((t) => t.toLowerCase());
+  const instrumentOptions = g.instrument ? MUSICAL_INSTRUMENTS.filter((i) => !have.includes(i.toLowerCase())) : null;
+
+  let toolReplacement: MulticlassNeeds["toolReplacement"] = null;
+  if (g.tool) {
+    if (have.includes(g.tool.toLowerCase())) {
+      toolReplacement = { granted: g.tool, options: TOOL_CHOICES.filter((t) => !have.includes(t.toLowerCase())) };
+    } else {
+      automatic.push(g.tool);
+    }
+  }
+  return { skillOptions, instrumentOptions, toolReplacement, automatic };
+}
+
+/** Adds a chance to change prepared spells, keeping the larger one ("all") if a class already has one waiting. */
+export function mergePrep(existing: PrepChance[] | undefined, extra: PrepChance[]): PrepChance[] {
+  const out = [...(existing ?? [])];
+  for (const e of extra) {
+    const i = out.findIndex((c) => c.classId === e.classId);
+    if (i < 0) out.push(e);
+    else if (out[i].mode === "one" && e.mode === "all") out[i] = e;
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -458,6 +577,51 @@ export function applyLevelUp(
   });
   summary.push(`New ${cls.name} features for level ${entry.level} come from the SRD class table (detailed entries coming later).`);
 
+  // Proficiencies from a first level in a new class (duplicates are never granted twice: you choose another)
+  if (plan.isNewClass) {
+    const g = MULTICLASS_GRANTS[choice.classId];
+    const needs = multiclassNeeds(sheet, choice.classId);
+    const gained: string[] = [];
+    for (const a of g.armor) {
+      if (!next.armorTraining[a]) {
+        next.armorTraining[a] = true;
+        gained.push(a === "shields" ? "Shields" : `${a} armor`);
+      }
+    }
+    for (const w of g.weapons) {
+      if (!next.weaponProficiencies.includes(w)) {
+        next.weaponProficiencies.push(w);
+        gained.push(w);
+      }
+    }
+    if (needs.skillOptions) {
+      const k = choice.multiclass?.skill;
+      if (!k || !needs.skillOptions.includes(k)) throw new Error("Choose a skill proficiency for your new class.");
+      next.skills[k].proficient = true;
+      gained.push(SKILLS[k].name);
+    }
+    if (needs.instrumentOptions) {
+      const inst = choice.multiclass?.instrument;
+      if (!inst || !needs.instrumentOptions.includes(inst)) throw new Error("Choose a musical instrument.");
+      next.toolProficiencies.push(inst);
+      gained.push(inst);
+    }
+    if (g.tool) {
+      if (needs.toolReplacement) {
+        const t = choice.multiclass?.tool;
+        if (!t || !needs.toolReplacement.options.includes(t)) {
+          throw new Error(`You already have ${g.tool}. Choose a different tool.`);
+        }
+        next.toolProficiencies.push(t);
+        gained.push(t);
+      } else {
+        next.toolProficiencies.push(g.tool);
+        gained.push(g.tool);
+      }
+    }
+    summary.push(gained.length ? `New proficiencies from ${cls.name}: ${gained.join(", ")}.` : `No new proficiencies from ${cls.name}.`);
+  }
+
   // 5. Proficiency Bonus and everything that uses it
   const pb = proficiencyBonus(next.level);
   next.proficiencyBonus = pb;
@@ -507,6 +671,12 @@ export function applyLevelUp(
       spells: addSpellChoices(next.spellcasting?.spells ?? [], sheet, choice),
     };
     summary.push("Spell slots updated using the SRD tables.");
+    // Bard, Sorcerer, and Warlock may replace one spell whenever they gain a level in that class
+    if (SPELLS_LOADED && !plan.isNewClass && ["bard", "sorcerer", "warlock"].includes(choice.classId)) {
+      next.spellPrep = mergePrep(next.spellPrep, [
+        { classId: choice.classId, mode: "one", reason: `you gained a ${cls.name} level` },
+      ]);
+    }
   } else if (next.spellcasting) {
     const mod = next.abilities[next.spellcasting.ability].modifier;
     next.spellcasting.modifier = mod;
