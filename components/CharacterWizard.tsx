@@ -343,15 +343,24 @@ function OptionsStep({ state, patch }: StepProps) {
             </div>
           </Panel>
           <Panel title="Versatile: choose an Origin feat">
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-3">
               {ORIGIN_FEATS.map((f) => (
-                <Chip key={f} selected={state.versatileFeat === f} onClick={() => patch({ versatileFeat: f })}>
-                  {f}
-                </Chip>
+                <Choice
+                  key={f}
+                  selected={state.versatileFeat === f}
+                  onClick={() => patch({ versatileFeat: state.versatileFeat === f ? null : f })}
+                >
+                  <div className="font-semibold">
+                    {f}
+                    {f === "Skilled" ? " (recommended)" : ""}
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-300">{featDescription(f)}</p>
+                </Choice>
               ))}
             </div>
             <p className="mt-2 text-xs text-neutral-400">
-              Skilled is the recommended pick. Feat details such as spell or skill picks come in a later phase.
+              Tap a feat to choose it, and tap it again to unselect. Feat details such as spell or skill picks
+              come in a later phase.
             </p>
           </Panel>
         </>
