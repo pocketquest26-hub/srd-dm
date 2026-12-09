@@ -236,13 +236,12 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
               {sc.spells.map((sp) => (
                 <li key={`${sp.level}-${sp.name}`}>
                   {sp.level === 0 ? "Cantrip" : `Level ${sp.level}`}: {sp.name}
+                  {sp.level > 0 && sp.prepared === false ? " (in spellbook, not prepared)" : ""}
+                  {sp.level > 0 && sp.prepared ? " (prepared)" : ""}
                   {sp.notes ? ` (${sp.notes})` : ""}
                 </li>
               ))}
             </ul>
-          )}
-          {cls.caster !== "none" && (
-            <p className="mt-2 text-xs text-neutral-500">Choosing your class spells comes in a later phase.</p>
           )}
         </Panel>
       )}

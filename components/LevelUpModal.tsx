@@ -12,12 +12,16 @@ import {
   type ClassId,
 } from "@/lib/srd-data";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
+import SpellPicker from "@/components/SpellPicker";
+import { ALL_SPELLS, SPELLS_LOADED, spellsForClass } from "@/lib/srd-spells";
 import {
   applyLevelUp,
   describeClassLevels,
   fixedHp,
   getClassLevels,
+  knownClassSpells,
   levelForXp,
+  levelUpSpellNeeds,
   multiclassCheck,
   planLevelUp,
   type LevelUpChoice,
@@ -109,6 +113,9 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
   const [asiMode, setAsiMode] = useState<"2" | "1-1">("2");
   const [asiA, setAsiA] = useState<AbilityKey | null>(null);
   const [asiB, setAsiB] = useState<AbilityKey | null>(null);
+  const [newCantrips, setNewCantrips] = useState<string[]>([]);
+  const [newSpells, setNewSpells] = useState<string[]>([]);
+  const [newPrepared, setNewPrepared] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,12 +128,40 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
     setClassId(id);
     setAsiA(null);
     setAsiB(null);
+    setNewCantrips([]);
+    setNewSpells([]);
+    setNewPrepared([]);
     setError(null);
     setStage("details");
   }
 
   const plan = classId ? planLevelUp(sheet, classId) : null;
   const cls = classId ? CLASSES[classId] : null;
+
+  // Spells for a spellcasting class
+  const needs = classId && cls && cls.caster !== "none" && SPELLS_LOADED ? levelUpSpellNeeds(sheet, classId) : null;
+  const knownEntries = classId ? knownClassSpells(sheet, classId) : [];
+  const knownNames = knownEntries.map((sp) => sp.name.toLowerCase());
+  const cantripOptions =
+    classId && needs ? spellsForClass(classId, 0, 0).filter((sp) => !knownNames.includes(sp.name.toLowerCase())) : [];
+  const spellOptions =
+    classId && needs
+      ? spellsForClass(classId, 1, needs.maxSpellLevel).filter((sp) => !knownNames.includes(sp.name.toLowerCase()))
+      : [];
+  const preparableNames = [
+    ...knownEntries.filter((sp) => sp.level > 0 && !sp.prepared).map((sp) => sp.name),
+    ...newSpells,
+  ];
+  const preparedOptions = ALL_SPELLS.filter((sp) => preparableNames.includes(sp.name));
+
+  function spellsValid(): boolean {
+    if (!needs) return true;
+    return (
+      newCantrips.length === needs.cantrips &&
+      newSpells.length === needs.spells &&
+      newPrepared.length === needs.prepared
+    );
+  }
 
   function asiValid(): boolean {
     if (!plan?.needsAsi) return true;
@@ -154,6 +189,8 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
       if (plan.needsAsi && asiA) {
         choice.asi = asiMode === "2" ? { [asiA]: 2 } : { [asiA]: 1, ...(asiB ? { [asiB]: 1 } : {}) };
       }
+
+      if (needs) choice.spells = { cantrips: newCantrips, spells: newSpells, prepared: newPrepared };
 
       const { sheet: newSheet, summary } = applyLevelUp(sheet, choice);
 
@@ -422,9 +459,58 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               </div>
             )}
 
+            {needs && needs.cantrips > 0 && (
+              <div className="mb-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+                  New cantrips ({newCantrips.length} of {needs.cantrips})
+                </h3>
+                <SpellPicker
+                  options={cantripOptions}
+                  selected={newCantrips}
+                  max={needs.cantrips}
+                  onChange={setNewCantrips}
+                />
+              </div>
+            )}
+
+            {needs && needs.spells > 0 && (
+              <div className="mb-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+                  {needs.isWizard ? "New spellbook spells" : "New prepared spells"} ({newSpells.length} of{" "}
+                  {needs.spells})
+                </h3>
+                <p className="mb-2 text-xs text-neutral-400">
+                  Spells up to level {needs.maxSpellLevel} are available.
+                </p>
+                <SpellPicker
+                  options={spellOptions}
+                  selected={newSpells}
+                  max={needs.spells}
+                  onChange={(names) => {
+                    setNewSpells(names);
+                    setNewPrepared((p) => p.filter((n) => names.includes(n) || knownEntries.some((k) => k.name === n)));
+                  }}
+                />
+              </div>
+            )}
+
+            {needs && needs.isWizard && needs.prepared > 0 && (
+              <div className="mb-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+                  Prepare more spells ({newPrepared.length} of {needs.prepared})
+                </h3>
+                <SpellPicker
+                  options={preparedOptions}
+                  selected={newPrepared}
+                  max={needs.prepared}
+                  onChange={setNewPrepared}
+                />
+              </div>
+            )}
+
             <p className="mb-4 text-xs text-neutral-500">
-              New class features come from the SRD class table. Detailed feature entries and spell choices are
-              coming in a later update; the Dungeon Master applies them in play for now.
+              New class features come from the SRD class table. Detailed feature entries are coming in a later update;
+              the Dungeon Master applies them in play for now.
             </p>
 
             {error && (
@@ -445,7 +531,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               <button
                 type="button"
                 onClick={confirm}
-                disabled={saving || !asiValid()}
+                disabled={saving || !asiValid() || !spellsValid()}
                 className="w-2/3 rounded-xl bg-amber-400 p-3 font-bold text-neutral-950 disabled:opacity-40"
               >
                 {saving ? "Leveling up..." : `Level up to ${plan.newTotalLevel}`}

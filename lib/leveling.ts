@@ -20,7 +20,10 @@ import {
   type ClassId,
   type SpellLevel,
   type SpellcastingSection,
+  type SpellEntry,
 } from "@/lib/srd-data";
+import { SPELLS_LOADED, findSpell, spellsForClass } from "@/lib/srd-spells";
+import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import type { ClassLevel, PlaySheet } from "@/lib/campaign";
 
@@ -238,6 +241,94 @@ export interface LevelUpChoice {
   rolled?: number;
   /** Ability increases for Ability Score Improvement, such as { str: 2 } or { str: 1, con: 1 }. */
   asi?: Partial<Record<AbilityKey, number>>;
+  /**
+   * New spells for a spellcasting class: new cantrips, new spells (a Wizard's spellbook additions),
+   * and, for a Wizard, the spellbook spells to prepare (existing and new).
+   */
+  spells?: { cantrips: string[]; spells: string[]; prepared?: string[] };
+}
+
+/* ------------------------------------------------------------------ */
+/* Spell choices on level up                                           */
+/* ------------------------------------------------------------------ */
+
+export interface LevelUpSpellNeeds {
+  isWizard: boolean;
+  /** New cantrips to learn. */
+  cantrips: number;
+  /** New spells to learn (a Wizard adds them to the spellbook). */
+  spells: number;
+  /** Wizard only: how many more spells can be prepared. */
+  prepared: number;
+  /** Highest spell level the class can cast after this level. */
+  maxSpellLevel: number;
+}
+
+export function levelUpSpellNeeds(sheet: PlaySheet, classId: ClassId): LevelUpSpellNeeds {
+  const existing = getClassLevels(sheet).find((l) => l.classId === classId);
+  const oldLevel = existing?.level ?? 0;
+  const before = oldLevel > 0 ? spellPlan(classId, oldLevel) : NO_PLAN;
+  const after = spellPlan(classId, oldLevel + 1);
+  const isWizard = classId === "wizard";
+  return {
+    isWizard,
+    cantrips: Math.max(0, after.cantrips - before.cantrips),
+    spells: Math.max(0, isWizard ? after.spellbook - before.spellbook : after.prepared - before.prepared),
+    prepared: isWizard ? Math.max(0, after.prepared - before.prepared) : 0,
+    maxSpellLevel: after.maxSpellLevel,
+  };
+}
+
+/** Spells this character already has from a class (the entries are tagged with the class name). */
+export function knownClassSpells(sheet: PlaySheet, classId: ClassId): SpellEntry[] {
+  const name = CLASSES[classId].name;
+  return (sheet.spellcasting?.spells ?? []).filter((sp) => sp.notes === name);
+}
+
+function addSpellChoices(
+  existing: SpellEntry[],
+  sheet: PlaySheet,
+  choice: LevelUpChoice,
+): SpellEntry[] {
+  const needs = levelUpSpellNeeds(sheet, choice.classId);
+  const picks = choice.spells ?? { cantrips: [], spells: [], prepared: [] };
+  const known = knownClassSpells(sheet, choice.classId).map((sp) => sp.name.toLowerCase());
+
+  if (SPELLS_LOADED) {
+    if (picks.cantrips.length !== needs.cantrips) throw new Error(`Choose ${needs.cantrips} new cantrip(s).`);
+    if (picks.spells.length !== needs.spells) throw new Error(`Choose ${needs.spells} new spell(s).`);
+    if ((picks.prepared?.length ?? 0) !== needs.prepared) {
+      throw new Error(`Choose ${needs.prepared} more spell(s) to prepare.`);
+    }
+    const allowed = new Set(
+      [
+        ...spellsForClass(choice.classId, 0, 0),
+        ...spellsForClass(choice.classId, 1, needs.maxSpellLevel),
+      ].map((sp) => sp.name),
+    );
+    for (const name of [...picks.cantrips, ...picks.spells]) {
+      if (!allowed.has(name)) throw new Error(`${name} is not available to this class at this level.`);
+      if (known.includes(name.toLowerCase())) throw new Error(`You already know ${name}.`);
+    }
+    if (new Set([...picks.cantrips, ...picks.spells]).size !== picks.cantrips.length + picks.spells.length) {
+      throw new Error("Each spell can only be chosen once.");
+    }
+    for (const name of picks.cantrips) {
+      if (findSpell(name)?.level !== 0) throw new Error(`${name} is not a cantrip.`);
+    }
+    for (const name of picks.spells) {
+      if ((findSpell(name)?.level ?? 0) < 1) throw new Error(`${name} is not a leveled spell.`);
+    }
+  }
+
+  const preparedNames = (picks.prepared ?? []).map((n) => n.toLowerCase());
+  const updated = existing.map((sp) =>
+    sp.notes === CLASSES[choice.classId].name && preparedNames.includes(sp.name.toLowerCase())
+      ? { ...sp, prepared: true }
+      : sp,
+  );
+  const fresh = makeSpellEntries(choice.classId, picks.cantrips, picks.spells, picks.prepared ?? []);
+  return [...updated, ...fresh];
 }
 
 const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -413,7 +504,7 @@ export function applyLevelUp(
       saveDC: 8 + pb + mod,
       attackBonus: pb + mod,
       slots,
-      spells: next.spellcasting?.spells ?? [],
+      spells: addSpellChoices(next.spellcasting?.spells ?? [], sheet, choice),
     };
     summary.push("Spell slots updated using the SRD tables.");
   } else if (next.spellcasting) {

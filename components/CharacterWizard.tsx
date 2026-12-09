@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
+import SpellPicker from "@/components/SpellPicker";
+import { ALL_SPELLS, spellsForClass } from "@/lib/srd-spells";
+import { spellPlan } from "@/lib/spellcasting";
 import { buildOpeningScene, EMPTY_NOTES, pickRandomSituation } from "@/lib/campaign";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -465,7 +468,7 @@ function ClassStep({ state, patch }: StepProps) {
               selected={state.classId === id}
               onClick={() => {
                 if (state.classId === id) return;
-                patch({ classId: id, classSkills: [] });
+                patch({ classId: id, classSkills: [], cantrips: [], spells: [], prepared: [] });
               }}
             >
               <div className="font-semibold">{c.name}</div>
@@ -510,6 +513,77 @@ function ClassStep({ state, patch }: StepProps) {
             </p>
           </Panel>
         </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Class spells                                                        */
+/* ------------------------------------------------------------------ */
+
+function SpellsStep({ state, patch }: StepProps) {
+  if (!state.classId) return null;
+  const classId = state.classId;
+  const cls = CLASSES[classId];
+  const plan = spellPlan(classId, 1);
+  const isWizard = classId === "wizard";
+  const count = isWizard ? plan.spellbook : plan.prepared;
+
+  const cantripOptions = spellsForClass(classId, 0, 0);
+  const spellOptions = spellsForClass(classId, 1, plan.maxSpellLevel);
+  const preparedOptions = ALL_SPELLS.filter((sp) => state.spells.includes(sp.name));
+
+  return (
+    <div>
+      <Bubble>
+        {cls.name} spells. You can only choose spells you are able to cast right now (level {plan.maxSpellLevel} and
+        lower). Tap a spell to choose it and read its details; tap it again to deselect it.
+      </Bubble>
+
+      {plan.cantrips > 0 && (
+        <Panel title={`Cantrips (${state.cantrips.length} of ${plan.cantrips})`}>
+          <SpellPicker
+            options={cantripOptions}
+            selected={state.cantrips}
+            max={plan.cantrips}
+            onChange={(names) => patch({ cantrips: names })}
+          />
+        </Panel>
+      )}
+
+      <Panel
+        title={
+          isWizard
+            ? `Spellbook (${state.spells.length} of ${count})`
+            : `Prepared spells (${state.spells.length} of ${count})`
+        }
+      >
+        {isWizard && (
+          <p className="mb-3 text-xs text-neutral-400">
+            Your spellbook holds six level 1 Wizard spells. Next you choose which of them to prepare.
+          </p>
+        )}
+        <SpellPicker
+          options={spellOptions}
+          selected={state.spells}
+          max={count}
+          onChange={(names) => patch({ spells: names })}
+        />
+      </Panel>
+
+      {isWizard && state.spells.length > 0 && (
+        <Panel title={`Prepared spells (${state.prepared.length} of ${plan.prepared})`}>
+          <p className="mb-3 text-xs text-neutral-400">
+            Choose which spells from your spellbook are ready. You can change them after a Long Rest.
+          </p>
+          <SpellPicker
+            options={preparedOptions}
+            selected={state.prepared}
+            max={plan.prepared}
+            onChange={(names) => patch({ prepared: names })}
+          />
+        </Panel>
       )}
     </div>
   );
@@ -787,7 +861,7 @@ export default function CharacterWizard() {
   const [characterId, setCharacterId] = useState<string | null>(null);
   const router = useRouter();
 
-  const steps = useMemo(() => stepsFor(state.speciesId), [state.speciesId]);
+  const steps = useMemo(() => stepsFor(state.speciesId, state.classId), [state.speciesId, state.classId]);
   const current: StepId = steps[Math.min(stepIndex, steps.length - 1)];
   const sheet = useMemo(() => buildCharacterSheet(state), [state]);
 
@@ -876,6 +950,7 @@ export default function CharacterWizard() {
       {current === "options" && <OptionsStep state={state} patch={patch} />}
       {current === "abilities" && <AbilitiesStep state={state} patch={patch} />}
       {current === "class" && <ClassStep state={state} patch={patch} />}
+      {current === "spells" && <SpellsStep state={state} patch={patch} />}
       {current === "background" && <BackgroundStep state={state} patch={patch} />}
       {current === "backstory" && <BackstoryStep state={state} patch={patch} />}
       {current === "appearance" && <AppearanceStep state={state} patch={patch} />}
