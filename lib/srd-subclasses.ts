@@ -1,0 +1,19 @@
+import data from "./srd-subclasses.json";
+
+export interface SubclassFeature {
+  name: string;
+  level: number;
+  description: string;
+}
+
+const SUBCLASSES = data as unknown as Record<string, SubclassFeature[]>;
+
+/** Features of an SRD subclass gained at exactly this class level (empty if not downloaded). */
+export function subclassFeaturesAt(subclass: string | undefined, classLevel: number): SubclassFeature[] {
+  if (!subclass) return [];
+  return (SUBCLASSES[subclass] ?? []).filter((f) => f.level === classLevel);
+}
+
+export function subclassFeaturesLoaded(subclass: string): boolean {
+  return (SUBCLASSES[subclass] ?? []).length > 0;
+}

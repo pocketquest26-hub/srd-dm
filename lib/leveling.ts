@@ -25,6 +25,7 @@ import {
 } from "@/lib/srd-data";
 import { SPELLS_LOADED, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
+import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
 import {
@@ -706,11 +707,20 @@ export function applyLevelUp(
     if (levels[0].classId === entry.classId) next.subclass = cls.srdSubclass;
     next.classFeatures.push({
       name: `Subclass: ${cls.srdSubclass}`,
-      description:
-        "The SRD includes this one subclass for the class. Its features are applied by the Dungeon Master in play; a full feature list is coming in a later update.",
+      description: subclassFeaturesLoaded(cls.srdSubclass)
+        ? "The SRD includes this one subclass for the class. Its features are listed below as you gain them."
+        : "The SRD includes this one subclass for the class. Its features are applied by the Dungeon Master in play.",
       source: cls.name,
     });
     summary.push(`Subclass: ${cls.srdSubclass}.`);
+  }
+  for (const f of subclassFeaturesAt(entry.subclass, entry.level)) {
+    next.classFeatures.push({
+      name: `${f.name} (${entry.subclass})`,
+      description: f.description,
+      source: cls.name,
+    });
+    summary.push(`Subclass feature: ${f.name}.`);
   }
   next.classFeatures.push({
     name: `${cls.name} level ${entry.level}`,
