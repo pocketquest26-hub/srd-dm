@@ -15,9 +15,13 @@ import {
 } from "@/lib/srd-data";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
 import SpellPicker from "@/components/SpellPicker";
+import { SKILL_KEYS } from "@/lib/character-builder";
 import { ALL_SPELLS, SPELLS_LOADED, spellsForClass } from "@/lib/srd-spells";
 import {
   applyLevelUp,
+  asiFeatOptions,
+  epicBoonOptions,
+  fightingStyleOptions,
   multiclassNeeds,
   describeClassLevels,
   fixedHp,
@@ -122,6 +126,14 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
   const [mcSkill, setMcSkill] = useState<SkillKey | null>(null);
   const [mcInstrument, setMcInstrument] = useState<string | null>(null);
   const [mcTool, setMcTool] = useState<string | null>(null);
+  const [asiKind, setAsiKind] = useState<"score" | "feat">("score");
+  const [featName, setFeatName] = useState<string | null>(null);
+  const [featAbility, setFeatAbility] = useState<AbilityKey | null>(null);
+  const [featSkills, setFeatSkills] = useState<SkillKey[]>([]);
+  const [styleName, setStyleName] = useState<string | null>(null);
+  const [styleCantrips, setStyleCantrips] = useState<string[]>([]);
+  const [boonName, setBoonName] = useState<string | null>(null);
+  const [boonAbility, setBoonAbility] = useState<AbilityKey | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -140,6 +152,14 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
     setMcSkill(null);
     setMcInstrument(null);
     setMcTool(null);
+    setAsiKind("score");
+    setFeatName(null);
+    setFeatAbility(null);
+    setFeatSkills([]);
+    setStyleName(null);
+    setStyleCantrips([]);
+    setBoonName(null);
+    setBoonAbility(null);
     setError(null);
     setStage("details");
   }
@@ -181,8 +201,40 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
     return true;
   }
 
+  const asiFeats = plan?.needsAsi ? asiFeatOptions(sheet) : [];
+  const styleOptions = classId && plan?.fightingStyle ? fightingStyleOptions(sheet, classId) : [];
+  const pickedStyle = styleOptions.find((o) => o.name === styleName);
+  const styleCantripOptions =
+    pickedStyle?.warrior && pickedStyle.list
+      ? spellsForClass(pickedStyle.list, 0, 0).filter(
+          (sp) => !(sheet.spellcasting?.spells ?? []).some((k) => k.name.toLowerCase() === sp.name.toLowerCase()),
+        )
+      : [];
+  const boons = plan?.epicBoon ? epicBoonOptions(sheet) : [];
+  const pickedBoon = boons.find((b) => b.name === boonName);
+
+  function featValid(): boolean {
+    if (!plan?.needsAsi || asiKind !== "feat") return true;
+    if (!featName) return false;
+    if (featName === "Grappler") return featAbility === "str" || featAbility === "dex";
+    if (featName === "Skilled") return featSkills.length === 3;
+    return true;
+  }
+
+  function styleValid(): boolean {
+    if (!plan?.fightingStyle) return true;
+    if (!pickedStyle) return false;
+    return !pickedStyle.warrior || styleCantrips.length === 2;
+  }
+
+  function boonValid(): boolean {
+    if (!plan?.epicBoon) return true;
+    return !!pickedBoon && !!boonAbility && pickedBoon.abilities.includes(boonAbility) && scores[boonAbility] < 30;
+  }
+
   function asiValid(): boolean {
     if (!plan?.needsAsi) return true;
+    if (asiKind === "feat") return featValid();
     if (asiMode === "2") return asiA !== null && scores[asiA] + 2 <= 20;
     return (
       asiA !== null &&
@@ -204,9 +256,20 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
         crypto.getRandomValues(buffer);
         choice.rolled = (buffer[0] % cls.hitDie) + 1;
       }
-      if (plan.needsAsi && asiA) {
+      if (plan.needsAsi && asiKind === "feat" && featName) {
+        choice.asiFeat = {
+          name: featName,
+          ...(featAbility ? { ability: featAbility } : {}),
+          ...(featName === "Skilled" ? { skills: featSkills } : {}),
+        };
+      } else if (plan.needsAsi && asiA) {
         choice.asi = asiMode === "2" ? { [asiA]: 2 } : { [asiA]: 1, ...(asiB ? { [asiB]: 1 } : {}) };
       }
+
+      if (plan.fightingStyle && styleName) {
+        choice.fightingStyle = { name: styleName, ...(pickedStyle?.warrior ? { cantrips: styleCantrips } : {}) };
+      }
+      if (plan.epicBoon && boonName && boonAbility) choice.epicBoon = { name: boonName, ability: boonAbility };
 
       if (mc) {
         choice.multiclass = {
@@ -414,7 +477,12 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               )}
               {plan.epicBoon && (
                 <p className="mt-2 text-xs text-neutral-300">
-                  At this level you gain an Epic Boon feat. Picking one is not supported yet.
+                  At this level you gain an Epic Boon feat. Choose it below.
+                </p>
+              )}
+              {plan.fightingStyle && (
+                <p className="mt-2 text-xs text-neutral-300">
+                  At this level you gain a Fighting Style. Choose it below.
                 </p>
               )}
             </div>
@@ -490,11 +558,186 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               </Chip>
             </div>
 
+            {plan.fightingStyle && (
+              <div className="mb-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Fighting Style</h3>
+                <p className="mb-2 text-xs text-neutral-400">
+                  Styles you already have are not offered. Tap a style to choose it, tap again to unchoose.
+                </p>
+                <div className="grid gap-2">
+                  {styleOptions.map((o) => (
+                    <button
+                      key={o.name}
+                      type="button"
+                      onClick={() => {
+                        setStyleName(styleName === o.name ? null : o.name);
+                        setStyleCantrips([]);
+                      }}
+                      className={`rounded-xl border p-3 text-left ${
+                        styleName === o.name
+                          ? "border-amber-400 bg-amber-400/10"
+                          : "border-neutral-700 bg-neutral-900 hover:border-neutral-500"
+                      }`}
+                    >
+                      <div className="font-semibold">{o.name}</div>
+                      <p className="mt-1 text-xs text-neutral-300">{o.description}</p>
+                    </button>
+                  ))}
+                </div>
+                {pickedStyle?.warrior && (
+                  <div className="mt-3">
+                    <div className="mb-1 text-xs text-neutral-400">
+                      Choose two {pickedStyle.list === "cleric" ? "Cleric" : "Druid"} cantrips ({styleCantrips.length}{" "}
+                      of 2)
+                    </div>
+                    <SpellPicker
+                      options={styleCantripOptions}
+                      selected={styleCantrips}
+                      max={2}
+                      onChange={setStyleCantrips}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {plan.epicBoon && (
+              <div className="mb-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Epic Boon</h3>
+                <div className="grid gap-2">
+                  {boons.map((b) => (
+                    <button
+                      key={b.name}
+                      type="button"
+                      disabled={!b.available}
+                      onClick={() => {
+                        setBoonName(boonName === b.name ? null : b.name);
+                        setBoonAbility(null);
+                      }}
+                      className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${
+                        boonName === b.name
+                          ? "border-amber-400 bg-amber-400/10"
+                          : "border-neutral-700 bg-neutral-900 hover:border-neutral-500"
+                      }`}
+                    >
+                      <div className="font-semibold">{b.name}</div>
+                      <p className="mt-1 text-xs text-neutral-300">{b.description}</p>
+                      {!b.available && <p className="mt-1 text-xs text-red-400">Needs the Spellcasting feature</p>}
+                    </button>
+                  ))}
+                </div>
+                {pickedBoon && (
+                  <div className="mt-3">
+                    <div className="mb-1 text-xs text-neutral-400">Raise which ability by 1 (maximum 30)?</div>
+                    <div className="flex flex-wrap gap-2">
+                      {pickedBoon.abilities.map((k) => (
+                        <Chip
+                          key={k}
+                          selected={boonAbility === k}
+                          disabled={scores[k] >= 30}
+                          onClick={() => setBoonAbility(k)}
+                        >
+                          {ABILITY_NAMES[k]} {scores[k]} → {Math.min(30, scores[k] + 1)}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {plan.needsAsi && (
               <div className="mb-4">
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
-                  Ability Score Improvement
+                  Ability Score Improvement or a feat
                 </h3>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <Chip selected={asiKind === "score"} onClick={() => setAsiKind("score")}>
+                    Increase ability scores
+                  </Chip>
+                  <Chip selected={asiKind === "feat"} onClick={() => setAsiKind("feat")}>
+                    Take a feat instead
+                  </Chip>
+                </div>
+
+                {asiKind === "feat" && (
+                  <div className="mb-3">
+                    <p className="mb-2 text-xs text-neutral-400">
+                      Tap a feat to choose it, tap again to unchoose. Feats you already have are greyed out.
+                    </p>
+                    <div className="grid gap-2">
+                      {asiFeats.map((f) => (
+                        <button
+                          key={f.name}
+                          type="button"
+                          disabled={!f.available}
+                          onClick={() => {
+                            setFeatName(featName === f.name ? null : f.name);
+                            setFeatAbility(null);
+                            setFeatSkills([]);
+                          }}
+                          className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-40 ${
+                            featName === f.name
+                              ? "border-amber-400 bg-amber-400/10"
+                              : "border-neutral-700 bg-neutral-900 hover:border-neutral-500"
+                          }`}
+                        >
+                          <div className="font-semibold">{f.name}</div>
+                          <p className="mt-1 text-xs text-neutral-300">{f.description}</p>
+                          {!f.available && f.reason && <p className="mt-1 text-xs text-red-400">{f.reason}</p>}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-neutral-500">
+                      Magic Initiate is not offered here yet, because its spell choices are still to come.
+                    </p>
+
+                    {featName === "Grappler" && (
+                      <div className="mt-3">
+                        <div className="mb-1 text-xs text-neutral-400">Raise which score by 1?</div>
+                        <div className="flex flex-wrap gap-2">
+                          {(["str", "dex"] as AbilityKey[]).map((k) => (
+                            <Chip
+                              key={k}
+                              selected={featAbility === k}
+                              disabled={scores[k] >= 20}
+                              onClick={() => setFeatAbility(k)}
+                            >
+                              {ABILITY_NAMES[k]} {scores[k]} → {Math.min(20, scores[k] + 1)}
+                            </Chip>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {featName === "Skilled" && (
+                      <div className="mt-3">
+                        <div className="mb-1 text-xs text-neutral-400">
+                          Choose three skills you are not proficient in ({featSkills.length} of 3)
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {SKILL_KEYS.filter((k) => !sheet.skills[k].proficient).map((k) => {
+                            const picked = featSkills.includes(k);
+                            return (
+                              <Chip
+                                key={k}
+                                selected={picked}
+                                disabled={!picked && featSkills.length >= 3}
+                                onClick={() =>
+                                  setFeatSkills(picked ? featSkills.filter((x) => x !== k) : [...featSkills, k])
+                                }
+                              >
+                                {SKILLS[k].name}
+                              </Chip>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {asiKind === "score" && (<>
                 <div className="mb-3 flex flex-wrap gap-2">
                   <Chip
                     selected={asiMode === "2"}
@@ -543,6 +786,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
                     </div>
                   </>
                 )}
+                </>)}
               </div>
             )}
 
@@ -618,7 +862,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               <button
                 type="button"
                 onClick={confirm}
-                disabled={saving || !asiValid() || !spellsValid() || !multiclassValid()}
+                disabled={saving || !asiValid() || !spellsValid() || !multiclassValid() || !styleValid() || !boonValid()}
                 className="w-2/3 rounded-xl bg-amber-400 p-3 font-bold text-neutral-950 disabled:opacity-40"
               >
                 {saving ? "Leveling up..." : `Level up to ${plan.newTotalLevel}`}

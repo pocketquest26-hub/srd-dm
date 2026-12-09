@@ -4,9 +4,9 @@
  * Level advancement and multiclassing, following the SRD 5.2.1 chapter
  * "Character Creation" (Level Advancement and Multiclassing).
  *
- * Not included yet: the full list of class features for every class level,
- * multiclass starting proficiencies, and general feats other than
- * Ability Score Improvement. See the notes added to the sheet on level up.
+ * Not included yet: the full list of class features for every class level
+ * and the Magic Initiate feat at Ability Score Improvement levels.
+ * See the notes added to the sheet on level up.
  */
 
 import {
@@ -27,6 +27,15 @@ import { SPELLS_LOADED, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
+import {
+  ASI_ORIGIN_FEATS,
+  EPIC_BOONS,
+  FIGHTING_STYLES,
+  GRAPPLER,
+  grantsFightingStyle,
+  warriorOption,
+  type FeatDef,
+} from "@/lib/feats";
 
 /* ------------------------------------------------------------------ */
 /* Experience points                                                   */
@@ -216,6 +225,7 @@ export interface LevelUpPlan {
   isNewClass: boolean;
   needsAsi: boolean;
   epicBoon: boolean;
+  fightingStyle: boolean;
   subclassGained: boolean;
   hitDie: 6 | 8 | 10 | 12;
 }
@@ -230,6 +240,7 @@ export function planLevelUp(sheet: PlaySheet, classId: ClassId): LevelUpPlan {
     isNewClass: !existing,
     needsAsi: asiLevels.includes(newClassLevel),
     epicBoon: newClassLevel === EPIC_BOON_LEVEL,
+    fightingStyle: grantsFightingStyle(classId, newClassLevel),
     subclassGained: newClassLevel === 3,
     hitDie: CLASSES[classId].hitDie,
   };
@@ -247,6 +258,12 @@ export interface LevelUpChoice {
    * and, for a Wizard, the spellbook spells to prepare (existing and new).
    */
   spells?: { cantrips: string[]; spells: string[]; prepared?: string[] };
+  /** A feat taken instead of the Ability Score Improvement. */
+  asiFeat?: { name: string; ability?: AbilityKey; skills?: SkillKey[] };
+  /** Fighting Style feat (or the Blessed Warrior / Druidic Warrior option with its two cantrips). */
+  fightingStyle?: { name: string; cantrips?: string[] };
+  /** Epic Boon feat at class level 19, with the ability that gets +1. */
+  epicBoon?: { name: string; ability: AbilityKey };
   /** Choices for the proficiencies gained when taking a first level in a new class. */
   multiclass?: { skill?: SkillKey; instrument?: string; tool?: string };
 }
@@ -450,6 +467,72 @@ function addSpellChoices(
   return [...updated, ...fresh];
 }
 
+/* ------------------------------------------------------------------ */
+/* Feat choices                                                        */
+/* ------------------------------------------------------------------ */
+
+const ownedFeatNames = (sheet: PlaySheet) => sheet.feats.map((f) => f.name.toLowerCase());
+
+export interface AsiFeatOption extends FeatDef {
+  available: boolean;
+  reason?: string;
+}
+
+/** Feats offered instead of an Ability Score Improvement, each marked available or not. */
+export function asiFeatOptions(sheet: PlaySheet): AsiFeatOption[] {
+  const owned = ownedFeatNames(sheet);
+  const options: AsiFeatOption[] = [];
+  const strDex = Math.max(sheet.abilities.str.score, sheet.abilities.dex.score);
+  const canGrapple = strDex >= 13 && (sheet.abilities.str.score < 20 || sheet.abilities.dex.score < 20);
+  options.push({
+    ...GRAPPLER,
+    available: !owned.includes("grappler") && canGrapple,
+    reason: owned.includes("grappler")
+      ? "You already have this feat"
+      : strDex < 13
+        ? "Needs Strength or Dexterity 13+"
+        : !canGrapple
+          ? "Strength and Dexterity are already 20"
+          : undefined,
+  });
+  for (const f of ASI_ORIGIN_FEATS) {
+    const dup = f.name !== "Skilled" && owned.includes(f.name.toLowerCase());
+    const noSkills = f.name === "Skilled" && SKILL_KEYS.filter((k) => !sheet.skills[k].proficient).length < 3;
+    options.push({
+      ...f,
+      available: !dup && !noSkills,
+      reason: dup ? "You already have this feat" : noSkills ? "Fewer than three skills left to learn" : undefined,
+    });
+  }
+  return options;
+}
+
+export interface StyleOption extends FeatDef {
+  warrior?: boolean;
+  list?: "cleric" | "druid";
+}
+
+/** Fighting Style feats the character does not already have, plus Blessed/Druidic Warrior for Paladin and Ranger. */
+export function fightingStyleOptions(sheet: PlaySheet, classId: ClassId): StyleOption[] {
+  const owned = ownedFeatNames(sheet);
+  const list: StyleOption[] = FIGHTING_STYLES.filter((f) => !owned.includes(f.name.toLowerCase()));
+  const w = warriorOption(classId);
+  if (w && SPELLS_LOADED && !owned.includes(w.name.toLowerCase())) {
+    list.push({ name: w.name, description: w.description, warrior: true, list: w.list });
+  }
+  return list;
+}
+
+/** Epic Boons the character can take, each marked available or not. */
+export function epicBoonOptions(sheet: PlaySheet) {
+  const owned = ownedFeatNames(sheet);
+  const casts = !!sheet.spellcasting && getClassLevels(sheet).some((l) => CLASSES[l.classId].caster !== "none");
+  return EPIC_BOONS.filter((b) => !owned.includes(b.name.toLowerCase())).map((b) => ({
+    ...b,
+    available: !b.needsSpellcasting || casts,
+  }));
+}
+
 const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 function modsOf(sheet: PlaySheet): Record<AbilityKey, number> {
@@ -516,7 +599,31 @@ export function applyLevelUp(
   else next.hitDice.push({ die: cls.hitDie, total: 1, spent: 0 });
 
   // 3. Ability Score Improvement
-  if (plan.needsAsi) {
+  if (plan.needsAsi && choice.asiFeat) {
+    const pick = choice.asiFeat;
+    const opt = asiFeatOptions(sheet).find((o) => o.name === pick.name);
+    if (!opt) throw new Error("That feat is not available at this level.");
+    if (!opt.available) throw new Error(`${opt.name}: ${opt.reason ?? "not available"}.`);
+    let detail = opt.description;
+    let note = pick.name;
+    if (pick.name === "Grappler") {
+      const k = pick.ability;
+      if (k !== "str" && k !== "dex") throw new Error("Grappler: choose Strength or Dexterity.");
+      if (next.abilities[k].score >= 20) throw new Error(`${ABILITY_NAMES[k]} is already 20.`);
+      next.abilities[k].score += 1;
+      note = `Grappler (${ABILITY_NAMES[k]} +1)`;
+    } else if (pick.name === "Skilled") {
+      const picked = [...new Set(pick.skills ?? [])];
+      if (picked.length !== 3 || picked.some((k) => next.skills[k]?.proficient)) {
+        throw new Error("Skilled: choose three skills you are not proficient in yet.");
+      }
+      for (const k of picked) next.skills[k].proficient = true;
+      detail = `${opt.description} Chosen skills: ${picked.map((k) => SKILLS[k].name).join(", ")}.`;
+      note = `Skilled (${picked.map((k) => SKILLS[k].name).join(", ")})`;
+    }
+    next.feats.push({ name: pick.name, description: detail, source: `${cls.name} level ${entry.level}` });
+    summary.push(`Feat: ${note}.`);
+  } else if (plan.needsAsi) {
     const asi = choice.asi ?? {};
     const picked = ABILITY_KEYS.filter((k) => (asi[k] ?? 0) > 0);
     const total = picked.reduce((sum, k) => sum + (asi[k] ?? 0), 0);
@@ -535,6 +642,52 @@ export function applyLevelUp(
       source: `${cls.name} level ${entry.level}`,
     });
     summary.push(`Ability Score Improvement: ${text}.`);
+  }
+
+  // Epic Boon (class level 19)
+  if (plan.epicBoon) {
+    const pick = choice.epicBoon;
+    const boon = pick && epicBoonOptions(sheet).find((b) => b.name === pick.name);
+    if (!pick || !boon || !boon.available) throw new Error("Choose an available Epic Boon.");
+    if (!boon.abilities.includes(pick.ability)) throw new Error(`${boon.name}: choose a valid ability for the +1.`);
+    if (next.abilities[pick.ability].score >= 30) throw new Error(`${ABILITY_NAMES[pick.ability]} is already 30.`);
+    next.abilities[pick.ability].score += 1;
+    next.feats.push({
+      name: boon.name,
+      description: `${boon.description} (+1 ${ABILITY_NAMES[pick.ability]} applied.)`,
+      source: `${cls.name} level ${entry.level} (Epic Boon)`,
+    });
+    summary.push(`Epic Boon: ${boon.name} (${ABILITY_NAMES[pick.ability]} +1).`);
+  }
+
+  // Fighting Style
+  let warriorCantrips: { names: string[]; list: "cleric" | "druid"; label: string } | null = null;
+  if (plan.fightingStyle) {
+    const pick = choice.fightingStyle;
+    const opt = pick && fightingStyleOptions(sheet, choice.classId).find((o) => o.name === pick.name);
+    if (!pick || !opt) throw new Error("Choose a Fighting Style you do not already have.");
+    if (opt.warrior && opt.list) {
+      const names = [...new Set(pick.cantrips ?? [])];
+      const known = (sheet.spellcasting?.spells ?? []).map((sp) => sp.name.toLowerCase());
+      const valid = spellsForClass(opt.list, 0, 0).map((sp) => sp.name);
+      if (names.length !== 2 || names.some((n) => !valid.includes(n) || known.includes(n.toLowerCase()))) {
+        throw new Error(`${opt.name}: choose two different ${opt.list === "cleric" ? "Cleric" : "Druid"} cantrips you do not already know.`);
+      }
+      warriorCantrips = { names, list: opt.list, label: opt.name };
+      next.feats.push({
+        name: opt.name,
+        description: `${opt.description} Cantrips chosen: ${names.join(", ")}.`,
+        source: `${cls.name} level ${entry.level} (Fighting Style)`,
+      });
+      summary.push(`Fighting Style: ${opt.name} (${names.join(", ")}).`);
+    } else {
+      next.feats.push({
+        name: opt.name,
+        description: opt.description,
+        source: `${cls.name} level ${entry.level} (Fighting Style)`,
+      });
+      summary.push(`Fighting Style: ${opt.name}.`);
+    }
   }
 
   // Ability modifiers may have changed
@@ -558,15 +711,6 @@ export function applyLevelUp(
       source: cls.name,
     });
     summary.push(`Subclass: ${cls.srdSubclass}.`);
-  }
-  if (plan.epicBoon) {
-    next.classFeatures.push({
-      name: "Epic Boon (level 19)",
-      description:
-        "You gain an Epic Boon feat. Choosing an Epic Boon is not supported yet; the Dungeon Master will record it in play.",
-      source: cls.name,
-    });
-    summary.push("Epic Boon: choosing one is coming in a later update.");
   }
   next.classFeatures.push({
     name: `${cls.name} level ${entry.level}`,
@@ -682,6 +826,13 @@ export function applyLevelUp(
     next.spellcasting.modifier = mod;
     next.spellcasting.saveDC = 8 + pb + mod;
     next.spellcasting.attackBonus = pb + mod;
+  }
+
+  if (warriorCantrips && next.spellcasting) {
+    const ability = warriorCantrips.list === "cleric" ? "Charisma" : "Wisdom";
+    for (const name of warriorCantrips.names) {
+      next.spellcasting.spells.push({ level: 0, name, notes: `${warriorCantrips.label} (${ability})` });
+    }
   }
 
   return { sheet: next, summary };

@@ -7,6 +7,7 @@ import SheetView from "@/components/SheetView";
 import SpellPicker from "@/components/SpellPicker";
 import { ALL_SPELLS, spellsForClass } from "@/lib/srd-spells";
 import { spellPlan } from "@/lib/spellcasting";
+import { FIGHTING_STYLES } from "@/lib/feats";
 import { buildOpeningScene, EMPTY_NOTES, pickRandomSituation } from "@/lib/campaign";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -480,7 +481,7 @@ function ClassStep({ state, patch }: StepProps) {
               selected={state.classId === id}
               onClick={() => {
                 if (state.classId === id) return;
-                patch({ classId: id, classSkills: [], cantrips: [], spells: [], prepared: [] });
+                patch({ classId: id, classSkills: [], fightingStyle: null, cantrips: [], spells: [], prepared: [] });
               }}
             >
               <div className="font-semibold">{c.name}</div>
@@ -493,6 +494,25 @@ function ClassStep({ state, patch }: StepProps) {
           );
         })}
       </div>
+
+      {state.classId === "fighter" && (
+        <div className="mt-6">
+          <Panel title="Choose your Fighting Style feat">
+            <div className="grid gap-2">
+              {FIGHTING_STYLES.map((f) => (
+                <Choice
+                  key={f.name}
+                  selected={state.fightingStyle === f.name}
+                  onClick={() => patch({ fightingStyle: state.fightingStyle === f.name ? null : f.name })}
+                >
+                  <div className="font-semibold">{f.name}</div>
+                  <p className="mt-1 text-xs text-neutral-300">{f.description}</p>
+                </Choice>
+              ))}
+            </div>
+          </Panel>
+        </div>
+      )}
 
       {state.classId && extra && (
         <div ref={skillsRef} className="mt-6 scroll-mt-4">

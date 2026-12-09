@@ -9,6 +9,7 @@
 
 import { SPELLS_LOADED } from "@/lib/srd-spells";
 import { makeSpellEntries, spellPlan } from "@/lib/spellcasting";
+import { ASI_ORIGIN_FEATS, FIGHTING_STYLES } from "@/lib/feats";
 import {
   ABILITY_KEYS,
   BACKGROUNDS,
@@ -95,6 +96,8 @@ export interface WizardState {
   scores: Record<AbilityKey, number>;
   classId: ClassId | null;
   classSkills: SkillKey[];
+  /** Fighter only: the Fighting Style feat chosen at level 1. */
+  fightingStyle: string | null;
   /** Class spells picked at level 1: cantrips, spells (a Wizard's spellbook), and the Wizard's prepared subset. */
   cantrips: string[];
   spells: string[];
@@ -124,6 +127,7 @@ export const initialState: WizardState = {
   scores: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
   classId: null,
   classSkills: [],
+  fightingStyle: null,
   cantrips: [],
   spells: [],
   prepared: [],
@@ -339,7 +343,11 @@ export function featDescription(name: string): string {
         : "Cleric, Druid, or Wizard";
     return `Two Cantrips: you learn two cantrips of your choice from the ${list} spell list. Level 1 Spell: you choose a level 1 spell from the same list. You always have it prepared, and you can cast it once per Long Rest without a spell slot (or with a spell slot). Your spellcasting ability for these spells is Intelligence, Wisdom, or Charisma, chosen when you take the feat. (Your spell choices come in a later phase.)`;
   }
-  return FEAT_DESCRIPTIONS[name] ?? "";
+  return (
+    FEAT_DESCRIPTIONS[name] ??
+    [...ASI_ORIGIN_FEATS, ...FIGHTING_STYLES].find((f) => f.name === name)?.description ??
+    ""
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -463,6 +471,7 @@ export function isStepValid(step: StepId, s: WizardState): boolean {
 
     case "class": {
       if (!s.classId) return false;
+      if (s.classId === "fighter" && !s.fightingStyle) return false;
       return s.classSkills.length === CLASS_EXTRA[s.classId].skillCount;
     }
 
@@ -551,6 +560,10 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
       source: "Human (Versatile)",
     });
   }
+  const style = s.classId === "fighter" ? FIGHTING_STYLES.find((f) => f.name === s.fightingStyle) : undefined;
+  if (style) {
+    feats.push({ name: style.name, description: style.description, source: "Fighter (Fighting Style)" });
+  }
   const hasAlert = feats.some((f) => f.name === "Alert");
 
   // Combat numbers
@@ -583,6 +596,10 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   // Class features
   const classFeatures: FeatureEntry[] = extra.features.map((f) => ({
     ...f,
+    description:
+      f.name === "Fighting Style" && style
+        ? `You have the ${style.name} Fighting Style feat (see Feats).`
+        : f.description,
     source: cls.name,
   }));
 
