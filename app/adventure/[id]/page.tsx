@@ -8,6 +8,8 @@ import SheetView from "@/components/SheetView";
 import LevelUpModal from "@/components/LevelUpModal";
 import SpellPrepModal from "@/components/SpellPrepModal";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
+import InventoryModal from "@/components/InventoryModal";
+import { partyLoad } from "@/lib/encumbrance";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
 import { formatClock, getClock } from "@/lib/world-clock";
@@ -91,6 +93,7 @@ export default function AdventurePage() {
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [viewCompanion, setViewCompanion] = useState<string | null>(null);
+  const [showInventory, setShowInventory] = useState(false);
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
@@ -240,6 +243,11 @@ export default function AdventurePage() {
 
   const sheet = campaign.character_sheet;
   const levelReady = canLevelUp(sheet);
+  const load = partyLoad([
+    { name: sheet.name, sheet },
+    ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, sheet: c.sheet })),
+  ]);
+  const carriedLabel = `${Math.round(load.carried)}/${Math.round(load.capacity)} lb`;
   const nextXp = xpForLevel(sheet.level + 1);
 
   // Top pane shows only the Dungeon Master's narration; bottom pane shows only your prompts.
@@ -270,13 +278,22 @@ export default function AdventurePage() {
       <header className="shrink-0 border-b border-neutral-800 bg-neutral-950 px-4 pt-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="truncate text-base font-bold text-amber-100">{sheet.name}</h1>
-          <button
-            type="button"
-            onClick={() => setShowSheet(true)}
-            className="shrink-0 rounded-lg border border-amber-400/60 px-3 py-1 text-xs font-semibold text-amber-100"
-          >
-            View Character Sheet
-          </button>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={() => setShowInventory(true)}
+              className="rounded-lg border border-amber-400/60 px-3 py-1 text-xs font-semibold text-amber-100"
+            >
+              Inventory {carriedLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSheet(true)}
+              className="rounded-lg border border-amber-400/60 px-3 py-1 text-xs font-semibold text-amber-100"
+            >
+              Character Sheet
+            </button>
+          </div>
         </div>
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-neutral-400">
           <span>
@@ -492,6 +509,8 @@ export default function AdventurePage() {
           }}
         />
       )}
+
+      {showInventory && <InventoryModal campaign={campaign} onClose={() => setShowInventory(false)} />}
 
       {showCompanionLevels && (
         <CompanionLevelUps

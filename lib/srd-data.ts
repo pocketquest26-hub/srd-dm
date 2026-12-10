@@ -890,6 +890,12 @@ export interface EquipmentItem {
   quantity: number;
   equipped?: boolean;
   notes?: string;
+  /** Weight of one in pounds, set by the game or the Dungeon Master when it is not in the SRD table. */
+  weight?: number;
+  /** Name of the bag of holding (or similar container) this item is kept in. */
+  storedIn?: string;
+  /** Extra weight in pounds the party can carry because of this item (a cart, a pack animal). */
+  capacity?: number;
 }
 
 export interface SpellEntry {

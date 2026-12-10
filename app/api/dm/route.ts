@@ -164,9 +164,12 @@ const TOOLS: Anthropic.Tool[] = [
               items: {
                 type: "object",
                 properties: {
-                  action: { type: "string", enum: ["add", "remove", "equip", "unequip"] },
+                  action: { type: "string", enum: ["add", "remove", "equip", "unequip", "store", "take_out"] },
                   name: { type: "string" },
                   quantity: { type: "integer" },
+                  weight_lb: { type: "number", description: "Weight of ONE in pounds, from the SRD equipment tables. Give it for every new item that is not an ordinary SRD item the game already knows." },
+                  stored_in: { type: "string", description: "Name of the Bag of Holding (or similar container) the item is kept in. Use with add or store." },
+                  capacity_lb: { type: "number", description: "Extra weight in pounds the party can carry because of this item (a cart, wagon, or pack animal the SRD does not already list)." },
                   slot: { type: "string" },
                   notes: { type: "string" },
                 },

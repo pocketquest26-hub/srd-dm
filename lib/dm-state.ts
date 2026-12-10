@@ -85,11 +85,27 @@ function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem
     const qtyRaw = int(c.quantity);
     const qty = Math.min(99, Math.max(1, qtyRaw ?? 1));
     const idx = findItem(next, name);
+    const w = typeof c.weight_lb === "number" && Number.isFinite(c.weight_lb) ? Math.min(5000, Math.max(0, c.weight_lb)) : null;
+    const cap = typeof c.capacity_lb === "number" && Number.isFinite(c.capacity_lb) ? Math.min(5000, Math.max(0, c.capacity_lb)) : null;
+    const home = text(c.stored_in, 80);
+    const extra = {
+      ...(w !== null ? { weight: w } : {}),
+      ...(cap !== null && cap > 0 ? { capacity: cap } : {}),
+      ...(home ? { storedIn: home } : {}),
+    };
 
     switch (c.action) {
       case "add":
-        if (idx >= 0) next[idx].quantity += qty;
-        else next.push({ name, quantity: qty, equipped: false, ...(noteText ? { notes: noteText } : {}) });
+        if (idx >= 0) {
+          next[idx].quantity += qty;
+          Object.assign(next[idx], extra);
+        } else next.push({ name, quantity: qty, equipped: false, ...(noteText ? { notes: noteText } : {}), ...extra });
+        break;
+      case "store":
+        if (idx >= 0 && home) next[idx].storedIn = home;
+        break;
+      case "take_out":
+        if (idx >= 0) delete next[idx].storedIn;
         break;
       case "remove":
         if (idx >= 0) {
