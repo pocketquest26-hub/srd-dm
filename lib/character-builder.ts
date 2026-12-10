@@ -162,6 +162,7 @@ export function stepsFor(speciesId: SpeciesId | null, classId: ClassId | null = 
     "options",
     "abilities",
     "class",
+    "spells",
     "background",
     "backstory",
     "appearance",

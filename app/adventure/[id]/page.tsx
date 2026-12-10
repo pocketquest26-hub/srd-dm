@@ -96,7 +96,7 @@ export default function AdventurePage() {
 
   const lastDmRef = useRef<HTMLDivElement>(null);
   const thinkingRef = useRef<HTMLDivElement>(null);
-  const promptsEndRef = useRef<HTMLDivElement>(null);
+  const lastPromptRef = useRef<HTMLDivElement>(null);
 
   // Load the campaign and the story so far
   useEffect(() => {
@@ -162,17 +162,14 @@ export default function AdventurePage() {
     writeOpening();
   }, [campaign, messages.length, id]);
 
-  // Top pane: show the start of the newest narration (or the "thinking" line while waiting)
+  // Story pane: while waiting, show your prompt and the "thinking" line; after the reply, put your
+  // prompt at the top so the new narration starts right below it. At the very start, show the opening.
   useEffect(() => {
     if (tab !== "adventure") return;
     if (sending) thinkingRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    else if (lastPromptRef.current) lastPromptRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     else lastDmRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [messages, sending, tab]);
-
-  // Bottom pane: keep your newest prompt in view
-  useEffect(() => {
-    promptsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, tab]);
 
   async function send() {
     const text = input.trim();
@@ -254,7 +251,11 @@ export default function AdventurePage() {
             created_at: campaign.created_at,
           },
         ];
-  const prompts = messages.filter((m) => m.role === "player");
+  // One story: the opening, then each of your prompts followed by the Dungeon Master's reply.
+  const story: CampaignMessage[] =
+    storedNarration.length > 0 ? messages : [...narration, ...messages.filter((m) => m.role === "player")];
+  const lastPlayerId = [...story].reverse().find((m) => m.role === "player")?.id;
+  const lastDmId = [...story].reverse().find((m) => m.role === "dm")?.id;
 
   return (
     <main className="mx-auto flex h-dvh max-w-xl flex-col text-neutral-100">
@@ -318,15 +319,22 @@ export default function AdventurePage() {
               Dungeon Master / Current scene: {campaign.current_scene}
             </p>
             <div className="space-y-4">
-              {narration.map((m, i) => (
-                <div
-                  key={m.id}
-                  ref={i === narration.length - 1 ? lastDmRef : undefined}
-                  className="scroll-mt-2"
-                >
-                  <DmBubble message={m} />
-                </div>
-              ))}
+              {story.map((m) =>
+                m.role === "player" ? (
+                  <div
+                    key={m.id}
+                    ref={m.id === lastPlayerId ? lastPromptRef : undefined}
+                    className="scroll-mt-2 whitespace-pre-wrap rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm leading-relaxed text-amber-50"
+                  >
+                    <span className="mb-1 block text-[10px] uppercase tracking-wide text-amber-200/70">You</span>
+                    {m.content}
+                  </div>
+                ) : (
+                  <div key={m.id} ref={m.id === lastDmId ? lastDmRef : undefined} className="scroll-mt-2">
+                    <DmBubble message={m} />
+                  </div>
+                ),
+              )}
               {openingLoading && (
                 <div className="text-sm italic text-neutral-500">
                   The Dungeon Master is setting the scene from your backstory...
@@ -340,27 +348,8 @@ export default function AdventurePage() {
             </div>
           </section>
 
-          {/* BOTTOM: your prompts and the input box */}
-          <section className="flex h-[40dvh] shrink-0 flex-col border-t border-amber-400/30 bg-neutral-950">
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-              <p className="mb-2 text-[10px] uppercase tracking-wide text-neutral-500">Your prompts</p>
-              {prompts.length === 0 ? (
-                <p className="text-sm text-neutral-500">Type what your character says or does below.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {prompts.map((p) => (
-                    <li
-                      key={p.id}
-                      className="whitespace-pre-wrap rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm leading-relaxed text-amber-50"
-                    >
-                      {p.content}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div ref={promptsEndRef} />
-            </div>
-
+          {/* BOTTOM: the input box */}
+          <section className="shrink-0 border-t border-amber-400/30 bg-neutral-950">
             <div className="shrink-0 border-t border-neutral-800 p-3">
               {sendError && (
                 <p className="mb-2 rounded-lg border border-red-500/50 bg-red-500/10 p-2 text-xs text-red-200">
