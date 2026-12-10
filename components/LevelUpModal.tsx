@@ -39,6 +39,8 @@ interface Props {
   campaign: Campaign;
   onClose: () => void;
   onDone: (update: { campaign: Campaign; message: CampaignMessage | null }) => void;
+  /** When set, `campaign.character_sheet` is this companion's sheet and the result is saved to them. */
+  companionId?: string;
 }
 
 interface ReqLine {
@@ -104,7 +106,7 @@ function Chip({
   );
 }
 
-export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
+export default function LevelUpModal({ campaign, onClose, onDone, companionId }: Props) {
   const sheet = campaign.character_sheet;
   const scores = {} as Record<AbilityKey, number>;
   for (const k of ABILITY_KEYS) scores[k] = sheet.abilities[k].score;
@@ -293,21 +295,33 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
 
       const { sheet: newSheet, summary } = applyLevelUp(sheet, choice);
 
-      const notes = {
+      const baseNotes = {
         ...campaign.notes,
         events: [
           ...(campaign.notes.events ?? []),
           {
-            title: `Reached level ${newSheet.level}`,
+            title: companionId ? `${newSheet.name} reached level ${newSheet.level}` : `Reached level ${newSheet.level}`,
             details: describeClassLevels(getClassLevels(newSheet)),
           },
         ].slice(-200),
       };
+      const notes = companionId
+        ? {
+            ...baseNotes,
+            companions: (campaign.notes.companions ?? []).map((c) =>
+              c.id === companionId ? { ...c, sheet: newSheet } : c,
+            ),
+          }
+        : baseNotes;
 
       const supabase = createClient();
       const { data: updated, error: updateError } = await supabase
         .from("campaigns")
-        .update({ character_sheet: newSheet, notes, updated_at: new Date().toISOString() })
+        .update(
+          companionId
+            ? { notes, updated_at: new Date().toISOString() }
+            : { character_sheet: newSheet, notes, updated_at: new Date().toISOString() },
+        )
         .eq("id", campaign.id)
         .select("*")
         .single();
@@ -319,7 +333,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
         .insert({
           campaign_id: campaign.id,
           role: "dm",
-          content: `Level up! ${summary.join(" ")}`,
+          content: companionId ? `${newSheet.name} levels up! ${summary.join(" ")}` : `Level up! ${summary.join(" ")}`,
           rolls: [],
         })
         .select("*")
@@ -338,7 +352,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
     <div className="fixed inset-0 z-40 overflow-y-auto bg-neutral-950 text-neutral-100">
       <div className="mx-auto max-w-xl px-4 pb-16 pt-4">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-amber-100">Level Up</h2>
+          <h2 className="text-lg font-bold text-amber-100">{companionId ? `Level Up: ${sheet.name}` : "Level Up"}</h2>
           <button
             type="button"
             onClick={onClose}

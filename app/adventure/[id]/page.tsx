@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import SheetView from "@/components/SheetView";
 import LevelUpModal from "@/components/LevelUpModal";
 import SpellPrepModal from "@/components/SpellPrepModal";
+import CompanionLevelUps from "@/components/CompanionLevelUps";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
 import { formatClock, getClock } from "@/lib/world-clock";
@@ -90,6 +91,8 @@ export default function AdventurePage() {
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [viewCompanion, setViewCompanion] = useState<string | null>(null);
+  const [showCompanionLevels, setShowCompanionLevels] = useState(false);
+  const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -393,6 +396,15 @@ export default function AdventurePage() {
 
       {tab === "party" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
+          {(campaign.notes.companions ?? []).some((c) => c.inParty && c.sheet.level < sheet.level) && (
+            <button
+              type="button"
+              onClick={() => setShowCompanionLevels(true)}
+              className="mb-4 w-full rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950"
+            >
+              Companions can level up
+            </button>
+          )}
           {(campaign.notes.companions ?? []).map((c) => (
             <section key={c.id} className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
               <div className="flex items-center justify-between gap-2">
@@ -474,9 +486,53 @@ export default function AdventurePage() {
             setCampaign(updated);
             if (message) setMessages((m) => [...m, message]);
             setShowLevelUp(false);
+            if ((updated.notes.companions ?? []).some((c) => c.inParty && c.sheet.level < updated.character_sheet.level)) {
+              setShowCompanionLevels(true);
+            }
           }}
         />
       )}
+
+      {showCompanionLevels && (
+        <CompanionLevelUps
+          campaign={campaign}
+          onClose={() => setShowCompanionLevels(false)}
+          onChoose={(id) => {
+            setShowCompanionLevels(false);
+            setLevelingCompanion(id);
+          }}
+          onDone={({ campaign: updated, message }) => {
+            setCampaign(updated);
+            if (message) setMessages((m) => [...m, message]);
+            if (!(updated.notes.companions ?? []).some((c) => c.inParty && c.sheet.level < updated.character_sheet.level)) {
+              setShowCompanionLevels(false);
+            }
+          }}
+        />
+      )}
+
+      {levelingCompanion &&
+        (() => {
+          const comp = (campaign.notes.companions ?? []).find((c) => c.id === levelingCompanion);
+          if (!comp) return null;
+          // The companion shares the player's experience, so they have earned the levels the player has
+          const virtual: Campaign = { ...campaign, character_sheet: { ...comp.sheet, xp: Math.max(comp.sheet.xp, campaign.character_sheet.xp) } };
+          return (
+            <LevelUpModal
+              campaign={virtual}
+              companionId={comp.id}
+              onClose={() => setLevelingCompanion(null)}
+              onDone={({ campaign: updated, message }) => {
+                setCampaign(updated);
+                if (message) setMessages((m) => [...m, message]);
+                setLevelingCompanion(null);
+                if ((updated.notes.companions ?? []).some((c) => c.inParty && c.sheet.level < updated.character_sheet.level)) {
+                  setShowCompanionLevels(true);
+                }
+              }}
+            />
+          );
+        })()}
     </main>
   );
 }

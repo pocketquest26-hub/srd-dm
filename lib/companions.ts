@@ -37,6 +37,7 @@ import {
 } from "@/lib/character-builder";
 import type { Companion, PlaySheet } from "@/lib/campaign";
 import { FIGHTING_STYLES } from "@/lib/feats";
+import { customSubclassesFor } from "@/lib/custom-subclasses";
 import {
   applyLevelUp,
   asiFeatOptions,
@@ -213,42 +214,77 @@ export function autoWizardState(spec: CompanionSpec): WizardState | null {
   return s;
 }
 
-/** Picks a legal level-up for a companion. `priority` lets the caller bias which abilities grow first. */
-export function autoLevelChoice(sheet: PlaySheet, classId: ClassId, priority?: AbilityKey[]): LevelUpChoice {
+/** Wishes for how a companion grows. Anything invalid is ignored, so the game always has a legal fallback. */
+export interface ProgressionPrefs {
+  abilityPriority?: AbilityKey[];
+  /** Feats to take instead of an Ability Score Improvement, in order. */
+  feats?: string[];
+  subclass?: string;
+  fightingStyle?: string;
+  epicBoon?: string;
+  /** Favourite spells and cantrips; chosen first when available. */
+  spells?: string[];
+}
+
+/** Picks a legal level-up for a companion. `prefs` bias the choices; the result is always a rule-legal choice. */
+export function autoLevelChoice(sheet: PlaySheet, classId: ClassId, prefs?: ProgressionPrefs): LevelUpChoice {
   const plan = planLevelUp(sheet, classId);
-  const order = priority ?? PRIORITY[classId];
+  const order: AbilityKey[] = [
+    ...(prefs?.abilityPriority ?? []).filter((k, i, a) => PRIORITY[classId].includes(k) && a.indexOf(k) === i),
+    ...PRIORITY[classId],
+  ].filter((k, i, a) => a.indexOf(k) === i);
   const choice: LevelUpChoice = { classId, hpMethod: "fixed" };
 
   if (plan.needsAsi) {
-    const open = order.filter((k) => sheet.abilities[k].score < 20);
-    const asi: Partial<Record<AbilityKey, number>> = {};
-    const a = open[0];
-    if (a) {
-      if (sheet.abilities[a].score <= 18) asi[a] = 2;
-      else {
-        asi[a] = 1;
-        const b = open[1];
-        if (b) asi[b] = 1;
+    const feats = asiFeatOptions(sheet);
+    const wanted = (prefs?.feats ?? [])
+      .map((name) => feats.find((f) => f.name === name && f.available && f.name !== "Skilled"))
+      .find(Boolean);
+    if (wanted) {
+      if (wanted.name === "Grappler") {
+        const ability: AbilityKey = sheet.abilities.str.score < 20 ? "str" : "dex";
+        choice.asiFeat = { name: wanted.name, ability };
+      } else {
+        choice.asiFeat = { name: wanted.name };
+      }
+    } else {
+      const open = order.filter((k) => sheet.abilities[k].score < 20);
+      const asi: Partial<Record<AbilityKey, number>> = {};
+      const a = open[0];
+      if (a) {
+        if (sheet.abilities[a].score <= 18) asi[a] = 2;
+        else {
+          asi[a] = 1;
+          const b = open[1];
+          if (b) asi[b] = 1;
+        }
+      }
+      if (Object.values(asi).reduce((x, y) => x + (y ?? 0), 0) === 2) {
+        choice.asi = asi;
+      } else {
+        const feat = feats.find((f) => f.available && f.name !== "Skilled" && f.name !== "Grappler");
+        if (feat) choice.asiFeat = { name: feat.name };
       }
     }
-    if (Object.keys(asi).length > 0 && (Object.values(asi).reduce((x, y) => x + (y ?? 0), 0) === 2)) {
-      choice.asi = asi;
-    } else {
-      const feat = asiFeatOptions(sheet).find((f) => f.available && f.name !== "Skilled" && f.name !== "Grappler");
-      if (feat) choice.asiFeat = { name: feat.name };
-    }
   }
-  if (plan.subclassGained) choice.subclass = CLASSES[classId].srdSubclass;
+  if (plan.subclassGained) {
+    const valid = [CLASSES[classId].srdSubclass, ...customSubclassesFor(classId).map((c) => c.name)];
+    choice.subclass = prefs?.subclass && valid.includes(prefs.subclass) ? prefs.subclass : CLASSES[classId].srdSubclass;
+  }
   if (plan.fightingStyle) {
-    const style = fightingStyleOptions(sheet, classId).find((o) => !o.warrior) ?? fightingStyleOptions(sheet, classId)[0];
-    if (style && !style.warrior) choice.fightingStyle = { name: style.name };
+    const plain = fightingStyleOptions(sheet, classId).filter((o) => !o.warrior);
+    const style = plain.find((o) => o.name === prefs?.fightingStyle) ?? plain[0];
+    if (style) choice.fightingStyle = { name: style.name };
   }
   if (plan.epicBoon) {
-    const boon = epicBoonOptions(sheet).find(
+    const boons = epicBoonOptions(sheet).filter(
       (b) => b.available && b.abilities.some((k) => sheet.abilities[k].score < 30),
     );
+    const boon = boons.find((b) => b.name === prefs?.epicBoon) ?? boons[0];
     if (boon) {
-      const ability = boon.abilities.find((k) => sheet.abilities[k].score < 30)!;
+      const ability =
+        order.find((k) => boon.abilities.includes(k) && sheet.abilities[k].score < 30) ??
+        boon.abilities.find((k) => sheet.abilities[k].score < 30)!;
       choice.epicBoon = { name: boon.name, ability };
     }
   }
@@ -258,8 +294,9 @@ export function autoLevelChoice(sheet: PlaySheet, classId: ClassId, priority?: A
     const known = knownClassSpells(sheet, classId).map((sp) => sp.name.toLowerCase());
     const fresh = (min: number, max: number) =>
       spellsForClass(classId, min, max).filter((sp) => !known.includes(sp.name.toLowerCase()));
-    const cantrips = pickNames(fresh(0, 0), needs.cantrips, CANTRIP_PREF);
-    const spells = pickNames(fresh(1, needs.maxSpellLevel), needs.spells, SPELL_PREF);
+    const favourites = prefs?.spells ?? [];
+    const cantrips = pickNames(fresh(0, 0), needs.cantrips, [...favourites, ...CANTRIP_PREF]);
+    const spells = pickNames(fresh(1, needs.maxSpellLevel), needs.spells, [...favourites, ...SPELL_PREF]);
     let prepared: string[] = [];
     if (needs.isWizard && needs.prepared > 0) {
       const unprepared = [
@@ -273,6 +310,31 @@ export function autoLevelChoice(sheet: PlaySheet, classId: ClassId, priority?: A
   return choice;
 }
 
+/** Levels a companion up to `target`, one level at a time, using the preferences when they are legal. */
+export function levelCompanionTo(
+  sheet: PlaySheet,
+  target: number,
+  prefs?: ProgressionPrefs,
+): { sheet: PlaySheet; summary: string[] } {
+  let cur = sheet;
+  const summary: string[] = [];
+  const goal = Math.max(1, Math.min(20, Math.trunc(target)));
+  while (cur.level < goal) {
+    // applyLevelUp requires enough XP for the next level
+    const ready: PlaySheet = { ...cur, xp: Math.max(cur.xp, xpForLevel(cur.level + 1) ?? cur.xp) };
+    const classId = getClassLevels(ready)[0].classId;
+    let result;
+    try {
+      result = applyLevelUp(ready, autoLevelChoice(ready, classId, prefs));
+    } catch {
+      result = applyLevelUp(ready, autoLevelChoice(ready, classId));
+    }
+    cur = result.sheet;
+    summary.push(...result.summary);
+  }
+  return { sheet: cur, summary };
+}
+
 /** Builds a companion's sheet at the wanted level. Returns null if creation fails. */
 export function buildCompanion(spec: CompanionSpec, id: string): Companion | null {
   const state = autoWizardState(spec);
@@ -281,12 +343,7 @@ export function buildCompanion(spec: CompanionSpec, id: string): Companion | nul
   if (!base) return null;
   let sheet = base as PlaySheet;
   try {
-    const target = Math.max(1, Math.min(20, Math.trunc(spec.level)));
-    while (sheet.level < target) {
-      // applyLevelUp requires enough XP for the next level
-      sheet = { ...sheet, xp: Math.max(sheet.xp, xpForLevel(sheet.level + 1) ?? sheet.xp) };
-      sheet = applyLevelUp(sheet, autoLevelChoice(sheet, getClassLevels(sheet)[0].classId)).sheet;
-    }
+    sheet = levelCompanionTo(sheet, spec.level).sheet;
   } catch {
     return null;
   }

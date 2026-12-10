@@ -264,7 +264,7 @@ function applyParty(
       continue;
     }
     if (companions.filter((c) => c.inParty).length >= MAX_PARTY) {
-      notices.push(`${name} could not join: the party is full (${MAX_PARTY} companions).`);
+      notices.push(`${name} could not join: the party is full (you plus ${MAX_PARTY} companions is the most).`);
       continue;
     }
     if (!isClassId(raw.class) || !isSpeciesId(raw.species)) {
