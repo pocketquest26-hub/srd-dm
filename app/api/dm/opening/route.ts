@@ -71,10 +71,11 @@ export async function POST(request: Request) {
 
   const client = new Anthropic({ apiKey });
   let text = "";
+  let truncated = false;
   try {
     const response = await client.messages.create({
       model: MODEL,
-      max_tokens: 1500,
+      max_tokens: 4000,
       system: buildSystemBlocks(campaign, "(The adventure has not started yet. You are about to write its opening scene.)"),
       messages: [{ role: "user", content: openingRequest() }],
     });
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
         output: response.usage.output_tokens,
       }),
     );
+    truncated = response.stop_reason === "max_tokens";
     text = response.content
       .filter((block): block is Anthropic.TextBlock => block.type === "text")
       .map((block) => block.text)
@@ -107,6 +109,11 @@ export async function POST(request: Request) {
     const t = (match[2] ?? "").toLowerCase();
     if (TIMES.includes(t as TimeOfDay)) time = t as TimeOfDay;
     narration = match[3].trim();
+  }
+  // If the reply hit the length limit, cut back to the last complete sentence instead of showing half a word.
+  if (truncated) {
+    const end = Math.max(narration.lastIndexOf(". "), narration.lastIndexOf(".\n"), narration.lastIndexOf("!"), narration.lastIndexOf("?"), narration.endsWith(".") ? narration.length - 1 : -1);
+    if (end > 200) narration = narration.slice(0, end + 1).trim();
   }
   narration = narration.replace(/[\u27E6\u27E7]/g, "").replace(/\{\{\s*roll:\d+\s*\}\}/gi, "");
   if (narration.length < 40) return fail("The Dungeon Master gave an unusable opening. Please try again.", 502);
