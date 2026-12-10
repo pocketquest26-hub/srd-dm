@@ -9,6 +9,7 @@
 import type { PlaySheet } from "@/lib/campaign";
 import { carryCapacityOf, extradimensionalInfo, strengthSetBy, unitWeight } from "@/lib/item-weights";
 import { categoryOf, rarityOf } from "@/lib/item-info";
+import { srdItemStats } from "./item-stats";
 
 export interface ItemLine {
   name: string;
@@ -29,6 +30,7 @@ export interface ItemLine {
   forSale: boolean;
   /** What a magic or special item does, written by the Dungeon Master. */
   details?: string;
+  stats?: string;
 }
 
 export interface MemberLoad {
@@ -119,6 +121,7 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
         itemIndex: ii,
         forSale: Boolean(item.forSale),
         ...(item.details ? { details: item.details } : {}),
+        ...(srdItemStats(item.name) ? { stats: srdItemStats(item.name) as string } : {}),
         ...(item.storedIn ? { storedIn: item.storedIn } : {}),
       };
       raws.push({ member: mi, line, extradim });

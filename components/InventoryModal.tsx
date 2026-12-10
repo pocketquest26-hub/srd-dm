@@ -70,7 +70,7 @@ function ItemTable({
 }) {
   if (lines.length === 0) return <p className="text-sm text-neutral-500">Nothing carried.</p>;
   const rows = sortLines(lines, sort);
-  const grid = "grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.5fr)_2.25rem] gap-x-2";
+  const grid = "grid grid-cols-[minmax(0,3.2fr)_minmax(0,0.9fr)_minmax(0,0.75fr)_minmax(0,1.2fr)_2.25rem] gap-x-2";
   return (
     <div className="text-sm text-neutral-300">
       <div className={`${grid} border-b border-neutral-700 pb-1 text-xs font-semibold uppercase tracking-wide text-amber-200`}>
@@ -112,6 +112,7 @@ function ItemTable({
                 </span>
               )}
               {l.storedIn ? <span className="text-neutral-500"> (in {l.storedIn})</span> : null}
+              {l.stats && <span className="mt-0.5 block text-xs text-neutral-300">{l.stats}</span>}
               {l.details && <span className="mt-0.5 block text-xs text-neutral-400">{l.details}</span>}
             </span>
             <span className="text-xs text-neutral-400">{l.category}</span>
