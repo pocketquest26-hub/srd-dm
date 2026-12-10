@@ -74,7 +74,7 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
                   onClick={() => onChoose(c.id)}
                   className="flex-1 rounded-lg border border-neutral-600 px-3 py-2 text-sm disabled:opacity-50"
                 >
-                  I'll choose
+                  I&apos;ll choose
                 </button>
               </div>
             </li>
