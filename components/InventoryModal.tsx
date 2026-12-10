@@ -62,7 +62,7 @@ export default function InventoryModal({ campaign, onClose }: Props) {
           )}
           <ul className="mt-3 space-y-1 text-xs text-neutral-400">
             <li>Each person can carry Strength x 15 pounds. Coins weigh 1 pound per 50.</li>
-            {load.hiddenInBags > 0 && <li>{lb(load.hiddenInBags)} is kept in bags of holding and does not count.</li>}
+            {load.hiddenInBags > 0 && <li>{lb(load.hiddenInBags)} is kept in magic bags and does not count.</li>}
             {load.extras.map((e) => (
               <li key={e.name}>
                 {e.name}: +{lb(e.amount)} carrying capacity
@@ -83,7 +83,7 @@ export default function InventoryModal({ campaign, onClose }: Props) {
               </span>
             </div>
             {c.stored > c.holds && (
-              <p className="mb-2 text-sm text-red-300">Over its limit: a Bag of Holding that is overloaded can burst.</p>
+              <p className="mb-2 text-sm text-red-300">Over its limit: an overloaded magic bag can burst.</p>
             )}
             <Lines lines={c.contents} />
           </section>

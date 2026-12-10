@@ -48,7 +48,7 @@ const WEIGHTS: Record<string, number> = {
   // Musical instruments
   bagpipes: 6, drum: 3, dulcimer: 10, flute: 1, horn: 2, lute: 2, lyre: 2, "pan flute": 0.5, shawm: 1, viol: 1,
   // Common magic items that weigh something of their own
-  "bag of holding": 15, "bag of tricks": 0.5,
+  "bag of holding": 15, "handy haversack": 5, "bag of tricks": 0.5,
 };
 
 /** Pack animals and mounts: weight they let the party carry (they are not carried themselves). */
@@ -60,6 +60,8 @@ const CARRY_CAPACITY: Record<string, number> = {
 /** Containers whose contents do not count toward carried weight. */
 const EXTRADIMENSIONAL: { match: string; holds: number; weight: number }[] = [
   { match: "bag of holding", holds: 500, weight: 15 },
+  // Central pouch 80 lb plus two side pouches of 20 lb each; the pack always weighs 5 lb
+  { match: "handy haversack", holds: 120, weight: 5 },
 ];
 
 /** Gear that sets Strength to a fixed score while worn (only if that is higher than the real score). */
