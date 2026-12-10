@@ -5,7 +5,7 @@
  * The regional situations are common fantasy backdrops written for this app.
  */
 
-import { CLASSES, type ClassId } from "@/lib/srd-data";
+import { CLASSES, type ClassId, type EquipmentItem } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
 import type { WorldClock } from "@/lib/world-clock";
 
@@ -59,6 +59,22 @@ export interface CampaignNotes {
   clock?: WorldClock;
   /** Characters travelling with the player. Their sheets are built by the game. */
   companions?: Companion[];
+  /** A home, camp, or other base with a Storage section. Kept by the game. */
+  base?: BaseStash;
+}
+
+/** A base the party works out of, and the gear and coins kept there instead of carried. */
+export interface BaseStash {
+  name: string;
+  /** True only when someone reliable watches it (family, a hired guard, a companion staying behind). */
+  guarded: boolean;
+  guardNote?: string;
+  /** True while the party is at the base. */
+  playerHere: boolean;
+  items: EquipmentItem[];
+  coins: { cp: number; sp: number; ep: number; gp: number; pp: number };
+  /** Set by the game when thieves struck; told to the DM on the next turn, then cleared. */
+  pendingTheft?: string;
 }
 
 /** A character who has joined the player's party. */

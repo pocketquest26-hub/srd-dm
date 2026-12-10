@@ -13,6 +13,7 @@ import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/companions";
 import { tidyNpcs } from "@/lib/dm-view";
+import { applyBase } from "@/lib/base";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -371,7 +372,17 @@ export function applyTurn(
     }
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
-  const sheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
+  const changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
 
-  return { narration, currentScene, notes, sheet };
+  // Home or base: storage moves between the character and the base, and the game rolls for thieves.
+  const baseResult = applyBase(
+    campaign.notes.base,
+    report.base_changes,
+    changedSheet,
+    periods !== null && periods > 0 ? periods : 0,
+    rand,
+  );
+  if (baseResult.base) notes.base = baseResult.base;
+
+  return { narration, currentScene, notes, sheet: baseResult.sheet };
 }

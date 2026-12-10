@@ -133,6 +133,55 @@ const TOOLS: Anthropic.Tool[] = [
             dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
           },
         },
+        base_changes: {
+          type: "object",
+          description:
+            "Use ONLY for the player's home, camp, or other base: gaining one, storing or collecting gear and coins there, arriving or leaving, guard changes, or losing it.",
+          properties: {
+            establish: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                guarded: { type: "boolean", description: "True only if someone reliable watches it." },
+                guard_note: { type: "string", description: "Who guards it, in a few words." },
+              },
+              required: ["name"],
+            },
+            guarded: { type: "boolean" },
+            guard_note: { type: "string", description: "Who guards it now; empty string if no one." },
+            player_here: { type: "boolean", description: "True when the party is at the base, false when they leave it." },
+            store: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { name: { type: "string" }, quantity: { type: "integer" } },
+                required: ["name", "quantity"],
+              },
+              description: "Gear moved from the character into storage (exact item names).",
+            },
+            take_out: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { name: { type: "string" }, quantity: { type: "integer" } },
+                required: ["name", "quantity"],
+              },
+              description: "Gear moved from storage back to the character.",
+            },
+            coins_to_storage: {
+              type: "object",
+              description: "Coins moved into storage as positive numbers, or out of storage as negative numbers.",
+              properties: {
+                cp: { type: "integer" },
+                sp: { type: "integer" },
+                ep: { type: "integer" },
+                gp: { type: "integer" },
+                pp: { type: "integer" },
+              },
+            },
+            abandon: { type: "boolean", description: "Only if the base is lost for good; its contents return to the party." },
+          },
+        },
         npc_updates: { type: "array", items: noteItem },
         npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },

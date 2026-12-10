@@ -10,6 +10,7 @@ import { CUSTOM_ITEMS, TATTOO_ITEMS, MAGIC_ITEMS_LOADED, customItemDetails, magi
 import { clockPromptLines, getClock } from "@/lib/world-clock";
 import { resourcesPromptLine } from "@/lib/resources";
 import { notesForDm, sheetForDm } from "@/lib/dm-view";
+import { basePromptLines } from "@/lib/base";
 
 /**
  * Testing switch (not shown to players): set the NARRATION_STYLE environment
@@ -79,6 +80,7 @@ Finish every turn by calling report_turn exactly once. Report only things that a
 - narration: your reply to the player.
 - current_scene: a short label for where and what is happening now.
 - party_changes: when a character agrees to travel with the player, put them in party_changes.recruit (name, species, class, background, gender, temperament, backstory, appearance). The game builds their real character sheet, so never invent their ability scores or hit points yourself. Use party_changes.dismiss when one leaves. Companions are not the player's character: you narrate and voice them, and their actions in combat follow their sheet shown under PARTY. Recruit only when it makes sense in the story; the party can never exceed 5 people in all: the player's character plus at most 4 companions.
+- base_changes: for a home, camp, or other base the player works out of (a house, a kept room, a hideout, a stronghold, a permanent camp). Report base_changes.establish once, with its name, when the player really gains one, and say guarded true only when someone reliable watches it (family, a hired guard, a companion staying behind); a lock or a hidden spot alone does not count as guarded. The game keeps a Storage section in the player's Inventory for it: when the player drops off or collects gear while at the base, report base_changes.store or take_out (name and quantity, using the exact item names), and base_changes.coins_to_storage for coins (a negative number takes coins back out). Set player_here true when the party arrives and false when they leave. Report guarded and guard_note when a guard is hired, leaves, or dies. Use abandon only if the base is lost for good; its contents then return to the party. Stored gear does not count toward carried weight. The game itself rolls the very small chance that thieves rob an unguarded base while the party is away; never invent that theft yourself, and when the BASE section below says it happened, work it into the story and do not undo it. It is fine to mention the risk once, in character, when the player leaves valuables in an unguarded place.
 - npc_updates: ONLY key NPCs: named characters who matter to the main story, a quest, or a lasting relationship with the player (for example an elder who gives the quest, a missing person being searched for, a rival, a patron, a shopkeeper the player keeps returning to). Do NOT add unnamed people, passing townsfolk, one-scene shopkeepers, guards, or monsters, even when they have a name. Companions in the party are never NPCs: the game keeps them on the character sheets. For details, write the full current summary in one or two sentences: role, attitude toward the player, and anything important learned. Report an update only when something about them really changed.
 - npc_remove: names of NPCs to drop from the notes because they no longer matter (the quest is over, they died, or the player left them behind for good).
 - item_updates: important items such as quest items, notable magic items, clues, and keys, including where they are and who holds them.
@@ -166,6 +168,7 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string): Sys
         ...clockPromptLines(getClock(campaign.notes)),
         ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
         ...partyPromptLines(campaign),
+        ...basePromptLines(campaign.notes.base),
         "Campaign notes (shortened; the player's own notes screen may hold more):",
         JSON.stringify(notesForDm(campaign)),
       ].join("\n"),

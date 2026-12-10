@@ -1,6 +1,6 @@
 "use client";
 
-import type { Campaign } from "@/lib/campaign";
+import type { BaseStash, Campaign } from "@/lib/campaign";
 import { partyLoad, type ItemLine } from "@/lib/encumbrance";
 
 interface Props {
@@ -25,6 +25,46 @@ function Lines({ lines }: { lines: ItemLine[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function StorageSection({ base }: { base: BaseStash }) {
+  const coins = (["pp", "gp", "ep", "sp", "cp"] as const).filter((k) => base.coins[k] > 0);
+  const empty = base.items.length === 0 && coins.length === 0;
+  return (
+    <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-200">Storage at {base.name}</h3>
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
+            base.guarded ? "bg-emerald-900/50 text-emerald-300" : "bg-amber-900/40 text-amber-300"
+          }`}
+        >
+          {base.guarded ? "Guarded" : "Unguarded"}
+        </span>
+      </div>
+      {base.guarded && base.guardNote && <p className="mb-2 text-sm text-neutral-400">{base.guardNote}</p>}
+      {!base.guarded && (
+        <p className="mb-2 text-sm text-neutral-400">
+          No one is watching it. While you are away there is a very small chance thieves help themselves.
+        </p>
+      )}
+      {empty ? (
+        <p className="text-sm text-neutral-500">Nothing stored here yet.</p>
+      ) : (
+        <ul className="space-y-1 text-sm text-neutral-300">
+          {base.items.map((i, n) => (
+            <li key={`${i.name}-${n}`}>
+              {i.name}
+              {i.quantity > 1 ? ` x${i.quantity}` : ""}
+              {i.notes ? <span className="text-neutral-500"> - {i.notes}</span> : null}
+            </li>
+          ))}
+          {coins.length > 0 && <li>Coins: {coins.map((k) => `${base.coins[k]} ${k}`).join(", ")}</li>}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-neutral-500">Stored gear is not carried, so it does not count toward the party weight.</p>
+    </section>
   );
 }
 
@@ -71,6 +111,8 @@ export default function InventoryModal({ campaign, onClose }: Props) {
             {load.members.flatMap((m) => m.notes.map((n) => <li key={m.name + n}>{m.name}: {n}</li>))}
           </ul>
         </section>
+
+        {campaign.notes.base && <StorageSection base={campaign.notes.base} />}
 
         {load.containers.map((c, i) => (
           <section key={`${c.name}-${i}`} className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
