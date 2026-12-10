@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { callCostCents, costLine, stripCostLine } from "@/lib/cost";
+import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
@@ -570,6 +570,19 @@ export async function POST(request: Request) {
     .single();
   if (updateError || !updatedRow) return fail("Could not save the adventure. Please try again.", 500);
 
+  // Turn counter and running cost: read the cost lines already saved in this adventure.
+  const { data: pastDm } = await supabase
+    .from("campaign_messages")
+    .select("content")
+    .eq("campaign_id", campaignId)
+    .eq("role", "dm");
+  const { count: pastTurns } = await supabase
+    .from("campaign_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_id", campaignId)
+    .eq("role", "player");
+  const costBefore = sumCostLines(((pastDm ?? []) as { content: string }[]).map((m) => m.content));
+
   // 8. Save the messages (and the opening scene, the first time)
   const rows = [
     ...(hasStoredOpening || recent.length > 0
@@ -580,7 +593,7 @@ export async function POST(request: Request) {
       campaign_id: campaignId,
       user_id: user.id,
       role: "dm",
-      content: `${turn.narration}\n\n${costLine(turnCostCents)}`,
+      content: `${turn.narration}\n\n${costLine(turnCostCents, (pastTurns ?? 0) + 1, costBefore)}`,
       rolls: inserted.unused,
     },
   ];

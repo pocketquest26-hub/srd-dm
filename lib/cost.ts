@@ -41,13 +41,40 @@ export function callCostCents(model: string, usage: TokenUsage): number {
   return dollars * 100;
 }
 
-/** Text shown at the end of each DM message, e.g. "Cost per turn: 0.42¢". */
-export function costLine(cents: number): string {
+function fmtCents(cents: number): string {
   const text = cents < 10 ? cents.toFixed(2) : cents.toFixed(1);
-  return `Cost per turn: ${text}¢`;
+  return `${text}¢`;
+}
+
+/** Adds up the cost lines already saved in an adventure's DM messages (older ones only have the first figure). */
+export function sumCostLines(contents: string[]): { turns: number; cents: number } {
+  let turns = 0;
+  let cents = 0;
+  for (const c of contents) {
+    const m = c.match(/Cost per turn: ([0-9.]+)¢\s*(?:·[^\n]*)?$/);
+    if (!m) continue;
+    const v = Number(m[1]);
+    if (!Number.isFinite(v)) continue;
+    turns += 1;
+    cents += v;
+  }
+  return { turns, cents };
+}
+
+/**
+ * Text shown at the end of each DM message, e.g.
+ * "Turn 12 · Cost per turn: 0.42¢ · Average: 0.40¢ · Total: 4.80¢".
+ * A turn is one player message plus the DM's reply. The average and total cover the turns whose cost was tracked.
+ */
+export function costLine(cents: number, turnNumber: number, before: { turns: number; cents: number }): string {
+  const turns = before.turns + 1;
+  const total = before.cents + cents;
+  const average = total / turns;
+  const dollars = total >= 100 ? ` ($${(total / 100).toFixed(2)})` : "";
+  return `Turn ${turnNumber} · Cost per turn: ${fmtCents(cents)} · Average: ${fmtCents(average)} · Total: ${fmtCents(total)}${dollars}`;
 }
 
 /** Removes the cost line so it is never sent back to the AI as story history. */
 export function stripCostLine(content: string): string {
-  return content.replace(/\n*Cost per turn: [0-9.]+¢\s*$/, "");
+  return content.replace(/\n*(?:Turn [0-9]+ · )?Cost per turn: [0-9.]+¢[^\n]*$/, "");
 }
