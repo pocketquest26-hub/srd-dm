@@ -52,7 +52,13 @@ const sections: { title: string; body: string[] }[] = [
     ],
   },
   {
-    title: "8. Changes",
+    title: "8. Supporting the project",
+    body: [
+      "Supporting PocketQuest with money is optional and is a voluntary gift to help cover its costs. It is not a purchase, it does not give you any ownership of or rights in the game, its characters, or its stories, and it is not tax-deductible. Payments are handled by a third-party service under its own terms.",
+    ],
+  },
+  {
+    title: "9. Changes",
     body: [
       "This agreement may be updated. Continuing to use PocketQuest after an update means you accept the new version.",
     ],

@@ -14,6 +14,9 @@ export default function Home() {
         New Character
       </Link>
       <AccountPanel />
+      <Link href="/support" className="text-sm font-medium text-amber-200 underline">
+        Support PocketQuest
+      </Link>
       <Link href="/about" className="text-xs text-neutral-500 underline">
         About and Legal (SRD 5.2.1 attribution)
       </Link>
