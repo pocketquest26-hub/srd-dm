@@ -203,7 +203,10 @@ export default function AdventurePage() {
       if (!response.ok) throw new Error(data.error ?? "The Dungeon Master could not respond.");
 
       setMessages((m) => [...m.filter((x) => x.id !== optimistic.id), ...(data.messages as CampaignMessage[])]);
-      setCampaign(data.campaign as Campaign);
+      const updated = data.campaign as Campaign;
+      setCampaign(updated);
+      // A rest just finished and opened a chance to change prepared spells: show it over the story.
+      if ((updated.character_sheet.spellPrep?.length ?? 0) > 0) setShowPrep(true);
     } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
       setInput(text);
