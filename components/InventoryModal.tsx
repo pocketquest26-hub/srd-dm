@@ -2,7 +2,7 @@
 
 import type { BaseStash, Campaign } from "@/lib/campaign";
 import { partyLoad, type ItemLine } from "@/lib/encumbrance";
-import { rarityRank } from "@/lib/item-info";
+import { rarityRank, rarityTextClass } from "@/lib/item-info";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -100,7 +100,7 @@ function ItemTable({
               <button
                 type="button"
                 onClick={() => onPick(l.name)}
-                className="text-left underline decoration-neutral-600 decoration-dotted underline-offset-2"
+                className={`text-left underline decoration-neutral-600 decoration-dotted underline-offset-2 ${rarityTextClass(l.rarity)}`}
                 title="Tap to put this item's name in your prompt"
               >
                 {l.name}
@@ -115,7 +115,7 @@ function ItemTable({
               {l.details && <span className="mt-0.5 block text-xs text-neutral-400">{l.details}</span>}
             </span>
             <span className="text-xs text-neutral-400">{l.category}</span>
-            <span className={`text-xs ${l.rarity === "Common" ? "text-neutral-500" : "text-amber-200"}`}>{l.rarity}</span>
+            <span className={`text-xs ${rarityTextClass(l.rarity) || "text-neutral-300"}`}>{l.rarity}</span>
             <span className="text-right text-xs text-neutral-400">{weightText(l)}</span>
             <input
               type="checkbox"

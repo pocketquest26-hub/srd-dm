@@ -8,6 +8,7 @@ import LevelUpModal from "@/components/LevelUpModal";
 import SpellPrepModal from "@/components/SpellPrepModal";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
+import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
 import Spellbook from "@/components/Spellbook";
 import { partyLoad } from "@/lib/encumbrance";
@@ -100,6 +101,7 @@ export default function AdventurePage() {
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
   const [input, setInput] = useState("");
+  const mirrorRef = useRef<HTMLDivElement | null>(null);
 
   // Pop a clear "you can level up" card over the story as soon as the XP is there (no rest is needed in the 2024 rules).
   // "Later" hides it for this level only; the Level Up! button in the header always stays.
@@ -261,6 +263,17 @@ export default function AdventurePage() {
   const carriedLabel = `${Math.round(load.carried)}/${Math.round(load.capacity)} lb`;
   const nextXp = xpForLevel(sheet.level + 1);
 
+  // Item names typed or tapped into the prompt show in their rarity color
+  const itemColors = new Map<string, string>();
+  for (const member of [sheet, ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet)]) {
+    for (const item of member.equipment) {
+      const cls = rarityTextClass(rarityOf(item));
+      if (cls) itemColors.set(item.name.toLowerCase(), cls);
+    }
+  }
+  const segments = colorSegments(input, itemColors);
+  const coloredInput = segments.some((seg) => seg.cls !== "");
+
   // Top pane shows only the Dungeon Master's narration; bottom pane shows only your prompts.
   const storedNarration = messages.filter((m) => m.role === "dm");
   const narration: CampaignMessage[] =
@@ -393,8 +406,26 @@ export default function AdventurePage() {
                 </p>
               )}
               <div className="flex items-end gap-2">
+                <div className="relative flex flex-1 rounded-xl bg-neutral-900">
+                {coloredInput && (
+                  <div
+                    ref={mirrorRef}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words rounded-xl border border-transparent p-3 text-base text-neutral-100"
+                  >
+                    {segments.map((seg, i) => (
+                      <span key={i} className={seg.cls}>
+                        {seg.text}
+                      </span>
+                    ))}
+                    {input.endsWith("\n") ? "\u200b" : ""}
+                  </div>
+                )}
                 <textarea
                   value={input}
+                  onScroll={(e) => {
+                    if (mirrorRef.current) mirrorRef.current.scrollTop = e.currentTarget.scrollTop;
+                  }}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
@@ -406,8 +437,9 @@ export default function AdventurePage() {
                   maxLength={1500}
                   disabled={sending || openingLoading}
                   placeholder="What do you do?"
-                  className="flex-1 resize-none rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60"
+                  className={`w-full flex-1 resize-none rounded-xl border border-neutral-700 bg-transparent p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60 ${coloredInput ? "text-transparent caret-neutral-100" : ""}`}
                 />
+                </div>
                 <button
                   type="button"
                   onClick={send}
