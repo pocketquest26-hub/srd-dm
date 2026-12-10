@@ -1,4 +1,5 @@
 import data from "./srd-subclasses.json";
+import { CUSTOM_SUBCLASSES } from "@/lib/custom-subclasses";
 
 export interface SubclassFeature {
   name: string;
@@ -7,6 +8,7 @@ export interface SubclassFeature {
 }
 
 const SUBCLASSES = data as unknown as Record<string, SubclassFeature[]>;
+for (const c of CUSTOM_SUBCLASSES) SUBCLASSES[c.name] = c.features;
 
 /** Features of an SRD subclass gained at exactly this class level (empty if not downloaded). */
 export function subclassFeaturesAt(subclass: string | undefined, classLevel: number): SubclassFeature[] {

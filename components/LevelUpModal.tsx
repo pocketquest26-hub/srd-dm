@@ -1,5 +1,6 @@
 "use client";
 
+import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -130,6 +131,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
   const [featName, setFeatName] = useState<string | null>(null);
   const [featAbility, setFeatAbility] = useState<AbilityKey | null>(null);
   const [featSkills, setFeatSkills] = useState<SkillKey[]>([]);
+  const [subclassName, setSubclassName] = useState<string | null>(null);
   const [styleName, setStyleName] = useState<string | null>(null);
   const [styleCantrips, setStyleCantrips] = useState<string[]>([]);
   const [boonName, setBoonName] = useState<string | null>(null);
@@ -156,6 +158,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
     setFeatName(null);
     setFeatAbility(null);
     setFeatSkills([]);
+    setSubclassName(null);
     setStyleName(null);
     setStyleCantrips([]);
     setBoonName(null);
@@ -221,6 +224,12 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
     return true;
   }
 
+  const customSubs = classId && plan?.subclassGained ? customSubclassesFor(classId) : [];
+  function subclassValid(): boolean {
+    if (!plan?.subclassGained || customSubs.length === 0) return true;
+    return !!subclassName;
+  }
+
   function styleValid(): boolean {
     if (!plan?.fightingStyle) return true;
     if (!pickedStyle) return false;
@@ -266,6 +275,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
         choice.asi = asiMode === "2" ? { [asiA]: 2 } : { [asiA]: 1, ...(asiB ? { [asiB]: 1 } : {}) };
       }
 
+      if (plan.subclassGained) choice.subclass = subclassName ?? cls.srdSubclass;
       if (plan.fightingStyle && styleName) {
         choice.fightingStyle = { name: styleName, ...(pickedStyle?.warrior ? { cantrips: styleCantrips } : {}) };
       }
@@ -472,7 +482,9 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               )}
               {plan.subclassGained && (
                 <p className="mt-2 text-xs text-neutral-300">
-                  At this level you gain a subclass: {cls.srdSubclass} (the SRD&apos;s subclass for this class).
+                  {customSubs.length > 0
+                    ? "At this level you gain a subclass. Choose it below."
+                    : `At this level you gain a subclass: ${cls.srdSubclass} (the SRD's subclass for this class).`}
                 </p>
               )}
               {plan.epicBoon && (
@@ -557,6 +569,38 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
                 Roll 1d{cls.hitDie} {sign(conMod)} Con
               </Chip>
             </div>
+
+            {plan.subclassGained && customSubs.length > 0 && (
+              <div className="mb-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Subclass</h3>
+                <p className="mb-2 text-xs text-neutral-400">Tap a subclass to choose it.</p>
+                <div className="grid gap-2">
+                  {[
+                    { name: cls.srdSubclass, description: "The SRD subclass for this class.", features: [] as { name: string; level: number }[] },
+                    ...customSubs,
+                  ].map((o) => (
+                    <button
+                      key={o.name}
+                      type="button"
+                      onClick={() => setSubclassName(o.name)}
+                      className={`rounded-xl border p-3 text-left ${
+                        subclassName === o.name
+                          ? "border-amber-400 bg-amber-400/10"
+                          : "border-neutral-700 bg-neutral-900 hover:border-neutral-500"
+                      }`}
+                    >
+                      <div className="font-semibold">{o.name}</div>
+                      <p className="mt-1 text-xs text-neutral-300">{o.description}</p>
+                      {o.features.length > 0 && (
+                        <p className="mt-1 text-xs text-neutral-500">
+                          {o.features.map((f) => `${f.name} (${f.level})`).join(", ")}
+                        </p>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {plan.fightingStyle && (
               <div className="mb-4">
@@ -862,7 +906,7 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
               <button
                 type="button"
                 onClick={confirm}
-                disabled={saving || !asiValid() || !spellsValid() || !multiclassValid() || !styleValid() || !boonValid()}
+                disabled={saving || !asiValid() || !spellsValid() || !multiclassValid() || !styleValid() || !boonValid() || !subclassValid()}
                 className="w-2/3 rounded-xl bg-amber-400 p-3 font-bold text-neutral-950 disabled:opacity-40"
               >
                 {saving ? "Leveling up..." : `Level up to ${plan.newTotalLevel}`}

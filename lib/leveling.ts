@@ -26,6 +26,7 @@ import {
 import { SPELLS_LOADED, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
+import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
 import {
@@ -263,6 +264,8 @@ export interface LevelUpChoice {
   asiFeat?: { name: string; ability?: AbilityKey; skills?: SkillKey[] };
   /** Fighting Style feat (or the Blessed Warrior / Druidic Warrior option with its two cantrips). */
   fightingStyle?: { name: string; cantrips?: string[] };
+  /** Subclass chosen at class level 3 (the SRD one, or one of the original PocketQuest subclasses). */
+  subclass?: string;
   /** Epic Boon feat at class level 19, with the ability that gets +1. */
   epicBoon?: { name: string; ability: AbilityKey };
   /** Choices for the proficiencies gained when taking a first level in a new class. */
@@ -703,16 +706,22 @@ export function applyLevelUp(
 
   // 4. Class features (detailed entries are coming in a later update)
   if (plan.subclassGained) {
-    entry.subclass = cls.srdSubclass;
-    if (levels[0].classId === entry.classId) next.subclass = cls.srdSubclass;
+    const allowed = [cls.srdSubclass, ...customSubclassesFor(choice.classId).map((c) => c.name)];
+    const picked = choice.subclass ?? cls.srdSubclass;
+    if (!allowed.includes(picked)) throw new Error("Invalid subclass.");
+    const isSrd = picked === cls.srdSubclass;
+    entry.subclass = picked;
+    if (levels[0].classId === entry.classId) next.subclass = picked;
     next.classFeatures.push({
-      name: `Subclass: ${cls.srdSubclass}`,
-      description: subclassFeaturesLoaded(cls.srdSubclass)
-        ? "The SRD includes this one subclass for the class. Its features are listed below as you gain them."
-        : "The SRD includes this one subclass for the class. Its features are applied by the Dungeon Master in play.",
+      name: `Subclass: ${picked}`,
+      description: isSrd
+        ? subclassFeaturesLoaded(picked)
+          ? "The SRD subclass for this class. Its features are listed below as you gain them."
+          : "The SRD subclass for this class. Its features are applied by the Dungeon Master in play."
+        : "An original PocketQuest subclass. Its features are listed below as you gain them.",
       source: cls.name,
     });
-    summary.push(`Subclass: ${cls.srdSubclass}.`);
+    summary.push(`Subclass: ${picked}.`);
   }
   for (const f of subclassFeaturesAt(entry.subclass, entry.level)) {
     next.classFeatures.push({
