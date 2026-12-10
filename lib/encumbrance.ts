@@ -23,6 +23,10 @@ export interface ItemLine {
   equipped: boolean;
   category: string;
   rarity: string;
+  /** Which party member holds it (index in the party list) and its place in that person's gear list. */
+  owner: number;
+  itemIndex: number;
+  forSale: boolean;
 }
 
 export interface MemberLoad {
@@ -89,7 +93,8 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
 
     members.push({ name, strength, capacity, carried: 0, coinsWeight: round(coinsWeight), lines: [], notes });
 
-    for (const item of sheet.equipment) {
+    for (let ii = 0; ii < sheet.equipment.length; ii++) {
+      const item = sheet.equipment[ii];
       const extraCap = carryCapacityOf(item.name) * item.quantity;
       const customCap = typeof item.capacity === "number" ? item.capacity * item.quantity : 0;
       const cap = customCap || extraCap;
@@ -108,6 +113,9 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
         equipped: Boolean(item.equipped),
         category: categoryOf(item),
         rarity: rarityOf(item),
+        owner: mi,
+        itemIndex: ii,
+        forSale: Boolean(item.forSale),
         ...(item.storedIn ? { storedIn: item.storedIn } : {}),
       };
       raws.push({ member: mi, line, extradim });

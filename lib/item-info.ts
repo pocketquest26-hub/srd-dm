@@ -20,8 +20,7 @@ export const CATEGORIES = [
   "Container",
   "Gear",
   "Quest Item",
-  "Junk",
-  "Treasure",
+  "Other",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -43,7 +42,8 @@ const CLOTHING = /\b(clothes|robes?|cloak|boots|gloves|hat|cap|belt|costume|vest
 const CONTAINER = /\b(backpack|sack|pouch|bag|chest|case|quiver|pack|haversack|bucket|flask|waterskin|barrel|basket|satchel)\b/;
 
 export function categoryOf(item: EquipmentItem): string {
-  if (item.category && item.category.trim()) return item.category.trim();
+  const given = item.category?.trim();
+  if (given) return /^(junk|treasure)$/i.test(given) ? "Other" : given;
   const n = item.name.toLowerCase();
   if (SCROLL.test(n)) return "Scroll";
   if (POTION.test(n)) return "Potion";

@@ -506,7 +506,7 @@ export default function AdventurePage() {
         />
       )}
 
-      {showInventory && <InventoryModal campaign={campaign} onClose={() => setShowInventory(false)} />}
+      {showInventory && <InventoryModal campaign={campaign} onClose={() => setShowInventory(false)} onChange={(updated) => setCampaign(updated)} />}
 
       {showCompanionLevels && (
         <CompanionLevelUps

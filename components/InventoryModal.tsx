@@ -4,10 +4,13 @@ import type { BaseStash, Campaign } from "@/lib/campaign";
 import { partyLoad, type ItemLine } from "@/lib/encumbrance";
 import { rarityRank } from "@/lib/item-info";
 import { useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 interface Props {
   campaign: Campaign;
   onClose: () => void;
+  /** Called with the saved adventure after the player marks an item to sell. */
+  onChange: (campaign: Campaign) => void;
 }
 
 const lb = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} lb`;
@@ -50,10 +53,20 @@ function weightText(l: ItemLine): string {
   return lb(l.total);
 }
 
-function ItemTable({ lines, sort, onSort }: { lines: ItemLine[]; sort: SortState; onSort: (key: SortKey) => void }) {
+function ItemTable({
+  lines,
+  sort,
+  onSort,
+  onToggleSale,
+}: {
+  lines: ItemLine[];
+  sort: SortState;
+  onSort: (key: SortKey) => void;
+  onToggleSale: (line: ItemLine) => void;
+}) {
   if (lines.length === 0) return <p className="text-sm text-neutral-500">Nothing carried.</p>;
   const rows = sortLines(lines, sort);
-  const grid = "grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-x-2";
+  const grid = "grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.5fr)_2.25rem] gap-x-2";
   return (
     <div className="text-sm text-neutral-300">
       <div className={`${grid} border-b border-neutral-700 pb-1 text-xs font-semibold uppercase tracking-wide text-amber-200`}>
@@ -69,6 +82,9 @@ function ItemTable({ lines, sort, onSort }: { lines: ItemLine[]; sort: SortState
             {sort.key === h.key ? (sort.desc ? " \u25BC" : " \u25B2") : ""}
           </button>
         ))}
+        <span className="text-center" title="Mark items to sell to a merchant">
+          Sell
+        </span>
       </div>
       <ul>
         {rows.map((l, i) => (
@@ -89,6 +105,13 @@ function ItemTable({ lines, sort, onSort }: { lines: ItemLine[]; sort: SortState
             <span className="text-xs text-neutral-400">{l.category}</span>
             <span className={`text-xs ${l.rarity === "Common" ? "text-neutral-500" : "text-amber-200"}`}>{l.rarity}</span>
             <span className="text-right text-xs text-neutral-400">{weightText(l)}</span>
+            <input
+              type="checkbox"
+              checked={l.forSale}
+              onChange={() => onToggleSale(l)}
+              aria-label={`Sell ${l.name} to a merchant`}
+              className="mx-auto mt-0.5 h-5 w-5 accent-amber-400"
+            />
           </li>
         ))}
       </ul>
@@ -137,13 +160,46 @@ function StorageSection({ base }: { base: BaseStash }) {
 }
 
 /** The party's gear: total weight against how much the whole party can carry. */
-export default function InventoryModal({ campaign, onClose }: Props) {
+export default function InventoryModal({ campaign, onClose, onChange }: Props) {
   const [sort, setSort] = useState<SortState>({ key: "name", desc: false });
   const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false }));
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const companions = (campaign.notes.companions ?? []).filter((c) => c.inParty);
   const party = [
     { name: campaign.character_sheet.name, sheet: campaign.character_sheet },
-    ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, sheet: c.sheet })),
+    ...companions.map((c) => ({ name: c.sheet.name, sheet: c.sheet })),
   ];
+
+  /** Marks or unmarks one item for sale and saves it. */
+  async function toggleSale(line: ItemLine) {
+    setSaveError(null);
+    const flip = (equipment: typeof campaign.character_sheet.equipment) =>
+      equipment.map((item, i) => (i === line.itemIndex ? { ...item, forSale: !item.forSale } : item));
+    try {
+      const supabase = createClient();
+      const patch =
+        line.owner === 0
+          ? { character_sheet: { ...campaign.character_sheet, equipment: flip(campaign.character_sheet.equipment) } }
+          : {
+              notes: {
+                ...campaign.notes,
+                companions: (campaign.notes.companions ?? []).map((c) =>
+                  c.id === companions[line.owner - 1]?.id ? { ...c, sheet: { ...c.sheet, equipment: flip(c.sheet.equipment) } } : c,
+                ),
+              },
+            };
+      const { data, error } = await supabase
+        .from("campaigns")
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("id", campaign.id)
+        .select("*")
+        .single();
+      if (error || !data) throw new Error(error?.message ?? "Could not save.");
+      onChange(data as Campaign);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save that change.");
+    }
+  }
   const load = partyLoad(party);
   const pct = load.capacity > 0 ? Math.min(100, Math.round((load.carried / load.capacity) * 100)) : 0;
 
@@ -197,7 +253,7 @@ export default function InventoryModal({ campaign, onClose }: Props) {
             {c.stored > c.holds && (
               <p className="mb-2 text-sm text-red-300">Over its limit: an overloaded magic bag can burst.</p>
             )}
-            <ItemTable lines={c.contents} sort={sort} onSort={onSort} />
+            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} />
           </section>
         ))}
 
@@ -209,7 +265,7 @@ export default function InventoryModal({ campaign, onClose }: Props) {
                 {lb(m.carried)} / {lb(m.capacity)} (STR {m.strength})
               </span>
             </div>
-            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} />
+            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} />
             {m.coinsWeight > 0 && (
               <p className="mt-2 flex justify-between text-sm text-neutral-300">
                 <span>Coins</span>
@@ -218,6 +274,10 @@ export default function InventoryModal({ campaign, onClose }: Props) {
             )}
           </section>
         ))}
+        {saveError && <p className="mb-3 text-sm text-red-300">{saveError}</p>}
+        <p className="mb-2 text-xs text-neutral-500">
+          Tick Sell on anything you want to sell. The Dungeon Master will offer to buy those items when you meet a merchant.
+        </p>
         <p className="text-xs text-neutral-500">
           Weights come from the SRD equipment tables. Items the game does not know are given a weight by the Dungeon Master
           when they are found.
