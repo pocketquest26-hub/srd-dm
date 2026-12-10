@@ -8,12 +8,35 @@ interface QuestSummary {
   id: string;
   title: string;
   updated_at: string;
+  character_id: string | null;
 }
 
 export default function ContinueQuest() {
   const [quests, setQuests] = useState<QuestSummary[] | null>(null);
   const [isGuest, setIsGuest] = useState(false);
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState<{ quest: QuestSummary; step: 1 | 2 } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function deleteQuest(q: QuestSummary) {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const supabase = createClient();
+      // Deleting the character also removes its adventure and messages.
+      const { error } = q.character_id
+        ? await supabase.from("characters").delete().eq("id", q.character_id)
+        : await supabase.from("campaigns").delete().eq("id", q.id);
+      if (error) throw error;
+      setQuests((list) => (list ?? []).filter((x) => x.id !== q.id));
+      setConfirming(null);
+    } catch {
+      setDeleteError("Could not delete the character. Please try again.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -29,7 +52,7 @@ export default function ContinueQuest() {
         }
         const { data, error } = await supabase
           .from("campaigns")
-          .select("id, title, updated_at")
+          .select("id, title, updated_at, character_id")
           .order("updated_at", { ascending: false })
           .limit(50);
         if (cancelled) return;
@@ -64,19 +87,73 @@ export default function ContinueQuest() {
       {open && (
         <ul className="w-full space-y-2">
           {quests.map((q) => (
-            <li key={q.id}>
+            <li key={q.id} className="flex items-stretch gap-2">
               <Link
                 href={`/adventure/${q.id}`}
-                className="block rounded-lg border border-neutral-700 bg-neutral-900 p-3 hover:border-amber-400"
+                className="block flex-1 rounded-lg border border-neutral-700 bg-neutral-900 p-3 hover:border-amber-400"
               >
                 <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
                 <div className="text-xs text-neutral-500">
                   Last played {new Date(q.updated_at).toLocaleDateString()}
                 </div>
               </Link>
+              <button
+                type="button"
+                aria-label={`Delete ${q.title.split(":")[0]}`}
+                onClick={() => {
+                  setDeleteError(null);
+                  setConfirming({ quest: q, step: 1 });
+                }}
+                className="shrink-0 rounded-lg border border-neutral-700 bg-neutral-900 px-3 text-neutral-400 hover:border-red-400 hover:text-red-300"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4h8v2" />
+                  <path d="M19 6l-1 14H6L5 6" />
+                  <path d="M10 11v6M14 11v6" />
+                </svg>
+              </button>
             </li>
           ))}
         </ul>
+      )}
+      {confirming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100">
+            <p className="text-base font-semibold">
+              {confirming.step === 1
+                ? "Are you sure you want to delete this character?"
+                : "Are you REALLY sure you want to delete this character?"}
+            </p>
+            <p className="mt-1 text-sm text-neutral-400">{confirming.quest.title.split(":")[0]}</p>
+            {confirming.step === 2 && (
+              <p className="mt-2 text-xs text-red-300">This permanently deletes the character and its story.</p>
+            )}
+            {deleteError && <p className="mt-2 text-xs text-red-300">{deleteError}</p>}
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirming(null)}
+                className="flex-1 rounded-xl border border-neutral-600 px-4 py-2 font-semibold"
+              >
+                No
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() =>
+                  confirming.step === 1
+                    ? setConfirming({ quest: confirming.quest, step: 2 })
+                    : deleteQuest(confirming.quest)
+                }
+                className="flex-1 rounded-xl bg-red-500 px-4 py-2 font-bold text-white disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Yes"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {isGuest && (
         <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-center text-xs text-amber-100">
