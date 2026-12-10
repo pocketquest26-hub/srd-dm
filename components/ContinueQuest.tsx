@@ -13,6 +13,7 @@ interface QuestSummary {
 export default function ContinueQuest() {
   const [quests, setQuests] = useState<QuestSummary[] | null>(null);
   const [isGuest, setIsGuest] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -30,7 +31,7 @@ export default function ContinueQuest() {
           .from("campaigns")
           .select("id, title, updated_at")
           .order("updated_at", { ascending: false })
-          .limit(10);
+          .limit(50);
         if (cancelled) return;
         setQuests(error ? [] : ((data ?? []) as QuestSummary[]));
       } catch {
@@ -45,47 +46,43 @@ export default function ContinueQuest() {
 
   if (!quests || quests.length === 0) return null;
 
-  const [latest, ...others] = quests;
-
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-3">
-      <Link
-        href={`/adventure/${latest.id}`}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
         className="w-full rounded-xl bg-amber-400 px-6 py-4 text-center text-lg font-bold text-neutral-950"
       >
         Continue Quest
-      </Link>
-      <p className="text-center text-xs text-neutral-400">
-        {latest.title.split(":")[0]} / last played {new Date(latest.updated_at).toLocaleDateString()}
-      </p>
+      </button>
+      {!open && (
+        <p className="text-center text-xs text-neutral-400">
+          Choose which of your {quests.length} {quests.length === 1 ? "character" : "characters"} to play
+        </p>
+      )}
+      {open && (
+        <ul className="w-full space-y-2">
+          {quests.map((q) => (
+            <li key={q.id}>
+              <Link
+                href={`/adventure/${q.id}`}
+                className="block rounded-lg border border-neutral-700 bg-neutral-900 p-3 hover:border-amber-400"
+              >
+                <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
+                <div className="text-xs text-neutral-500">
+                  Last played {new Date(q.updated_at).toLocaleDateString()}
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
       {isGuest && (
         <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-center text-xs text-amber-100">
           Your characters are saved to this browser only. Use &quot;Save my account&quot; below
           to open them on any phone or computer.
         </p>
-      )}
-
-      {others.length > 0 && (
-        <details className="w-full text-sm text-neutral-300">
-          <summary className="cursor-pointer text-center text-neutral-400">
-            Other quests ({others.length})
-          </summary>
-          <ul className="mt-2 space-y-2">
-            {others.map((q) => (
-              <li key={q.id}>
-                <Link
-                  href={`/adventure/${q.id}`}
-                  className="block rounded-lg border border-neutral-700 bg-neutral-900 p-3 hover:border-neutral-500"
-                >
-                  <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
-                  <div className="text-xs text-neutral-500">
-                    Last played {new Date(q.updated_at).toLocaleDateString()}
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </details>
       )}
     </div>
   );
