@@ -220,7 +220,7 @@ const TOOLS: Anthropic.Tool[] = [
                   quantity: { type: "integer" },
                   weight_lb: { type: "number", description: "Weight of ONE in pounds, from the SRD equipment tables. Give it for every new item that is not an ordinary SRD item the game already knows." },
                   category: { type: "string", enum: ["Weapon", "Armor", "Jewelry", "Clothing", "Food", "Potion", "Scroll", "Tool", "Container", "Gear", "Quest Item", "Junk", "Treasure"], description: "What kind of item this is. Use Quest Item for something essential to a current quest, and Junk for something with no use except selling. Give it for every new item." },
-                  rarity: { type: "string", enum: ["Mundane", "Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"], description: "SRD rarity for a magic item; Mundane for ordinary gear." },
+                  rarity: { type: "string", enum: ["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"], description: "SRD rarity. Use Common for ordinary gear." },
                   stored_in: { type: "string", description: "Name of the Bag of Holding (or similar container) the item is kept in. Use with add or store." },
                   capacity_lb: { type: "number", description: "Extra weight in pounds the party can carry because of this item (a cart, wagon, or pack animal the SRD does not already list)." },
                   slot: { type: "string" },

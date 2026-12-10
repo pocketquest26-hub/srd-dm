@@ -25,8 +25,8 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-/** Rarities as the SRD names them, plus Mundane for ordinary non-magical gear. */
-export const RARITIES = ["Mundane", "Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"] as const;
+/** Rarities as the SRD names them, lowest to highest. Ordinary gear counts as Common. */
+export const RARITIES = ["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"] as const;
 export type Rarity = (typeof RARITIES)[number];
 
 const WEAPONS =
@@ -59,11 +59,11 @@ export function categoryOf(item: EquipmentItem): string {
 }
 
 export function rarityOf(item: EquipmentItem): string {
-  if (item.rarity && item.rarity.trim()) return item.rarity.trim();
+  if (item.rarity && item.rarity.trim() && item.rarity.trim().toLowerCase() !== "mundane") return item.rarity.trim();
   const n = item.name.toLowerCase();
   const plus = /\+\s*([123])\b/.exec(n);
   if (plus) return plus[1] === "1" ? "Uncommon" : plus[1] === "2" ? "Rare" : "Very Rare";
-  return "Mundane";
+  return "Common";
 }
 
 export function rarityRank(r: string): number {

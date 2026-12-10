@@ -87,7 +87,7 @@ function ItemTable({ lines, sort, onSort }: { lines: ItemLine[]; sort: SortState
               {l.storedIn ? <span className="text-neutral-500"> (in {l.storedIn})</span> : null}
             </span>
             <span className="text-xs text-neutral-400">{l.category}</span>
-            <span className={`text-xs ${l.rarity === "Mundane" ? "text-neutral-500" : "text-amber-200"}`}>{l.rarity}</span>
+            <span className={`text-xs ${l.rarity === "Common" ? "text-neutral-500" : "text-amber-200"}`}>{l.rarity}</span>
             <span className="text-right text-xs text-neutral-400">{weightText(l)}</span>
           </li>
         ))}
