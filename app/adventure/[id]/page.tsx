@@ -4,21 +4,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import SheetView from "@/components/SheetView";
 import LevelUpModal from "@/components/LevelUpModal";
 import SpellPrepModal from "@/components/SpellPrepModal";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
+import SheetModal from "@/components/SheetModal";
 import { partyLoad } from "@/lib/encumbrance";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
 import { formatClock, getClock } from "@/lib/world-clock";
 
-type Tab = "adventure" | "party" | "notes";
+type Tab = "adventure" | "notes";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "adventure", label: "Adventure" },
-  { id: "party", label: "Party" },
   { id: "notes", label: "Notes" },
 ];
 
@@ -92,7 +91,6 @@ export default function AdventurePage() {
   const [tab, setTab] = useState<Tab>("adventure");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
-  const [viewCompanion, setViewCompanion] = useState<string | null>(null);
   const [showInventory, setShowInventory] = useState(false);
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
@@ -321,7 +319,7 @@ export default function AdventurePage() {
         </div>
         <div className="mt-0.5 text-xs text-amber-200/80">{formatClock(getClock(campaign.notes))}</div>
         <nav className="mt-2 flex gap-1">
-          {TABS.filter((t) => t.id !== "party" || (campaign.notes.companions ?? []).length > 0).map((t) => (
+          {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -411,57 +409,6 @@ export default function AdventurePage() {
         </>
       )}
 
-      {tab === "party" && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
-          {(campaign.notes.companions ?? []).some((c) => c.inParty && c.sheet.level < sheet.level) && (
-            <button
-              type="button"
-              onClick={() => setShowCompanionLevels(true)}
-              className="mb-4 w-full rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950"
-            >
-              Companions can level up
-            </button>
-          )}
-          {(campaign.notes.companions ?? []).map((c) => (
-            <section key={c.id} className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="font-semibold text-amber-100">{c.sheet.name}</div>
-                  <div className="text-xs text-neutral-400">
-                    Level {c.sheet.level} {c.inParty ? "" : "(left the party)"} · {c.temperament}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setViewCompanion(c.id)}
-                  className="rounded-lg border border-neutral-600 px-3 py-1 text-sm"
-                >
-                  View sheet
-                </button>
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-
-      {viewCompanion && (campaign.notes.companions ?? []).some((c) => c.id === viewCompanion) && (
-        <div className="fixed inset-0 z-30 overflow-y-auto bg-neutral-950">
-          <div className="mx-auto max-w-xl px-4 pb-12 pt-4">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-amber-100">Companion Sheet</h2>
-              <button
-                type="button"
-                onClick={() => setViewCompanion(null)}
-                className="rounded-lg border border-neutral-600 px-3 py-1 text-sm"
-              >
-                Close
-              </button>
-            </div>
-            <SheetView sheet={(campaign.notes.companions ?? []).find((c) => c.id === viewCompanion)!.sheet} />
-          </div>
-        </div>
-      )}
-
       {tab === "notes" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
           <NoteList title="Key NPCs" empty="No key NPCs recorded yet." entries={campaign.notes.npcs} />
@@ -471,21 +418,18 @@ export default function AdventurePage() {
       )}
 
       {showSheet && (
-        <div className="fixed inset-0 z-30 overflow-y-auto bg-neutral-950">
-          <div className="mx-auto max-w-xl px-4 pb-12 pt-4">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-amber-100">Character Sheet</h2>
-              <button
-                type="button"
-                onClick={() => setShowSheet(false)}
-                className="rounded-lg border border-neutral-600 px-3 py-1 text-sm"
-              >
-                Close
-              </button>
-            </div>
-            <SheetView sheet={campaign.character_sheet} />
-          </div>
-        </div>
+        <SheetModal
+          campaign={campaign}
+          onClose={() => setShowSheet(false)}
+          onPickSpell={(name) => {
+            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I cast ${name}`);
+            setShowSheet(false);
+          }}
+          onCompanionLevels={() => {
+            setShowSheet(false);
+            setShowCompanionLevels(true);
+          }}
+        />
       )}
       {showPrep && (sheet.spellPrep?.length ?? 0) > 0 && (
         <SpellPrepModal
