@@ -5,6 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
+import { callCostCents, costLine, stripCostLine } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
@@ -395,7 +396,7 @@ export async function POST(request: Request) {
   const conversation: Anthropic.MessageParam[] = [
     ...history.map<Anthropic.MessageParam>((m) => ({
       role: m.role === "player" ? "user" : "assistant",
-      content: m.content.replace(/[\u27E6\u27E7]/g, ""),
+      content: stripCostLine(m.content).replace(/[\u27E6\u27E7]/g, ""),
     })),
     { role: "user", content: playerText },
   ];
@@ -406,6 +407,7 @@ export async function POST(request: Request) {
   const rolls: string[] = [];
   let report: unknown = null;
   let fallbackText = "";
+  let turnCostCents = 0;
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
@@ -416,6 +418,13 @@ export async function POST(request: Request) {
         messages: withMessageCache(conversation),
         tools: TOOLS,
       });
+      const usage = {
+        input: response.usage.input_tokens ?? 0,
+        cacheRead: response.usage.cache_read_input_tokens ?? 0,
+        cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
+        output: response.usage.output_tokens ?? 0,
+      };
+      turnCostCents += callCostCents(MODEL, usage);
       console.log(
         "DM usage",
         JSON.stringify({
@@ -517,7 +526,13 @@ export async function POST(request: Request) {
       ? []
       : [{ campaign_id: campaignId, user_id: user.id, role: "dm", content: campaign.last_narration, rolls: [] }]),
     { campaign_id: campaignId, user_id: user.id, role: "player", content: playerText, rolls: [] },
-    { campaign_id: campaignId, user_id: user.id, role: "dm", content: turn.narration, rolls: inserted.unused },
+    {
+      campaign_id: campaignId,
+      user_id: user.id,
+      role: "dm",
+      content: `${turn.narration}\n\n${costLine(turnCostCents)}`,
+      rolls: inserted.unused,
+    },
   ];
   const { data: savedMessages, error: messageError } = await supabase
     .from("campaign_messages")
