@@ -47,7 +47,7 @@ export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
         name: "Night Terror",
         level: 17,
         description:
-          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured, and Flurry of Blows and Nightwalker cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
+          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured, attack rolls against you have Disadvantage while you are inside it (attackers cannot see you in the darkness), and Flurry of Blows and Nightwalker cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
       },
     ],
   },
@@ -85,7 +85,7 @@ export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
         name: "Blinding Dawn",
         level: 17,
         description:
-          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured by dazzling light, and Flurry of Blows and Dawnstep cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
+          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured by dazzling light, attack rolls against you have Disadvantage while you are inside it (attackers cannot make you out in the glare), and Flurry of Blows and Dawnstep cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
       },
     ],
   },
