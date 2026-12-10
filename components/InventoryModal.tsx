@@ -46,7 +46,7 @@ function StorageSection({ base }: { base: BaseStash }) {
       {base.guarded && base.guardNote && <p className="mb-2 text-sm text-neutral-400">{base.guardNote}</p>}
       {!base.guarded && (
         <p className="mb-2 text-sm text-neutral-400">
-          No one is watching it. While you are away there is a very small chance thieves help themselves.
+          No one is watching it. If you are away overnight there is a very small chance thieves help themselves. Sleeping here or paying someone to guard it keeps it safe.
         </p>
       )}
       {empty ? (

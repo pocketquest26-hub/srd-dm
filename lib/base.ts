@@ -12,8 +12,10 @@ import type { EquipmentItem } from "@/lib/srd-data";
 const COIN_KEYS = ["cp", "sp", "ep", "gp", "pp"] as const;
 const MAX_STORED_KINDS = 200;
 const MAX_CARRIED_KINDS = 80;
-/** Chance per six-hour period, out of 10,000: about 0.5% per day. */
-const THEFT_CHANCE_PER_10000 = 12;
+/** Thieves only come at night. A day is four six-hour periods, so each period is a night one time in four. */
+const NIGHT_ONE_IN = 4;
+/** Chance per night, out of 10,000: half a percent. */
+const THEFT_CHANCE_PER_10000 = 50;
 const MAX_THEFT_PERIODS = 120;
 
 type Rec = Record<string, unknown>;
@@ -176,12 +178,12 @@ export function applyBase(
     }
   }
 
-  // Thieves: only an unguarded base, with the party away, with something worth taking.
+  // Thieves: only at night, only an unguarded base, with the party away, with something worth taking.
   if (base && !base.guarded && !base.playerHere && (base.items.length > 0 || hasCoins(base.coins))) {
     const steps = Math.max(0, Math.min(MAX_THEFT_PERIODS, Math.trunc(periods)));
     let robbed = false;
     for (let s = 0; s < steps && !robbed; s++) {
-      if (rand(10000) < THEFT_CHANCE_PER_10000) robbed = true;
+      if (rand(NIGHT_ONE_IN) === 0 && rand(10000) < THEFT_CHANCE_PER_10000) robbed = true;
     }
     if (robbed) {
       const taken: string[] = [];
