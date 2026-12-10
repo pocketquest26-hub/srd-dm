@@ -43,8 +43,8 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/70 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-neutral-100">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
+      <div className="max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-amber-400 bg-neutral-950 p-4 text-neutral-100 shadow-2xl">
         <h2 className="mb-1 text-lg font-bold text-amber-100">Companions can level up</h2>
         <p className="mb-3 text-sm text-neutral-400">
           Let the Dungeon Master choose how each companion grows, based on their temperament and background, or choose
