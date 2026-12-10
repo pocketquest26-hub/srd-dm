@@ -599,6 +599,11 @@ export default function LevelUpModal({ campaign, onClose, onDone }: Props) {
                     </button>
                   ))}
                 </div>
+                <p className="mt-3 text-xs italic text-neutral-500">
+                  PocketQuest uses only the free-to-use SRD 5.2.1 rules. Subclasses from other D&amp;D books are
+                  protected and not free to use, so we can&apos;t include them. To keep the feel of the classic
+                  options, we created our own original subclasses.
+                </p>
               </div>
             )}
 
