@@ -204,7 +204,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
       {
         name: "Stonecunning",
         description:
-          "As a Bonus Action, gain Tremorsense with a range of 60 feet for 10 minutes, while on or touching a stone surface (natural or worked). Uses equal to your Proficiency Bonus; all regained on a Long Rest.",
+          "As a Bonus Action, gain Tremorsense (the ability to sense and pinpoint creatures and objects by the vibrations they make through the ground, as long as you and the source are touching the same stone surface, even in darkness or if you cannot see) with a range of 60 feet for 10 minutes, while on or touching a stone surface (natural or worked). Uses equal to your Proficiency Bonus; all regained on a Long Rest.",
       },
     ],
   },
@@ -890,6 +890,12 @@ export interface EquipmentItem {
   quantity: number;
   equipped?: boolean;
   notes?: string;
+  /** Weight of one in pounds, set by the game or the Dungeon Master when it is not in the SRD table. */
+  weight?: number;
+  /** Name of the bag of holding (or similar container) this item is kept in. */
+  storedIn?: string;
+  /** Extra weight in pounds the party can carry because of this item (a cart, a pack animal). */
+  capacity?: number;
 }
 
 export interface SpellEntry {

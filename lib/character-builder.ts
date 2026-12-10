@@ -7,6 +7,9 @@
  * Contains SRD 5.2.1 material (see the attribution in lib/srd-data.ts).
  */
 
+import { SPELLS_LOADED } from "@/lib/srd-spells";
+import { makeSpellEntries, spellPlan } from "@/lib/spellcasting";
+import { ASI_ORIGIN_FEATS, FIGHTING_STYLES } from "@/lib/feats";
 import {
   ABILITY_KEYS,
   BACKGROUNDS,
@@ -53,6 +56,7 @@ export type StepId =
   | "options"
   | "abilities"
   | "class"
+  | "spells"
   | "background"
   | "backstory"
   | "appearance"
@@ -88,10 +92,19 @@ export interface WizardState {
   keenSensesSkill: SkillKey | null;
   skillfulSkill: SkillKey | null;
   versatileFeat: OriginFeat | null;
+  /** The three skills and tools picked for the Skilled feat (taken through Human Versatile). */
+  skilledSkills: SkillKey[];
+  skilledTools: string[];
   /** Point Buy base scores (before background increases). */
   scores: Record<AbilityKey, number>;
   classId: ClassId | null;
   classSkills: SkillKey[];
+  /** Fighter only: the Fighting Style feat chosen at level 1. */
+  fightingStyle: string | null;
+  /** Class spells picked at level 1: cantrips, spells (a Wizard's spellbook), and the Wizard's prepared subset. */
+  cantrips: string[];
+  spells: string[];
+  prepared: string[];
   backgroundId: BackgroundId | null;
   bgBonusMode: "2-1" | "1-1-1";
   bgPlus2: AbilityKey | null;
@@ -114,9 +127,15 @@ export const initialState: WizardState = {
   keenSensesSkill: null,
   skillfulSkill: null,
   versatileFeat: null,
+  skilledSkills: [],
+  skilledTools: [],
   scores: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
   classId: null,
   classSkills: [],
+  fightingStyle: null,
+  cantrips: [],
+  spells: [],
+  prepared: [],
   backgroundId: null,
   bgBonusMode: "2-1",
   bgPlus2: null,
@@ -136,20 +155,22 @@ export function speciesHasChoices(id: SpeciesId | null): boolean {
   return Boolean(sp.optionGroup) || sp.sizes.length > 1 || id === "elf" || id === "human";
 }
 
-export function stepsFor(speciesId: SpeciesId | null): StepId[] {
+export function stepsFor(speciesId: SpeciesId | null, classId: ClassId | null = null): StepId[] {
   const all: StepId[] = [
     "gender",
     "species",
     "options",
     "abilities",
     "class",
+    "spells",
     "background",
     "backstory",
     "appearance",
     "sheet",
     "confirm",
   ];
-  return speciesHasChoices(speciesId) ? all : all.filter((s) => s !== "options");
+  const casts = classId !== null && CLASSES[classId].caster !== "none" && SPELLS_LOADED;
+  return all.filter((s) => (s !== "options" || speciesHasChoices(speciesId)) && (s !== "spells" || casts));
 }
 
 /* ------------------------------------------------------------------ */
@@ -190,7 +211,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     weapons: [SIMPLE],
     features: [
       { name: "Bardic Inspiration", description: "Give an ally a die to add to a d20 Test. Uses scale with your Charisma modifier." },
-      { name: "Spellcasting", description: "Cast Bard spells using Charisma. (Spell selection comes in a later phase.)" },
+      { name: "Spellcasting", description: "Cast Bard spells using Charisma." },
     ],
   },
   cleric: {
@@ -199,7 +220,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     armor: { light: true, medium: true, heavy: false, shields: true },
     weapons: [SIMPLE],
     features: [
-      { name: "Spellcasting", description: "Cast Cleric spells using Wisdom. (Spell selection comes in a later phase.)" },
+      { name: "Spellcasting", description: "Cast Cleric spells using Wisdom." },
       { name: "Divine Order", description: "Choose Protector or Thaumaturge. (Choice comes in a later phase.)" },
     ],
   },
@@ -209,7 +230,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     armor: { light: true, medium: false, heavy: false, shields: true },
     weapons: [SIMPLE],
     features: [
-      { name: "Spellcasting", description: "Cast Druid spells using Wisdom. (Spell selection comes in a later phase.)" },
+      { name: "Spellcasting", description: "Cast Druid spells using Wisdom." },
       { name: "Druidic", description: "You know the secret language of druids." },
       { name: "Primal Order", description: "Choose Magician or Warden. (Choice comes in a later phase.)" },
     ],
@@ -243,7 +264,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     weapons: [SIMPLE, MARTIAL],
     features: [
       { name: "Lay On Hands", description: "A pool of healing you can spend by touch." },
-      { name: "Spellcasting", description: "Cast Paladin spells using Charisma. (Spell selection comes in a later phase.)" },
+      { name: "Spellcasting", description: "Cast Paladin spells using Charisma." },
       { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. (Weapon choices come in a later phase.)" },
     ],
   },
@@ -253,7 +274,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     armor: { light: true, medium: true, heavy: false, shields: true },
     weapons: [SIMPLE, MARTIAL],
     features: [
-      { name: "Spellcasting", description: "Cast Ranger spells using Wisdom. (Spell selection comes in a later phase.)" },
+      { name: "Spellcasting", description: "Cast Ranger spells using Wisdom." },
       { name: "Favored Enemy", description: "Hunter's Mark is always prepared and can be cast a limited number of times without a slot." },
       { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. (Weapon choices come in a later phase.)" },
     ],
@@ -276,7 +297,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     armor: { light: false, medium: false, heavy: false, shields: false },
     weapons: [SIMPLE],
     features: [
-      { name: "Spellcasting", description: "Cast Sorcerer spells using Charisma. (Spell selection comes in a later phase.)" },
+      { name: "Spellcasting", description: "Cast Sorcerer spells using Charisma." },
       { name: "Innate Sorcery", description: "Briefly heighten your magic for stronger spells." },
     ],
   },
@@ -287,7 +308,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     weapons: [SIMPLE],
     features: [
       { name: "Eldritch Invocations", description: "Choose magical customizations. (Choices come in a later phase.)" },
-      { name: "Pact Magic", description: "Cast Warlock spells using Charisma with slots that return on a Short or Long Rest. (Spell selection comes in a later phase.)" },
+      { name: "Pact Magic", description: "Cast Warlock spells using Charisma with slots that return on a Short or Long Rest." },
     ],
   },
   wizard: {
@@ -296,7 +317,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     armor: { light: false, medium: false, heavy: false, shields: false },
     weapons: [SIMPLE],
     features: [
-      { name: "Spellcasting", description: "Cast Wizard spells using Intelligence from a spellbook. (Spell selection comes in a later phase.)" },
+      { name: "Spellcasting", description: "Cast Wizard spells using Intelligence from a spellbook." },
       { name: "Ritual Adept", description: "Cast Wizard spells with the Ritual tag from your spellbook without preparing them." },
       { name: "Arcane Recovery", description: "Recover some spell slots after a Short Rest." },
     ],
@@ -310,6 +331,15 @@ const LEVEL1_SLOTS: Record<CasterType, number> = {
   half: 2,
   pact: 1,
 };
+
+/** Tools offered for the Skilled feat (SRD tools). */
+export const SKILLED_TOOLS = [
+  "Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools",
+  "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools",
+  "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools",
+  "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools", "Disguise Kit", "Forgery Kit", "Herbalism Kit",
+  "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools",
+];
 
 const FEAT_DESCRIPTIONS: Record<string, string> = {
   Alert:
@@ -328,7 +358,11 @@ export function featDescription(name: string): string {
         : "Cleric, Druid, or Wizard";
     return `Two Cantrips: you learn two cantrips of your choice from the ${list} spell list. Level 1 Spell: you choose a level 1 spell from the same list. You always have it prepared, and you can cast it once per Long Rest without a spell slot (or with a spell slot). Your spellcasting ability for these spells is Intelligence, Wisdom, or Charisma, chosen when you take the feat. (Your spell choices come in a later phase.)`;
   }
-  return FEAT_DESCRIPTIONS[name] ?? "";
+  return (
+    FEAT_DESCRIPTIONS[name] ??
+    [...ASI_ORIGIN_FEATS, ...FIGHTING_STYLES].find((f) => f.name === name)?.description ??
+    ""
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -341,7 +375,8 @@ function isSkill(k: SkillKey | null): k is SkillKey {
 
 /** Skills chosen by the player (species and class), not yet counting the background. */
 export function chosenSkills(s: WizardState): SkillKey[] {
-  return [s.keenSensesSkill, s.skillfulSkill, ...s.classSkills].filter(isSkill);
+  const skilled = s.versatileFeat === "Skilled" ? s.skilledSkills : [];
+  return [s.keenSensesSkill, s.skillfulSkill, ...skilled, ...s.classSkills].filter(isSkill);
 }
 
 export function backgroundSkills(s: WizardState): SkillKey[] {
@@ -365,7 +400,17 @@ export function proficientSkills(s: WizardState): SkillKey[] {
 /** Removes choices that are no longer allowed after something upstream changed. */
 export function sanitize(s: WizardState): WizardState {
   const next: WizardState = { ...s };
-  const speciesSkills = [next.keenSensesSkill, next.skillfulSkill].filter(isSkill);
+  // Skilled feat picks: only with the Skilled feat, no repeats of the species skill, three picks in all
+  if (next.versatileFeat !== "Skilled") {
+    next.skilledSkills = [];
+    next.skilledTools = [];
+  } else {
+    next.skilledSkills = next.skilledSkills
+      .filter((k) => k !== next.skillfulSkill && k !== next.keenSensesSkill)
+      .slice(0, 3);
+    next.skilledTools = next.skilledTools.slice(0, 3 - next.skilledSkills.length);
+  }
+  const speciesSkills = [next.keenSensesSkill, next.skillfulSkill, ...next.skilledSkills].filter(isSkill);
 
   if (next.classId) {
     const extra = CLASS_EXTRA[next.classId];
@@ -374,6 +419,18 @@ export function sanitize(s: WizardState): WizardState {
       .slice(0, extra.skillCount);
   } else {
     next.classSkills = [];
+  }
+
+  // Spell picks must belong to the chosen class
+  if (next.classId && CLASSES[next.classId].caster !== "none") {
+    const plan = spellPlan(next.classId, 1);
+    next.cantrips = next.cantrips.slice(0, plan.cantrips);
+    next.spells = next.spells.slice(0, next.classId === "wizard" ? plan.spellbook : plan.prepared);
+    next.prepared = next.classId === "wizard" ? next.prepared.filter((n) => next.spells.includes(n)).slice(0, plan.prepared) : [];
+  } else {
+    next.cantrips = [];
+    next.spells = [];
+    next.prepared = [];
   }
 
   const base = baseProficientSkills(next);
@@ -432,6 +489,9 @@ export function isStepValid(step: StepId, s: WizardState): boolean {
       if (sp.spellcastingAbilityChoices && !s.spellAbility) return false;
       if (sp.id === "elf" && !s.keenSensesSkill) return false;
       if (sp.id === "human" && (!s.skillfulSkill || !s.versatileFeat)) return false;
+      if (sp.id === "human" && s.versatileFeat === "Skilled" && s.skilledSkills.length + s.skilledTools.length !== 3) {
+        return false;
+      }
       return true;
     }
 
@@ -440,7 +500,16 @@ export function isStepValid(step: StepId, s: WizardState): boolean {
 
     case "class": {
       if (!s.classId) return false;
+      if (s.classId === "fighter" && !s.fightingStyle) return false;
       return s.classSkills.length === CLASS_EXTRA[s.classId].skillCount;
+    }
+
+    case "spells": {
+      if (!s.classId || !SPELLS_LOADED) return true;
+      const plan = spellPlan(s.classId, 1);
+      if (s.cantrips.length !== plan.cantrips) return false;
+      if (s.classId === "wizard") return s.spells.length === plan.spellbook && s.prepared.length === plan.prepared;
+      return s.spells.length === plan.prepared;
     }
 
     case "background": {
@@ -514,11 +583,19 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     { name: bg.originFeat, description: featDescription(bg.originFeat), source: `${bg.name} background` },
   ];
   if (s.versatileFeat) {
+    const picks = [...s.skilledSkills.map((k) => SKILLS[k].name), ...s.skilledTools];
     feats.push({
       name: s.versatileFeat,
-      description: featDescription(s.versatileFeat),
+      description:
+        s.versatileFeat === "Skilled" && picks.length > 0
+          ? `${featDescription(s.versatileFeat)} Chosen: ${picks.join(", ")}.`
+          : featDescription(s.versatileFeat),
       source: "Human (Versatile)",
     });
+  }
+  const style = s.classId === "fighter" ? FIGHTING_STYLES.find((f) => f.name === s.fightingStyle) : undefined;
+  if (style) {
+    feats.push({ name: style.name, description: style.description, source: "Fighter (Fighting Style)" });
   }
   const hasAlert = feats.some((f) => f.name === "Alert");
 
@@ -552,6 +629,10 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   // Class features
   const classFeatures: FeatureEntry[] = extra.features.map((f) => ({
     ...f,
+    description:
+      f.name === "Fighting Style" && style
+        ? `You have the ${style.name} Fighting Style feat (see Feats).`
+        : f.description,
     source: cls.name,
   }));
 
@@ -568,6 +649,9 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
 
   // Tools
   const toolProficiencies = [s.backgroundId === "soldier" ? gamingLabel : bg.toolProficiency];
+  for (const t of s.versatileFeat === "Skilled" ? s.skilledTools : []) {
+    if (!toolProficiencies.some((x) => x.toLowerCase() === t.toLowerCase())) toolProficiencies.push(t);
+  }
 
   // Spells from the species
   const speciesSpells: SpellEntry[] = [];
@@ -585,6 +669,10 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
       notes: "From Forest Gnome; free casts equal to your Proficiency Bonus per Long Rest",
     });
   }
+
+  // Spells chosen for the class
+  const classSpells: SpellEntry[] =
+    cls.caster !== "none" ? makeSpellEntries(s.classId!, s.cantrips, s.spells, s.prepared) : [];
 
   // Spellcasting section only for casters (class or species spells)
   const classCasts = cls.caster !== "none";
@@ -605,7 +693,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
       saveDC: 8 + pb + mod,
       attackBonus: pb + mod,
       slots,
-      spells: speciesSpells,
+      spells: [...classSpells, ...speciesSpells],
     };
   }
 

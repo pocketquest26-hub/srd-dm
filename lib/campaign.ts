@@ -7,6 +7,7 @@
 
 import { CLASSES, type ClassId } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
+import type { WorldClock } from "@/lib/world-clock";
 
 /** One class and how many levels the character has in it. */
 export interface ClassLevel {
@@ -15,11 +16,23 @@ export interface ClassLevel {
   subclass?: string;
 }
 
+/** A chance to change prepared spells (after a rest, or on gaining a level), waiting for the player. */
+export interface PrepChance {
+  classId: ClassId;
+  /** "all": change the whole prepared list. "one": replace at most one spell. */
+  mode: "all" | "one";
+  reason: string;
+}
+
 /** The saved sheet plus things that change during play. */
 export type PlaySheet = SavedSheet & {
   appearanceNotes?: string[];
   /** Levels in each class. If missing, the character has only their starting class. */
   classLevels?: ClassLevel[];
+  /** How many of each class resource (such as Focus Points) are spent, by resource id. */
+  resourceUsed?: Record<string, number>;
+  /** Waiting chances to change prepared spells. */
+  spellPrep?: PrepChance[];
 };
 
 export interface RegionalSituation {
@@ -42,6 +55,19 @@ export interface CampaignNotes {
   npcs: NoteEntry[];
   items: NoteEntry[];
   events: NoteEntry[];
+  /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
+  clock?: WorldClock;
+  /** Characters travelling with the player. Their sheets are built by the game. */
+  companions?: Companion[];
+}
+
+/** A character who has joined the player's party. */
+export interface Companion {
+  id: string;
+  sheet: PlaySheet;
+  /** Temperament and outlook, used when the DM chooses how this companion grows. */
+  temperament: string;
+  inParty: boolean;
 }
 
 export const EMPTY_NOTES: CampaignNotes = { npcs: [], items: [], events: [] };

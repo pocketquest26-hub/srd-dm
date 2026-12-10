@@ -7,7 +7,14 @@
  */
 
 import type { Campaign, CampaignNotes, NoteEntry, PlaySheet } from "@/lib/campaign";
-import type { EquipmentItem } from "@/lib/srd-data";
+import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
+import { findResource, resourcesFor } from "@/lib/resources";
+import { getClassLevels, mergePrep } from "@/lib/leveling";
+import { prepChancesAfterRest } from "@/lib/spell-prep";
+import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/companions";
+import { tidyNpcs } from "@/lib/dm-view";
+import type { Companion } from "@/lib/campaign";
+import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
@@ -79,11 +86,27 @@ function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem
     const qtyRaw = int(c.quantity);
     const qty = Math.min(99, Math.max(1, qtyRaw ?? 1));
     const idx = findItem(next, name);
+    const w = typeof c.weight_lb === "number" && Number.isFinite(c.weight_lb) ? Math.min(5000, Math.max(0, c.weight_lb)) : null;
+    const cap = typeof c.capacity_lb === "number" && Number.isFinite(c.capacity_lb) ? Math.min(5000, Math.max(0, c.capacity_lb)) : null;
+    const home = text(c.stored_in, 80);
+    const extra = {
+      ...(w !== null ? { weight: w } : {}),
+      ...(cap !== null && cap > 0 ? { capacity: cap } : {}),
+      ...(home ? { storedIn: home } : {}),
+    };
 
     switch (c.action) {
       case "add":
-        if (idx >= 0) next[idx].quantity += qty;
-        else next.push({ name, quantity: qty, equipped: false, ...(noteText ? { notes: noteText } : {}) });
+        if (idx >= 0) {
+          next[idx].quantity += qty;
+          Object.assign(next[idx], extra);
+        } else next.push({ name, quantity: qty, equipped: false, ...(noteText ? { notes: noteText } : {}), ...extra });
+        break;
+      case "store":
+        if (idx >= 0 && home) next[idx].storedIn = home;
+        break;
+      case "take_out":
+        if (idx >= 0) delete next[idx].storedIn;
         break;
       case "remove":
         if (idx >= 0) {
@@ -149,6 +172,76 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   if (ac !== null && ac >= 5 && ac <= 30) next.armorClass = ac;
   if (typeof changes.shield_equipped === "boolean") next.shieldEquipped = changes.shield_equipped;
 
+  // Spell slots spent (or given back with a negative count)
+  if (next.spellcasting) {
+    for (const u of list(changes.spell_slots_used)) {
+      if (!isRecord(u)) continue;
+      const level = int(u.level);
+      const count = int(u.count);
+      if (level === null || count === null || level < 1 || level > 9) continue;
+      const slot = next.spellcasting.slots[level as SpellLevel];
+      if (!slot) continue;
+      slot.expended = Math.min(slot.total, Math.max(0, slot.expended + Math.max(-9, Math.min(9, count))));
+    }
+  }
+
+  // Class resources spent (or given back), such as Focus Points
+  for (const u of list(changes.resources_used)) {
+    if (!isRecord(u)) continue;
+    const res = findResource(next, text(u.name, 60));
+    const count = int(u.count);
+    if (!res || count === null) continue;
+    const used = Math.min(res.max, Math.max(0, res.used + Math.max(-20, Math.min(20, count))));
+    next.resourceUsed = { ...(next.resourceUsed ?? {}), [res.id]: used };
+  }
+
+  // Hit Dice spent on a Short Rest
+  const diceSpent = int(changes.hit_dice_spent);
+  if (diceSpent !== null && diceSpent > 0) {
+    let left = Math.min(diceSpent, 20);
+    for (const pool of next.hitDice) {
+      const take = Math.min(left, pool.total - pool.spent);
+      pool.spent += take;
+      left -= take;
+    }
+  }
+
+  // Rests: the game restores everything, not the AI
+  if (changes.rest_taken === "short" || changes.rest_taken === "long") {
+    const long = changes.rest_taken === "long";
+    const used = { ...(next.resourceUsed ?? {}) };
+    for (const r of resourcesFor(next)) {
+      if (long || r.recharge === "short") used[r.id] = 0;
+      else if (r.recharge === "short-one") used[r.id] = Math.max(0, r.used - 1);
+    }
+    next.resourceUsed = used;
+
+    // Warlock Pact Magic slots come back on a Short Rest (only when Warlock is the character's only spell class).
+    const onlyWarlock = getClassLevels(next).every((c) => c.classId === "warlock");
+    if (next.spellcasting && (long || onlyWarlock)) {
+      for (const l of [1, 2, 3, 4, 5, 6, 7, 8, 9] as const) next.spellcasting.slots[l].expended = 0;
+    }
+
+    // Chances to change prepared spells (the player does this on the sheet)
+    next.spellPrep = mergePrep(next.spellPrep, prepChancesAfterRest(next, long ? "long" : "short"));
+    if (next.spellPrep.length === 0) delete next.spellPrep;
+
+    if (long) {
+      // Human Resourceful: Heroic Inspiration after every Long Rest
+      if (next.speciesId === "human") next.heroicInspiration = true;
+      next.hitPoints.current = next.hitPoints.max;
+      next.hitPoints.temporary = 0;
+      // Regain up to half of your total Hit Dice (at least one).
+      const totalDice = next.hitDice.reduce((sum, p) => sum + p.total, 0);
+      let regain = Math.max(1, Math.floor(totalDice / 2));
+      for (const pool of next.hitDice) {
+        const give = Math.min(regain, pool.spent);
+        pool.spent -= give;
+        regain -= give;
+      }
+    }
+  }
+
   // Appearance changes are kept as a running list on the sheet
   const notes = [...(next.appearanceNotes ?? [])];
   for (const n of stringList(changes.appearance_changes, 200)) {
@@ -159,6 +252,66 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   return next;
 }
 
+const MAX_PARTY = 4;
+
+/** Recruits and dismisses party members from the AI's report. Sheets are built by the game, never by the AI. */
+function applyParty(
+  existing: Companion[],
+  change: unknown,
+  playerLevel: number,
+  makeId: () => string,
+): { companions: Companion[]; notices: string[] } {
+  let companions = existing.map((c) => ({ ...c }));
+  const notices: string[] = [];
+  if (!isRecord(change)) return { companions, notices };
+
+  for (const raw of list(change.dismiss).slice(0, 8)) {
+    const name = text(raw, 60).toLowerCase();
+    if (!name) continue;
+    companions = companions.map((c) => (c.sheet.name.toLowerCase() === name ? { ...c, inParty: false } : c));
+  }
+
+  for (const raw of list(change.recruit).slice(0, 2)) {
+    if (!isRecord(raw)) continue;
+    const name = text(raw.name, 60);
+    if (!name) continue;
+    const known = companions.find((c) => c.sheet.name.toLowerCase() === name.toLowerCase());
+    if (known) {
+      known.inParty = true;
+      continue;
+    }
+    if (companions.filter((c) => c.inParty).length >= MAX_PARTY) {
+      notices.push(`${name} could not join: the party is full (you plus ${MAX_PARTY} companions is the most).`);
+      continue;
+    }
+    if (!isClassId(raw.class) || !isSpeciesId(raw.species)) {
+      notices.push(`${name} could not join: unknown class or species.`);
+      continue;
+    }
+    const level = Math.max(1, Math.min(playerLevel, int(raw.level) ?? playerLevel));
+    const built = buildCompanion(
+      {
+        name,
+        classId: raw.class,
+        speciesId: raw.species,
+        backgroundId: isBackgroundId(raw.background) ? raw.background : undefined,
+        gender: raw.gender === "Female" ? "Female" : "Male",
+        level,
+        backstory: text(raw.backstory, 1200),
+        appearance: text(raw.appearance, 600),
+        temperament: text(raw.temperament, 300),
+      },
+      makeId(),
+    );
+    if (!built) {
+      notices.push(`${name} could not be turned into a character sheet.`);
+      continue;
+    }
+    companions.push(built);
+  }
+  return { companions: companions.slice(-12), notices };
+}
+
 export interface TurnResult {
   narration: string;
   currentScene: string;
@@ -167,18 +320,57 @@ export interface TurnResult {
 }
 
 /** Returns null if the report is unusable (for example, it has no narration). */
-export function applyTurn(campaign: Campaign, report: unknown): TurnResult | null {
+export function applyTurn(
+  campaign: Campaign,
+  report: unknown,
+  rand: (maxExclusive: number) => number,
+): TurnResult | null {
   if (!isRecord(report)) return null;
 
   const narration = text(report.narration, 6000);
   if (!narration) return null;
 
   const currentScene = text(report.current_scene, 120) || campaign.current_scene;
+  // World clock: a pending new development was told to the AI this turn, so clear it first.
+  let clock: WorldClock = { ...getClock(campaign.notes), pendingEvent: undefined };
+  const size = THREAT_SIZES.includes(report.main_threat_resolved as ThreatSize)
+    ? (report.main_threat_resolved as ThreatSize)
+    : null;
+  if (size) clock = resolveThreat(clock, size, rand);
+  const periods = int(report.time_passed_periods);
+  if (periods !== null && periods > 0) clock = advanceClock(clock, periods, rand);
+
   const notes: CampaignNotes = {
     npcs: upsertNotes(campaign.notes.npcs ?? [], report.npc_updates),
     items: upsertNotes(campaign.notes.items ?? [], report.item_updates),
     events: appendEvents(campaign.notes.events ?? [], report.event_log),
+    clock,
   };
+  const party = applyParty(
+    campaign.notes.companions ?? [],
+    report.party_changes,
+    campaign.character_sheet.level,
+    () => Math.random().toString(36).slice(2, 10),
+  );
+  if (party.companions.length > 0) notes.companions = party.companions;
+
+  // Key NPCs: drop people who removed themselves from the story, nameless extras, and anyone now in the party.
+  const removeNames = stringList(report.npc_remove, 80).map((n) => n.toLowerCase());
+  const partyNames = party.companions.filter((c) => c.inParty).map((c) => c.sheet.name);
+  let npcs = notes.npcs.filter((n) => !removeNames.includes(n.title.toLowerCase()));
+  npcs = tidyNpcs(npcs, partyNames);
+  // Anyone who left the party this turn goes back to the Key NPCs list.
+  for (const before of campaign.notes.companions ?? []) {
+    if (!before.inParty) continue;
+    const after = party.companions.find((c) => c.id === before.id);
+    if (after && !after.inParty && !npcs.some((n) => n.title.toLowerCase() === after.sheet.name.toLowerCase())) {
+      npcs.push({
+        title: after.sheet.name,
+        details: `Former companion (level ${after.sheet.level} ${after.sheet.classId}), no longer travelling with you. ${after.temperament}`.slice(0, 600),
+      });
+    }
+  }
+  notes.npcs = npcs.slice(-MAX_NOTES);
   const sheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
 
   return { narration, currentScene, notes, sheet };

@@ -10,6 +10,7 @@ import {
 } from "@/lib/srd-data";
 import { SKILL_KEYS, speciesLabel } from "@/lib/character-builder";
 import type { PlaySheet } from "@/lib/campaign";
+import { rechargeLabel, resourcesFor } from "@/lib/resources";
 
 const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 const pips = (filled: number, total: number) => "●".repeat(filled) + "○".repeat(Math.max(0, total - filled));
@@ -215,6 +216,22 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
         </p>
       </Panel>
 
+      {resourcesFor(sheet).length > 0 && (
+        <Panel title="Class resources">
+          <ul className="text-sm text-neutral-300">
+            {resourcesFor(sheet).map((r) => (
+              <li key={r.id}>
+                {r.name}: {r.max <= 12 ? `${pips(r.max - r.used, r.max)} ` : ""}({r.max - r.used} of {r.max} available)
+                <span className="text-xs text-neutral-500">
+                  {" "}
+                  / returns: {rechargeLabel(r.recharge)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       {sc && (
         <Panel title="Spellcasting">
           <p className="text-sm text-neutral-300">
@@ -236,13 +253,12 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
               {sc.spells.map((sp) => (
                 <li key={`${sp.level}-${sp.name}`}>
                   {sp.level === 0 ? "Cantrip" : `Level ${sp.level}`}: {sp.name}
+                  {sp.level > 0 && sp.prepared === false ? " (in spellbook, not prepared)" : ""}
+                  {sp.level > 0 && sp.prepared ? " (prepared)" : ""}
                   {sp.notes ? ` (${sp.notes})` : ""}
                 </li>
               ))}
             </ul>
-          )}
-          {cls.caster !== "none" && (
-            <p className="mt-2 text-xs text-neutral-500">Choosing your class spells comes in a later phase.</p>
           )}
         </Panel>
       )}

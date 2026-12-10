@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
+import SpellPicker from "@/components/SpellPicker";
+import { ALL_SPELLS, spellsForClass } from "@/lib/srd-spells";
+import { spellPlan } from "@/lib/spellcasting";
+import { FIGHTING_STYLES } from "@/lib/feats";
 import { buildOpeningScene, EMPTY_NOTES, pickRandomSituation } from "@/lib/campaign";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -29,6 +33,7 @@ import {
   ALIGNMENT_UNDECIDED,
   CLASS_EXTRA,
   GAMING_SETS,
+  SKILLED_TOOLS,
   SKILL_KEYS,
   baseProficientSkills,
   buildCharacterSheet,
@@ -187,6 +192,8 @@ function SpeciesStep({ state, patch }: StepProps) {
                   keenSensesSkill: null,
                   skillfulSkill: null,
                   versatileFeat: null,
+                  skilledSkills: [],
+                  skilledTools: [],
                 });
               }}
             >
@@ -249,7 +256,10 @@ function OptionsStep({ state, patch }: StepProps) {
                 {t.name}
                 {t.level ? ` (level ${t.level})` : ""}
               </span>
-              : {t.description}
+              :{" "}
+              {sp.id === "human" && t.name === "Versatile"
+                ? "You gain an Origin feat of your choice (Skilled is recommended). (Choose below.)"
+                : t.description}
             </li>
           ))}
         </ul>
@@ -340,17 +350,82 @@ function OptionsStep({ state, patch }: StepProps) {
             </div>
           </Panel>
           <Panel title="Versatile: choose an Origin feat">
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-3">
               {ORIGIN_FEATS.map((f) => (
-                <Chip key={f} selected={state.versatileFeat === f} onClick={() => patch({ versatileFeat: f })}>
-                  {f}
-                </Chip>
+                <Choice
+                  key={f}
+                  selected={state.versatileFeat === f}
+                  onClick={() => patch({ versatileFeat: state.versatileFeat === f ? null : f })}
+                >
+                  <div className="font-semibold">
+                    {f}
+                    {f === "Skilled" ? " (recommended)" : ""}
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-300">{featDescription(f)}</p>
+                </Choice>
               ))}
             </div>
             <p className="mt-2 text-xs text-neutral-400">
-              Skilled is the recommended pick. Feat details such as spell or skill picks come in a later phase.
+              Tap a feat to choose it, and tap it again to unselect. Spell picks for Magic Initiate come in a later
+              phase.
             </p>
           </Panel>
+          {state.versatileFeat === "Skilled" && (
+            <Panel
+              title={`Skilled: choose any 3 skills or tools (${state.skilledSkills.length + state.skilledTools.length} of 3)`}
+            >
+              <div className="mb-1 text-xs text-neutral-400">Skills</div>
+              <div className="mb-3 flex flex-wrap gap-2">
+                {SKILL_KEYS.filter((k) => k !== state.skillfulSkill && k !== state.keenSensesSkill).map((k) => {
+                  const picked = state.skilledSkills.includes(k);
+                  const full = !picked && state.skilledSkills.length + state.skilledTools.length >= 3;
+                  return (
+                    <Chip
+                      key={k}
+                      selected={picked}
+                      onClick={() => {
+                        if (full) return;
+                        patch({
+                          skilledSkills: picked
+                            ? state.skilledSkills.filter((x) => x !== k)
+                            : [...state.skilledSkills, k],
+                        });
+                      }}
+                    >
+                      {skillLabel(k)}
+                    </Chip>
+                  );
+                })}
+              </div>
+              <div className="mb-1 text-xs text-neutral-400">Tools</div>
+              <div className="flex flex-wrap gap-2">
+                {SKILLED_TOOLS.map((t) => {
+                  const picked = state.skilledTools.includes(t);
+                  const full = !picked && state.skilledSkills.length + state.skilledTools.length >= 3;
+                  return (
+                    <Chip
+                      key={t}
+                      selected={picked}
+                      onClick={() => {
+                        if (full) return;
+                        patch({
+                          skilledTools: picked
+                            ? state.skilledTools.filter((x) => x !== t)
+                            : [...state.skilledTools, t],
+                        });
+                      }}
+                    >
+                      {t}
+                    </Chip>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-neutral-400">
+                Tap to choose or unchoose. If a skill you pick here is also granted by your background, you will
+                choose a replacement later.
+              </p>
+            </Panel>
+          )}
         </>
       )}
     </div>
@@ -441,7 +516,11 @@ function AbilitiesStep({ state, patch }: StepProps) {
 
 function ClassStep({ state, patch }: StepProps) {
   const extra = state.classId ? CLASS_EXTRA[state.classId] : null;
-  const speciesSkills = [state.keenSensesSkill, state.skillfulSkill];
+  const speciesSkills = [
+    state.keenSensesSkill,
+    state.skillfulSkill,
+    ...(state.versatileFeat === "Skilled" ? state.skilledSkills : []),
+  ];
 
   // When a class is newly chosen, scroll down to the class skills box.
   const skillsRef = useRef<HTMLDivElement>(null);
@@ -465,7 +544,7 @@ function ClassStep({ state, patch }: StepProps) {
               selected={state.classId === id}
               onClick={() => {
                 if (state.classId === id) return;
-                patch({ classId: id, classSkills: [] });
+                patch({ classId: id, classSkills: [], fightingStyle: null, cantrips: [], spells: [], prepared: [] });
               }}
             >
               <div className="font-semibold">{c.name}</div>
@@ -478,6 +557,25 @@ function ClassStep({ state, patch }: StepProps) {
           );
         })}
       </div>
+
+      {state.classId === "fighter" && (
+        <div className="mt-6">
+          <Panel title="Choose your Fighting Style feat">
+            <div className="grid gap-2">
+              {FIGHTING_STYLES.map((f) => (
+                <Choice
+                  key={f.name}
+                  selected={state.fightingStyle === f.name}
+                  onClick={() => patch({ fightingStyle: state.fightingStyle === f.name ? null : f.name })}
+                >
+                  <div className="font-semibold">{f.name}</div>
+                  <p className="mt-1 text-xs text-neutral-300">{f.description}</p>
+                </Choice>
+              ))}
+            </div>
+          </Panel>
+        </div>
+      )}
 
       {state.classId && extra && (
         <div ref={skillsRef} className="mt-6 scroll-mt-4">
@@ -510,6 +608,77 @@ function ClassStep({ state, patch }: StepProps) {
             </p>
           </Panel>
         </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Class spells                                                        */
+/* ------------------------------------------------------------------ */
+
+function SpellsStep({ state, patch }: StepProps) {
+  if (!state.classId) return null;
+  const classId = state.classId;
+  const cls = CLASSES[classId];
+  const plan = spellPlan(classId, 1);
+  const isWizard = classId === "wizard";
+  const count = isWizard ? plan.spellbook : plan.prepared;
+
+  const cantripOptions = spellsForClass(classId, 0, 0);
+  const spellOptions = spellsForClass(classId, 1, plan.maxSpellLevel);
+  const preparedOptions = ALL_SPELLS.filter((sp) => state.spells.includes(sp.name));
+
+  return (
+    <div>
+      <Bubble>
+        {cls.name} spells. You can only choose spells you are able to cast right now (level {plan.maxSpellLevel} and
+        lower). Tap a spell to choose it and read its details; tap it again to deselect it.
+      </Bubble>
+
+      {plan.cantrips > 0 && (
+        <Panel title={`Cantrips (${state.cantrips.length} of ${plan.cantrips})`}>
+          <SpellPicker
+            options={cantripOptions}
+            selected={state.cantrips}
+            max={plan.cantrips}
+            onChange={(names) => patch({ cantrips: names })}
+          />
+        </Panel>
+      )}
+
+      <Panel
+        title={
+          isWizard
+            ? `Spellbook (${state.spells.length} of ${count})`
+            : `Prepared spells (${state.spells.length} of ${count})`
+        }
+      >
+        {isWizard && (
+          <p className="mb-3 text-xs text-neutral-400">
+            Your spellbook holds six level 1 Wizard spells. Next you choose which of them to prepare.
+          </p>
+        )}
+        <SpellPicker
+          options={spellOptions}
+          selected={state.spells}
+          max={count}
+          onChange={(names) => patch({ spells: names })}
+        />
+      </Panel>
+
+      {isWizard && state.spells.length > 0 && (
+        <Panel title={`Prepared spells (${state.prepared.length} of ${plan.prepared})`}>
+          <p className="mb-3 text-xs text-neutral-400">
+            Choose which spells from your spellbook are ready. You can change them after a Long Rest.
+          </p>
+          <SpellPicker
+            options={preparedOptions}
+            selected={state.prepared}
+            max={plan.prepared}
+            onChange={(names) => patch({ prepared: names })}
+          />
+        </Panel>
       )}
     </div>
   );
@@ -781,13 +950,18 @@ function AppearanceStep({ state, patch }: StepProps) {
 export default function CharacterWizard() {
   const [state, setState] = useState<WizardState>(initialState);
   const [stepIndex, setStepIndex] = useState(0);
+
+  // Start each new step at the top of the page.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [stepIndex]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [characterId, setCharacterId] = useState<string | null>(null);
   const router = useRouter();
 
-  const steps = useMemo(() => stepsFor(state.speciesId), [state.speciesId]);
+  const steps = useMemo(() => stepsFor(state.speciesId, state.classId), [state.speciesId, state.classId]);
   const current: StepId = steps[Math.min(stepIndex, steps.length - 1)];
   const sheet = useMemo(() => buildCharacterSheet(state), [state]);
 
@@ -876,6 +1050,7 @@ export default function CharacterWizard() {
       {current === "options" && <OptionsStep state={state} patch={patch} />}
       {current === "abilities" && <AbilitiesStep state={state} patch={patch} />}
       {current === "class" && <ClassStep state={state} patch={patch} />}
+      {current === "spells" && <SpellsStep state={state} patch={patch} />}
       {current === "background" && <BackgroundStep state={state} patch={patch} />}
       {current === "backstory" && <BackstoryStep state={state} patch={patch} />}
       {current === "appearance" && <AppearanceStep state={state} patch={patch} />}

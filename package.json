@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "prebuild": "node scripts/fetch-spells.mjs --if-empty && node scripts/fetch-items.mjs --if-empty && node scripts/fetch-subclasses.mjs --if-empty"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

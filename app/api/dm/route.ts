@@ -5,6 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
+import { callCostCents, costLine, stripCostLine } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
@@ -65,7 +66,23 @@ const TOOLS: Anthropic.Tool[] = [
           enum: ["normal", "advantage", "disadvantage"],
           description: "Only applies to a single d20 roll.",
         },
-        reason: { type: "string", description: "What the roll is for, such as Perception check or Goblin attack." },
+        reason: {
+          type: "string",
+          description: "What the roll is for, written as it should be shown, such as Persuasion Check or Longsword Attack.",
+        },
+        modifiers: {
+          type: "array",
+          description:
+            "The bonuses and penalties added to the roll, one entry per source, for example [{source:'CHA',value:2},{source:'Ring',value:1},{source:'Prof',value:2}]. Use the ability short name (STR, DEX, CON, INT, WIS, CHA), Prof for Proficiency Bonus, and short names for items, feats, or spells. When you give modifiers, write plain dice in notation (such as 1d20) and the game adds them up.",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string" },
+              value: { type: "integer" },
+            },
+            required: ["source", "value"],
+          },
+        },
       },
       required: ["notation", "reason"],
     },
@@ -79,7 +96,45 @@ const TOOLS: Anthropic.Tool[] = [
       properties: {
         narration: { type: "string", description: "Your narration and reply to the player." },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
+        time_passed_periods: {
+          type: "integer",
+          description:
+            "How much in-game time passed during this turn, in quarter-days (morning, afternoon, evening, night). 0 for most turns; 1 for several hours; 2 for half a day (such as an 8-hour long rest or a half-day journey); 4 for a full day. A long rest for a character with the Trance trait (Elf) takes only 4 hours, so use 1. Leave out or use 0 if little time passed.",
+        },
+        main_threat_resolved: {
+          type: "string",
+          enum: ["minor", "moderate", "major", "epic"],
+          description:
+            "Set ONLY on the turn the central storyline threat (the enemy or crisis driving the campaign) has truly been overcome. The value is how big that threat was. Never set it for small side quests.",
+        },
+        party_changes: {
+          type: "object",
+          description:
+            "Use ONLY when someone joins or leaves the player's travelling party. The game builds a full character sheet for each recruit. Do not invent stats yourself.",
+          properties: {
+            recruit: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  species: { type: "string", description: "SRD species id, lowercase (for example human, elf, dwarf, halfling, gnome, orc, goliath, dragonborn, tiefling, aasimar)." },
+                  class: { type: "string", description: "SRD class id, lowercase (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard)." },
+                  background: { type: "string", enum: ["acolyte", "criminal", "sage", "soldier"] },
+                  gender: { type: "string", enum: ["Male", "Female"] },
+                  level: { type: "integer", description: "Defaults to the player's level; never higher." },
+                  temperament: { type: "string", description: "A few words on personality and outlook, used later to guide how they grow." },
+                  backstory: { type: "string" },
+                  appearance: { type: "string" },
+                },
+                required: ["name", "species", "class", "gender", "temperament"],
+              },
+            },
+            dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
+          },
+        },
         npc_updates: { type: "array", items: noteItem },
+        npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },
         event_log: {
           type: "array",
@@ -111,14 +166,47 @@ const TOOLS: Anthropic.Tool[] = [
               items: {
                 type: "object",
                 properties: {
-                  action: { type: "string", enum: ["add", "remove", "equip", "unequip"] },
+                  action: { type: "string", enum: ["add", "remove", "equip", "unequip", "store", "take_out"] },
                   name: { type: "string" },
                   quantity: { type: "integer" },
+                  weight_lb: { type: "number", description: "Weight of ONE in pounds, from the SRD equipment tables. Give it for every new item that is not an ordinary SRD item the game already knows." },
+                  stored_in: { type: "string", description: "Name of the Bag of Holding (or similar container) the item is kept in. Use with add or store." },
+                  capacity_lb: { type: "number", description: "Extra weight in pounds the party can carry because of this item (a cart, wagon, or pack animal the SRD does not already list)." },
                   slot: { type: "string" },
                   notes: { type: "string" },
                 },
                 required: ["action", "name"],
               },
+            },
+            spell_slots_used: {
+              type: "array",
+              description:
+                "Spell slots spent this turn: one entry per slot, with the slot level used and count 1. Use a negative count to give a slot back. Cantrips use none.",
+              items: {
+                type: "object",
+                properties: { level: { type: "integer" }, count: { type: "integer" } },
+                required: ["level", "count"],
+              },
+            },
+            resources_used: {
+              type: "array",
+              description:
+                "Class resources used this turn (Rage, Channel Divinity, Second Wind, Focus Points, Lay on Hands HP, and so on). Use the exact name from the CLASS AND SPECIES RESOURCES line. Use a negative count to give some back.",
+              items: {
+                type: "object",
+                properties: { name: { type: "string" }, count: { type: "integer" } },
+                required: ["name", "count"],
+              },
+            },
+            hit_dice_spent: {
+              type: "integer",
+              description: "Hit Dice the character spent during a Short Rest this turn.",
+            },
+            rest_taken: {
+              type: "string",
+              enum: ["short", "long"],
+              description:
+                "Set when the character FINISHES a rest this turn. The game then restores spell slots, resources, and (for a long rest) hit points and Hit Dice. Do not also report those yourself.",
             },
             armor_class: { type: "integer" },
             shield_equipped: { type: "boolean" },
@@ -156,12 +244,29 @@ function rollDice(input: unknown, token: string): RollOutcome {
 
   const count = Number(match[1]);
   const sides = Number(match[2]);
-  const modifier = match[3] ? Number(match[3]) : 0;
+  const parts = Array.isArray(obj.modifiers)
+    ? (obj.modifiers as unknown[])
+        .map((m) => {
+          const o = typeof m === "object" && m !== null ? (m as Record<string, unknown>) : {};
+          const value = typeof o.value === "number" && Number.isFinite(o.value) ? Math.trunc(o.value) : 0;
+          const source = typeof o.source === "string" ? o.source.replace(/[\u27E6\u27E7]/g, "").slice(0, 24) : "";
+          return { source, value };
+        })
+        .filter((m) => m.value !== 0)
+        .slice(0, 8)
+    : [];
+  const modifier = parts.length > 0 ? parts.reduce((t, m) => t + m.value, 0) : match[3] ? Number(match[3]) : 0;
+  // Shown as "+2 (CHA)+1 (Ring)-1 (Fatigue)"; falls back to a plain "+3" when no sources were given
+  const partsText =
+    parts.length > 0
+      ? parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("")
+      : "";
   if (count < 1 || count > 20 || sides < 2 || sides > 100) {
     return { summary: "Dice out of range.", inline: null };
   }
 
   const modText = modifier === 0 ? "" : modifier > 0 ? `+${modifier}` : `${modifier}`;
+  const shownMod = partsText || modText;
   const label = reason || notation;
   const instruction = `Write ${token} in your narration right after the sentence describing the attempt, then narrate the outcome to match this result.`;
 
@@ -173,7 +278,7 @@ function rollDice(input: unknown, token: string): RollOutcome {
     const total = kept + modifier;
     return {
       summary: `${token} ${label}: d20 with ${mode}, rolled ${a} and ${b}, kept ${kept}${modText} = ${total}. ${instruction}`,
-      inline: `${ROLL_OPEN}${kept}/20${modText}=${total} (${mode}: ${a}, ${b})${ROLL_CLOSE}`,
+      inline: `${ROLL_OPEN}${label}: ${kept}${shownMod}${shownMod ? `=${total}` : ""} (${mode}: ${a}, ${b})${ROLL_CLOSE}`,
     };
   }
 
@@ -181,11 +286,11 @@ function rollDice(input: unknown, token: string): RollOutcome {
   const sum = dice.reduce((x, y) => x + y, 0);
   const total = sum + modifier;
 
-  // Single die reads like 4/20+4=8; several dice read like (3+5)/12+3=11
-  const shown = count === 1 ? `${dice[0]}/${sides}` : `(${dice.join("+")})/${count * sides}`;
+  // Single die reads like 14+2 (STR)+2 (Prof)=18; several dice read like (3+5)+3 (STR)=11
+  const shown = count === 1 ? `${dice[0]}` : `(${dice.join("+")})`;
   return {
     summary: `${token} ${label}: ${count}d${sides}${modText} = [${dice.join(", ")}]${modText} = ${total}. ${instruction}`,
-    inline: `${ROLL_OPEN}${shown}${modText}=${total}${ROLL_CLOSE}`,
+    inline: `${ROLL_OPEN}${label}: ${shown}${shownMod}${shownMod ? `=${total}` : ""}${ROLL_CLOSE}`,
   };
 }
 
@@ -292,7 +397,7 @@ export async function POST(request: Request) {
   const conversation: Anthropic.MessageParam[] = [
     ...history.map<Anthropic.MessageParam>((m) => ({
       role: m.role === "player" ? "user" : "assistant",
-      content: m.content.replace(/[\u27E6\u27E7]/g, ""),
+      content: stripCostLine(m.content).replace(/[\u27E6\u27E7]/g, ""),
     })),
     { role: "user", content: playerText },
   ];
@@ -303,6 +408,7 @@ export async function POST(request: Request) {
   const rolls: string[] = [];
   let report: unknown = null;
   let fallbackText = "";
+  let turnCostCents = 0;
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
@@ -313,6 +419,13 @@ export async function POST(request: Request) {
         messages: withMessageCache(conversation),
         tools: TOOLS,
       });
+      const usage = {
+        input: response.usage.input_tokens ?? 0,
+        cacheRead: response.usage.cache_read_input_tokens ?? 0,
+        cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
+        output: response.usage.output_tokens ?? 0,
+      };
+      turnCostCents += callCostCents(MODEL, usage);
       console.log(
         "DM usage",
         JSON.stringify({
@@ -386,6 +499,7 @@ export async function POST(request: Request) {
   const turn = applyTurn(
     campaign,
     report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null),
+    (max) => randomInt(max),
   );
   if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
 
@@ -413,7 +527,13 @@ export async function POST(request: Request) {
       ? []
       : [{ campaign_id: campaignId, user_id: user.id, role: "dm", content: campaign.last_narration, rolls: [] }]),
     { campaign_id: campaignId, user_id: user.id, role: "player", content: playerText, rolls: [] },
-    { campaign_id: campaignId, user_id: user.id, role: "dm", content: turn.narration, rolls: inserted.unused },
+    {
+      campaign_id: campaignId,
+      user_id: user.id,
+      role: "dm",
+      content: `${turn.narration}\n\n${costLine(turnCostCents)}`,
+      rolls: inserted.unused,
+    },
   ];
   const { data: savedMessages, error: messageError } = await supabase
     .from("campaign_messages")
