@@ -11,6 +11,8 @@ import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
 import { findResource, resourcesFor } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
+import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/companions";
+import type { Companion } from "@/lib/campaign";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
@@ -233,6 +235,66 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   return next;
 }
 
+const MAX_PARTY = 4;
+
+/** Recruits and dismisses party members from the AI's report. Sheets are built by the game, never by the AI. */
+function applyParty(
+  existing: Companion[],
+  change: unknown,
+  playerLevel: number,
+  makeId: () => string,
+): { companions: Companion[]; notices: string[] } {
+  let companions = existing.map((c) => ({ ...c }));
+  const notices: string[] = [];
+  if (!isRecord(change)) return { companions, notices };
+
+  for (const raw of list(change.dismiss).slice(0, 8)) {
+    const name = text(raw, 60).toLowerCase();
+    if (!name) continue;
+    companions = companions.map((c) => (c.sheet.name.toLowerCase() === name ? { ...c, inParty: false } : c));
+  }
+
+  for (const raw of list(change.recruit).slice(0, 2)) {
+    if (!isRecord(raw)) continue;
+    const name = text(raw.name, 60);
+    if (!name) continue;
+    const known = companions.find((c) => c.sheet.name.toLowerCase() === name.toLowerCase());
+    if (known) {
+      known.inParty = true;
+      continue;
+    }
+    if (companions.filter((c) => c.inParty).length >= MAX_PARTY) {
+      notices.push(`${name} could not join: the party is full (${MAX_PARTY} companions).`);
+      continue;
+    }
+    if (!isClassId(raw.class) || !isSpeciesId(raw.species)) {
+      notices.push(`${name} could not join: unknown class or species.`);
+      continue;
+    }
+    const level = Math.max(1, Math.min(playerLevel, int(raw.level) ?? playerLevel));
+    const built = buildCompanion(
+      {
+        name,
+        classId: raw.class,
+        speciesId: raw.species,
+        backgroundId: isBackgroundId(raw.background) ? raw.background : undefined,
+        gender: raw.gender === "Female" ? "Female" : "Male",
+        level,
+        backstory: text(raw.backstory, 1200),
+        appearance: text(raw.appearance, 600),
+        temperament: text(raw.temperament, 300),
+      },
+      makeId(),
+    );
+    if (!built) {
+      notices.push(`${name} could not be turned into a character sheet.`);
+      continue;
+    }
+    companions.push(built);
+  }
+  return { companions: companions.slice(-12), notices };
+}
+
 export interface TurnResult {
   narration: string;
   currentScene: string;
@@ -267,6 +329,13 @@ export function applyTurn(
     events: appendEvents(campaign.notes.events ?? [], report.event_log),
     clock,
   };
+  const party = applyParty(
+    campaign.notes.companions ?? [],
+    report.party_changes,
+    campaign.character_sheet.level,
+    () => Math.random().toString(36).slice(2, 10),
+  );
+  if (party.companions.length > 0) notes.companions = party.companions;
   const sheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
 
   return { narration, currentScene, notes, sheet };

@@ -106,6 +106,32 @@ const TOOLS: Anthropic.Tool[] = [
           description:
             "Set ONLY on the turn the central storyline threat (the enemy or crisis driving the campaign) has truly been overcome. The value is how big that threat was. Never set it for small side quests.",
         },
+        party_changes: {
+          type: "object",
+          description:
+            "Use ONLY when someone joins or leaves the player's travelling party. The game builds a full character sheet for each recruit. Do not invent stats yourself.",
+          properties: {
+            recruit: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  species: { type: "string", description: "SRD species id, lowercase (for example human, elf, dwarf, halfling, gnome, orc, goliath, dragonborn, tiefling, aasimar)." },
+                  class: { type: "string", description: "SRD class id, lowercase (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard)." },
+                  background: { type: "string", enum: ["acolyte", "criminal", "sage", "soldier"] },
+                  gender: { type: "string", enum: ["Male", "Female"] },
+                  level: { type: "integer", description: "Defaults to the player's level; never higher." },
+                  temperament: { type: "string", description: "A few words on personality and outlook, used later to guide how they grow." },
+                  backstory: { type: "string" },
+                  appearance: { type: "string" },
+                },
+                required: ["name", "species", "class", "gender", "temperament"],
+              },
+            },
+            dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
+          },
+        },
         npc_updates: { type: "array", items: noteItem },
         item_updates: { type: "array", items: noteItem },
         event_log: {

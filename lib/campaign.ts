@@ -57,6 +57,17 @@ export interface CampaignNotes {
   events: NoteEntry[];
   /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
   clock?: WorldClock;
+  /** Characters travelling with the player. Their sheets are built by the game. */
+  companions?: Companion[];
+}
+
+/** A character who has joined the player's party. */
+export interface Companion {
+  id: string;
+  sheet: PlaySheet;
+  /** Temperament and outlook, used when the DM chooses how this companion grows. */
+  temperament: string;
+  inParty: boolean;
 }
 
 export const EMPTY_NOTES: CampaignNotes = { npcs: [], items: [], events: [] };

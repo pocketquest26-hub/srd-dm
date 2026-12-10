@@ -75,6 +75,7 @@ STATE TRACKING
 Finish every turn by calling report_turn exactly once. Report only things that actually changed in the story this turn.
 - narration: your reply to the player.
 - current_scene: a short label for where and what is happening now.
+- party_changes: when a character agrees to travel with the player, put them in party_changes.recruit (name, species, class, background, gender, temperament, backstory, appearance). The game builds their real character sheet, so never invent their ability scores or hit points yourself. Use party_changes.dismiss when one leaves. Companions are not the player's character: you narrate and voice them, and their actions in combat follow their sheet shown under PARTY. Recruit only when it makes sense in the story; at most 4 companions.
 - npc_updates: every named NPC who appears or changes. For details, write the full current summary in one to three sentences: role, attitude toward the player, location, and anything important learned.
 - item_updates: important items such as quest items, notable magic items, clues, and keys, including where they are and who holds them.
 - event_log: significant events, one or two sentences each. Only genuinely noteworthy things.
@@ -103,7 +104,7 @@ export function buildSystemPrompt(campaign: Campaign, openingScene: string): str
     ...clockPromptLines(getClock(campaign.notes)),
     ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
     "Campaign notes (as JSON):",
-    JSON.stringify({ ...campaign.notes, clock: undefined }),
+    JSON.stringify({ ...campaign.notes, clock: undefined, companions: undefined }),
     "",
     "OPENING SCENE (how this adventure began)",
     openingScene,
@@ -118,6 +119,20 @@ export interface SystemBlock {
   type: "text";
   text: string;
   cache_control?: { type: "ephemeral" };
+}
+
+/** A short summary of each companion in the party (their full sheets are kept by the game). */
+function partyPromptLines(campaign: Campaign): string[] {
+  const party = (campaign.notes.companions ?? []).filter((c) => c.inParty);
+  if (party.length === 0) return [];
+  return [
+    "PARTY (companions travelling with the player; the game keeps their sheets):",
+    ...party.map((c) => {
+      const s = c.sheet;
+      const a = s.abilities;
+      return `- ${s.name}: level ${s.level} ${s.speciesId} ${s.subclass ? `${s.classId} (${s.subclass})` : s.classId}; HP ${s.hitPoints.current}/${s.hitPoints.max}; AC ${s.armorClass}; STR ${a.str.score} DEX ${a.dex.score} CON ${a.con.score} INT ${a.int.score} WIS ${a.wis.score} CHA ${a.cha.score}; temperament: ${c.temperament}`;
+    }),
+  ];
 }
 
 export function buildSystemBlocks(campaign: Campaign, openingScene: string): SystemBlock[] {
@@ -145,8 +160,9 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string): Sys
         `Current scene: ${campaign.current_scene}`,
         ...clockPromptLines(getClock(campaign.notes)),
         ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
+        ...partyPromptLines(campaign),
         "Campaign notes (as JSON):",
-        JSON.stringify({ ...campaign.notes, clock: undefined }),
+        JSON.stringify({ ...campaign.notes, clock: undefined, companions: undefined }),
       ].join("\n"),
     },
   ];
