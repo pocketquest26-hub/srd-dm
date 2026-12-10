@@ -33,6 +33,7 @@ import {
   ALIGNMENT_UNDECIDED,
   CLASS_EXTRA,
   GAMING_SETS,
+  SKILLED_TOOLS,
   SKILL_KEYS,
   baseProficientSkills,
   buildCharacterSheet,
@@ -191,6 +192,8 @@ function SpeciesStep({ state, patch }: StepProps) {
                   keenSensesSkill: null,
                   skillfulSkill: null,
                   versatileFeat: null,
+                  skilledSkills: [],
+                  skilledTools: [],
                 });
               }}
             >
@@ -363,10 +366,66 @@ function OptionsStep({ state, patch }: StepProps) {
               ))}
             </div>
             <p className="mt-2 text-xs text-neutral-400">
-              Tap a feat to choose it, and tap it again to unselect. Feat details such as spell or skill picks
-              come in a later phase.
+              Tap a feat to choose it, and tap it again to unselect. Spell picks for Magic Initiate come in a later
+              phase.
             </p>
           </Panel>
+          {state.versatileFeat === "Skilled" && (
+            <Panel
+              title={`Skilled: choose any 3 skills or tools (${state.skilledSkills.length + state.skilledTools.length} of 3)`}
+            >
+              <div className="mb-1 text-xs text-neutral-400">Skills</div>
+              <div className="mb-3 flex flex-wrap gap-2">
+                {SKILL_KEYS.filter((k) => k !== state.skillfulSkill && k !== state.keenSensesSkill).map((k) => {
+                  const picked = state.skilledSkills.includes(k);
+                  const full = !picked && state.skilledSkills.length + state.skilledTools.length >= 3;
+                  return (
+                    <Chip
+                      key={k}
+                      selected={picked}
+                      onClick={() => {
+                        if (full) return;
+                        patch({
+                          skilledSkills: picked
+                            ? state.skilledSkills.filter((x) => x !== k)
+                            : [...state.skilledSkills, k],
+                        });
+                      }}
+                    >
+                      {skillLabel(k)}
+                    </Chip>
+                  );
+                })}
+              </div>
+              <div className="mb-1 text-xs text-neutral-400">Tools</div>
+              <div className="flex flex-wrap gap-2">
+                {SKILLED_TOOLS.map((t) => {
+                  const picked = state.skilledTools.includes(t);
+                  const full = !picked && state.skilledSkills.length + state.skilledTools.length >= 3;
+                  return (
+                    <Chip
+                      key={t}
+                      selected={picked}
+                      onClick={() => {
+                        if (full) return;
+                        patch({
+                          skilledTools: picked
+                            ? state.skilledTools.filter((x) => x !== t)
+                            : [...state.skilledTools, t],
+                        });
+                      }}
+                    >
+                      {t}
+                    </Chip>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-neutral-400">
+                Tap to choose or unchoose. If a skill you pick here is also granted by your background, you will
+                choose a replacement later.
+              </p>
+            </Panel>
+          )}
         </>
       )}
     </div>
@@ -457,7 +516,11 @@ function AbilitiesStep({ state, patch }: StepProps) {
 
 function ClassStep({ state, patch }: StepProps) {
   const extra = state.classId ? CLASS_EXTRA[state.classId] : null;
-  const speciesSkills = [state.keenSensesSkill, state.skillfulSkill];
+  const speciesSkills = [
+    state.keenSensesSkill,
+    state.skillfulSkill,
+    ...(state.versatileFeat === "Skilled" ? state.skilledSkills : []),
+  ];
 
   // When a class is newly chosen, scroll down to the class skills box.
   const skillsRef = useRef<HTMLDivElement>(null);

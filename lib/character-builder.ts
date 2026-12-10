@@ -92,6 +92,9 @@ export interface WizardState {
   keenSensesSkill: SkillKey | null;
   skillfulSkill: SkillKey | null;
   versatileFeat: OriginFeat | null;
+  /** The three skills and tools picked for the Skilled feat (taken through Human Versatile). */
+  skilledSkills: SkillKey[];
+  skilledTools: string[];
   /** Point Buy base scores (before background increases). */
   scores: Record<AbilityKey, number>;
   classId: ClassId | null;
@@ -124,6 +127,8 @@ export const initialState: WizardState = {
   keenSensesSkill: null,
   skillfulSkill: null,
   versatileFeat: null,
+  skilledSkills: [],
+  skilledTools: [],
   scores: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
   classId: null,
   classSkills: [],
@@ -326,6 +331,15 @@ const LEVEL1_SLOTS: Record<CasterType, number> = {
   pact: 1,
 };
 
+/** Tools offered for the Skilled feat (SRD tools). */
+export const SKILLED_TOOLS = [
+  "Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools",
+  "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools",
+  "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools",
+  "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools", "Disguise Kit", "Forgery Kit", "Herbalism Kit",
+  "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools",
+];
+
 const FEAT_DESCRIPTIONS: Record<string, string> = {
   Alert:
     "Initiative Proficiency: when you roll Initiative, you can add your Proficiency Bonus to the roll. Initiative Swap: right after you roll Initiative, you can swap your Initiative with a willing ally in the same combat (neither of you can be Incapacitated).",
@@ -360,7 +374,8 @@ function isSkill(k: SkillKey | null): k is SkillKey {
 
 /** Skills chosen by the player (species and class), not yet counting the background. */
 export function chosenSkills(s: WizardState): SkillKey[] {
-  return [s.keenSensesSkill, s.skillfulSkill, ...s.classSkills].filter(isSkill);
+  const skilled = s.versatileFeat === "Skilled" ? s.skilledSkills : [];
+  return [s.keenSensesSkill, s.skillfulSkill, ...skilled, ...s.classSkills].filter(isSkill);
 }
 
 export function backgroundSkills(s: WizardState): SkillKey[] {
@@ -384,7 +399,17 @@ export function proficientSkills(s: WizardState): SkillKey[] {
 /** Removes choices that are no longer allowed after something upstream changed. */
 export function sanitize(s: WizardState): WizardState {
   const next: WizardState = { ...s };
-  const speciesSkills = [next.keenSensesSkill, next.skillfulSkill].filter(isSkill);
+  // Skilled feat picks: only with the Skilled feat, no repeats of the species skill, three picks in all
+  if (next.versatileFeat !== "Skilled") {
+    next.skilledSkills = [];
+    next.skilledTools = [];
+  } else {
+    next.skilledSkills = next.skilledSkills
+      .filter((k) => k !== next.skillfulSkill && k !== next.keenSensesSkill)
+      .slice(0, 3);
+    next.skilledTools = next.skilledTools.slice(0, 3 - next.skilledSkills.length);
+  }
+  const speciesSkills = [next.keenSensesSkill, next.skillfulSkill, ...next.skilledSkills].filter(isSkill);
 
   if (next.classId) {
     const extra = CLASS_EXTRA[next.classId];
@@ -463,6 +488,9 @@ export function isStepValid(step: StepId, s: WizardState): boolean {
       if (sp.spellcastingAbilityChoices && !s.spellAbility) return false;
       if (sp.id === "elf" && !s.keenSensesSkill) return false;
       if (sp.id === "human" && (!s.skillfulSkill || !s.versatileFeat)) return false;
+      if (sp.id === "human" && s.versatileFeat === "Skilled" && s.skilledSkills.length + s.skilledTools.length !== 3) {
+        return false;
+      }
       return true;
     }
 
@@ -554,9 +582,13 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     { name: bg.originFeat, description: featDescription(bg.originFeat), source: `${bg.name} background` },
   ];
   if (s.versatileFeat) {
+    const picks = [...s.skilledSkills.map((k) => SKILLS[k].name), ...s.skilledTools];
     feats.push({
       name: s.versatileFeat,
-      description: featDescription(s.versatileFeat),
+      description:
+        s.versatileFeat === "Skilled" && picks.length > 0
+          ? `${featDescription(s.versatileFeat)} Chosen: ${picks.join(", ")}.`
+          : featDescription(s.versatileFeat),
       source: "Human (Versatile)",
     });
   }
@@ -616,6 +648,9 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
 
   // Tools
   const toolProficiencies = [s.backgroundId === "soldier" ? gamingLabel : bg.toolProficiency];
+  for (const t of s.versatileFeat === "Skilled" ? s.skilledTools : []) {
+    if (!toolProficiencies.some((x) => x.toLowerCase() === t.toLowerCase())) toolProficiencies.push(t);
+  }
 
   // Spells from the species
   const speciesSpells: SpellEntry[] = [];
