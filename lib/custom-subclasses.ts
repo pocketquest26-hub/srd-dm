@@ -133,6 +133,184 @@ export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
       },
     ],
   },
+  {
+    classId: "barbarian",
+    name: "Path of the Pack-Spirit",
+    description:
+      "A raging hunter who borrows the body of a prowling beast: claws, speed, keen senses, and a pack of allies who run with you.",
+    features: [
+      {
+        name: "Beast Aspect",
+        level: 3,
+        description:
+          "When you enter a Rage, choose one aspect that lasts until the Rage ends. Claws: your Unarmed Strikes deal 1d8 Slashing damage, and once per turn you can make one Unarmed Strike as a Bonus Action. Prowl: your Speed increases by 15 feet and you ignore Difficult Terrain. Tide: you gain a Swim Speed and a Climb Speed equal to your Speed.",
+      },
+      {
+        name: "Beast Tongue",
+        level: 3,
+        description:
+          "You can cast Speak with Animals as a Ritual (Wisdom is your spellcasting ability for it). Beasts that are not hostile to you start out friendly toward you.",
+      },
+      {
+        name: "Trailing Senses",
+        level: 6,
+        description:
+          "While raging, you have Advantage on Wisdom (Perception) and Wisdom (Survival) checks that rely on scent or hearing, and you have Blindsight out to 10 feet.",
+      },
+      {
+        name: "Pack Rally",
+        level: 10,
+        description:
+          "When you enter a Rage, up to a number of allies equal to your Proficiency Bonus within 30 feet that can see or hear you gain Temporary Hit Points equal to your Barbarian level and 10 extra feet of Speed until the end of your next turn.",
+      },
+      {
+        name: "Apex Aspect",
+        level: 14,
+        description:
+          "When you Rage, you can choose two Beast Aspects. Once per Rage, when you reduce a creature to 0 Hit Points, each enemy within 15 feet of you that can see you must succeed on a Wisdom saving throw (DC 8 plus your Strength modifier and Proficiency Bonus) or be Frightened until the end of your next turn.",
+      },
+    ],
+  },
+  {
+    classId: "barbarian",
+    name: "Path of the Chaos Tide",
+    description:
+      "A rage that spills raw, unpredictable power into the world: every Rage brings a different surge of magic.",
+    features: [
+      {
+        name: "Chaos Surge",
+        level: 3,
+        description:
+          "When you enter a Rage, roll a d8 and gain the matching effect until the Rage ends. 1 Bolt: when you hit with an attack, deal an extra 1d6 Lightning damage. 2 Chill: creatures that start their turn within 5 feet of you take 1d6 Cold damage. 3 Leap: your jump distances triple. 4 Skin of Stone: +2 bonus to AC. 5 Glow: you shed bright light in a 10-foot radius, and enemies in it have Disadvantage on attack rolls against your allies. 6 Thorns: a creature that hits you with a melee attack takes 1d6 Piercing damage. 7 Gale: you have a Fly Speed of 10 feet and fall when the Rage ends. 8 Mend: at the start of each of your turns you regain 1d6 Hit Points.",
+      },
+      {
+        name: "Choose Your Tide",
+        level: 6,
+        description:
+          "Once per Long Rest, when you enter a Rage, you can choose your Chaos Surge result instead of rolling. Also once per Long Rest, you can reroll your Chaos Surge and must take the new result.",
+      },
+      {
+        name: "Two Currents",
+        level: 10,
+        description:
+          "When you enter a Rage, you roll twice on the Chaos Surge table and gain both results. If you roll the same number twice, reroll the second.",
+      },
+      {
+        name: "Storm Shell",
+        level: 14,
+        description:
+          "While raging, you have Resistance to Cold, Fire, Lightning, and Thunder damage. When you take damage of one of those types, your next weapon hit before the end of your next turn deals an extra 1d10 damage of that type.",
+      },
+    ],
+  },
+  {
+    classId: "barbarian",
+    name: "Path of the Ancestral Wall",
+    description:
+      "You rage alongside the spirits of those who held the line before you, guarding your allies and punishing anyone who slips past.",
+    features: [
+      {
+        name: "Spirit Elders",
+        level: 3,
+        description:
+          "While raging, as a Bonus Action you can mark a creature you can see within 30 feet with a spectral sigil until the start of your next turn. If the marked creature attacks anyone other than you, it takes 1d8 Force damage (2d8 at level 10).",
+      },
+      {
+        name: "Shield of the Dead",
+        level: 3,
+        description:
+          "While raging and wearing no armor, you gain a +1 bonus to AC from a spectral shield, and you can use your Reaction to impose Disadvantage on an attack roll against an ally within 5 feet of you.",
+      },
+      {
+        name: "Wall of Elders",
+        level: 6,
+        description:
+          "While you are raging, allies within 10 feet of you gain a +1 bonus to saving throws. Once per Rage, when an ally within 30 feet fails a saving throw, you can use your Reaction to let them reroll it and take the new result.",
+      },
+      {
+        name: "Unbroken Line",
+        level: 10,
+        description:
+          "While raging, the area within 5 feet of you is Difficult Terrain for your enemies, and your Opportunity Attacks deal an extra 1d8 Force damage.",
+      },
+      {
+        name: "Last Stand of the Ancestors",
+        level: 14,
+        description:
+          "Once per Long Rest, when you or an ally within 30 feet would drop to 0 Hit Points, spectral ancestors catch them: the target instead drops to 1 Hit Point and gains Temporary Hit Points equal to your Barbarian level plus your Constitution modifier.",
+      },
+    ],
+  },
+  {
+    classId: "barbarian",
+    name: "Path of the Storm",
+    description:
+      "Your rage is a thunderhead given a body: crackling lightning, driving hail, or howling wind surrounds you.",
+    features: [
+      {
+        name: "Storm Aura",
+        level: 3,
+        description:
+          "When you Rage, choose a type of storm for a 10-foot aura around you. Lightning: creatures of your choice in the aura take 2 Lightning damage at the start of your turn (3 at level 6, 4 at level 10, 5 at level 14). Hail: enemies in the aura have their Speed reduced by 10 feet. Wind: you and allies in the aura ignore Difficult Terrain from weather and have Advantage on saving throws against being pushed or knocked Prone.",
+      },
+      {
+        name: "Tempest Soul",
+        level: 6,
+        description:
+          "You gain Resistance to Lightning and Thunder damage. Once per Long Rest, you can breathe underwater and walk across the surface of water as if it were solid ground for 1 minute (no action required).",
+      },
+      {
+        name: "Thunder Step",
+        level: 10,
+        description:
+          "While raging, as a Bonus Action you can teleport up to 30 feet to an unoccupied space you can see. Each creature within 5 feet of the space you left must succeed on a Constitution saving throw (DC 8 plus your Strength modifier and Proficiency Bonus) or take 2d6 Thunder damage.",
+      },
+      {
+        name: "Eye of the Storm",
+        level: 14,
+        description:
+          "While raging, your Storm Aura has a 20-foot radius. Once per Rage, you can unleash it as an action: each creature of your choice in the aura makes a Dexterity saving throw (DC 8 plus your Strength modifier and Proficiency Bonus), taking 4d10 Lightning damage on a failed save, or half as much on a success.",
+      },
+    ],
+  },
+  {
+    classId: "barbarian",
+    name: "Path of the Divine",
+    description:
+      "A rage that feels like a god standing behind you: radiant or necrotic fury, blessings, and a refusal to fall.",
+    features: [
+      {
+        name: "Divine Fury",
+        level: 3,
+        description:
+          "While raging, the first creature you hit on each of your turns takes extra damage equal to 1d6 plus half your Barbarian level (rounded down). Choose Radiant or Necrotic damage each time you Rage.",
+      },
+      {
+        name: "Warding Prayer",
+        level: 3,
+        description:
+          "You can cast Detect Evil and Good and Bless, each once per Long Rest without expending a spell slot. Wisdom is your spellcasting ability for these spells.",
+      },
+      {
+        name: "Zealot's Resolve",
+        level: 6,
+        description:
+          "The first time in each Rage that you would drop to 0 Hit Points, you instead drop to 1 Hit Point. Your Rage also does not end early from a lack of attacking or taking damage on the turn this happens.",
+      },
+      {
+        name: "Radiant Presence",
+        level: 10,
+        description:
+          "While you are raging, allies within 30 feet have Advantage on saving throws against being Frightened or Charmed. When you hit a creature with Divine Fury, one ally of your choice within 30 feet regains Hit Points equal to your Barbarian level.",
+      },
+      {
+        name: "Chosen of the Gods",
+        level: 14,
+        description:
+          "Once per Long Rest, as a Bonus Action while raging, you call down a blazing halo for 1 minute. You gain a Fly Speed equal to your Speed (you can hover), the dice of your Divine Fury become d10s, and you have Resistance to Radiant and Necrotic damage.",
+      },
+    ],
+  },
 ];
 
 export interface SubclassOption {
