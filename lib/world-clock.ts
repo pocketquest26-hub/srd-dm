@@ -2,7 +2,7 @@
  * lib/world-clock.ts
  *
  * The game keeps the calendar and the "is anything big happening" timer, not the AI.
- * - Time moves in quarter-days: morning, afternoon, evening, night.
+ * - Time moves in four-hour blocks, six to a day: morning, afternoon, evening, dusk, midnight, pre-dawn.
  * - After the main threat is resolved there is a calm period that scales with how big it was.
  * - After the calm, each new day has a small chance of a new development, and that chance
  *   rises slowly the longer things stay quiet. Side quests do not reset this timer.
@@ -10,8 +10,19 @@
  * Pure code (no AI, no cost). Dice are passed in so this file also works in the browser.
  */
 
-export const TIMES = ["morning", "afternoon", "evening", "night"] as const;
+export const TIMES = ["morning", "afternoon", "evening", "dusk", "midnight", "predawn"] as const;
 export type TimeOfDay = (typeof TIMES)[number];
+
+/** The dark hours, when thieves and other night business happen. */
+export const NIGHT_TIMES: readonly TimeOfDay[] = ["dusk", "midnight", "predawn"];
+
+/** Reads a time of day the AI or an older save wrote ("night", "pre-dawn") and returns a valid one, or null. */
+export function parseTime(raw: unknown): TimeOfDay | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.toLowerCase().replace(/[^a-z]/g, "");
+  if (t === "night") return "midnight";
+  return TIMES.includes(t as TimeOfDay) ? (t as TimeOfDay) : null;
+}
 
 export const THREAT_SIZES = ["minor", "moderate", "major", "epic"] as const;
 export type ThreatSize = (typeof THREAT_SIZES)[number];
@@ -44,7 +55,7 @@ const CALM_DAYS: Record<ThreatSize, [number, number]> = {
 const BASE_CHANCE = 0.01;
 const CHANCE_STEP = 0.01;
 const MAX_CHANCE = 0.35;
-const MAX_PERIODS_PER_TURN = 120; // thirty days
+const MAX_PERIODS_PER_TURN = 180; // thirty days
 
 /** Starting points for a new development. The AI weaves one into the story using what already happened. */
 const EVENT_SEEDS = [
@@ -67,7 +78,7 @@ export function getClock(notes: { clock?: unknown } | null | undefined): WorldCl
   const c = notes?.clock;
   if (!isRecord(c)) return { ...DEFAULT_CLOCK };
   const day = typeof c.day === "number" && Number.isFinite(c.day) ? Math.max(1, Math.trunc(c.day)) : 1;
-  const time = TIMES.includes(c.time as TimeOfDay) ? (c.time as TimeOfDay) : "morning";
+  const time = parseTime(c.time) ?? "morning";
   const status = c.status === "calm" ? "calm" : "active";
   const out: WorldClock = { day, time, status };
   if (THREAT_SIZES.includes(c.threatSize as ThreatSize)) out.threatSize = c.threatSize as ThreatSize;
@@ -78,7 +89,7 @@ export function getClock(notes: { clock?: unknown } | null | undefined): WorldCl
 }
 
 export function formatClock(clock: WorldClock): string {
-  const t = clock.time.charAt(0).toUpperCase() + clock.time.slice(1);
+  const t = clock.time === "predawn" ? "Pre-dawn" : clock.time.charAt(0).toUpperCase() + clock.time.slice(1);
   return `Day ${clock.day}, ${t}`;
 }
 
@@ -111,7 +122,7 @@ function rollDailyEvent(clock: WorldClock, rand: (maxExclusive: number) => numbe
   };
 }
 
-/** Moves time forward by quarter-days, rolling for a new development at each new day after the calm. */
+/** Moves time forward by four-hour blocks, rolling for a new development at each new day after the calm. */
 export function advanceClock(clock: WorldClock, periods: number, rand: (maxExclusive: number) => number): WorldClock {
   let c: WorldClock = { ...clock };
   const steps = Math.max(0, Math.min(MAX_PERIODS_PER_TURN, Math.trunc(periods)));

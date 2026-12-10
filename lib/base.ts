@@ -8,15 +8,16 @@
 
 import type { BaseStash, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem } from "@/lib/srd-data";
+import { NIGHT_TIMES, TIMES, type TimeOfDay } from "@/lib/world-clock";
 
 const COIN_KEYS = ["cp", "sp", "ep", "gp", "pp"] as const;
 const MAX_STORED_KINDS = 200;
 const MAX_CARRIED_KINDS = 80;
-/** Thieves only come at night. A day is four six-hour periods, so each period is a night one time in four. */
-const NIGHT_ONE_IN = 4;
-/** Chance per night, out of 10,000: half a percent. */
-const THEFT_CHANCE_PER_10000 = 50;
-const MAX_THEFT_PERIODS = 120;
+/** Each dark block (dusk, midnight, pre-dawn) an unguarded, empty-handed base has a 3% chance that thieves try it. */
+const ATTEMPT_CHANCE_PER_10000 = 300;
+/** A separate roll: this share, out of 100, of break-in attempts get away with something. */
+const SUCCESS_CHANCE_PER_100 = 20;
+const MAX_THEFT_PERIODS = 180;
 
 type Rec = Record<string, unknown>;
 
@@ -100,6 +101,7 @@ export function applyBase(
   change: unknown,
   sheet: PlaySheet,
   periods: number,
+  startTime: TimeOfDay,
   rand: (maxExclusive: number) => number,
 ): { base: BaseStash | undefined; sheet: PlaySheet } {
   const next: PlaySheet = structuredClone(sheet);
@@ -182,8 +184,18 @@ export function applyBase(
   if (base && !base.guarded && !base.playerHere && (base.items.length > 0 || hasCoins(base.coins))) {
     const steps = Math.max(0, Math.min(MAX_THEFT_PERIODS, Math.trunc(periods)));
     let robbed = false;
-    for (let s = 0; s < steps && !robbed; s++) {
-      if (rand(NIGHT_ONE_IN) === 0 && rand(10000) < THEFT_CHANCE_PER_10000) robbed = true;
+    let tried = false;
+    let idx = TIMES.indexOf(startTime);
+    for (let s = 0; s < steps && !tried; s++) {
+      idx = (idx + 1) % TIMES.length;
+      if (!NIGHT_TIMES.includes(TIMES[idx])) continue;
+      if (rand(10000) < ATTEMPT_CHANCE_PER_10000) {
+        tried = true;
+        robbed = rand(100) < SUCCESS_CHANCE_PER_100;
+      }
+    }
+    if (tried && !robbed) {
+      base.pendingTheft = `Thieves tried to break into the unguarded ${base.name} while the party was away, but failed and took nothing.`.slice(0, 400);
     }
     if (robbed) {
       const taken: string[] = [];

@@ -10,7 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { buildSystemBlocks, openingRequest } from "@/lib/dm-prompt";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
-import { getClock, TIMES, type TimeOfDay } from "@/lib/world-clock";
+import { getClock, parseTime, type TimeOfDay } from "@/lib/world-clock";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -103,11 +103,11 @@ export async function POST(request: Request) {
   let scene = campaign.current_scene;
   let narration = text;
   let time: TimeOfDay | null = null;
-  const match = text.match(/^\s*SCENE:\s*(.+?)\s*\n+(?:\s*TIME:\s*(\w+)\s*\n+)?([\s\S]*)$/i);
+  const match = text.match(/^\s*SCENE:\s*(.+?)\s*\n+(?:\s*TIME:\s*([\w-]+)\s*\n+)?([\s\S]*)$/i);
   if (match) {
     scene = match[1].slice(0, 120);
     const t = (match[2] ?? "").toLowerCase();
-    if (TIMES.includes(t as TimeOfDay)) time = t as TimeOfDay;
+    time = parseTime(t);
     narration = match[3].trim();
   }
   // If the reply hit the length limit, cut back to the last complete sentence instead of showing half a word.

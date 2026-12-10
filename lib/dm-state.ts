@@ -380,6 +380,7 @@ export function applyTurn(
     report.base_changes,
     changedSheet,
     periods !== null && periods > 0 ? periods : 0,
+    getClock(campaign.notes).time,
     rand,
   );
   if (baseResult.base) notes.base = baseResult.base;

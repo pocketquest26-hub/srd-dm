@@ -99,7 +99,7 @@ const TOOLS: Anthropic.Tool[] = [
         time_passed_periods: {
           type: "integer",
           description:
-            "How much in-game time passed during this turn, in quarter-days (morning, afternoon, evening, night). 0 for most turns; 1 for several hours; 2 for half a day (such as an 8-hour long rest or a half-day journey); 4 for a full day. A long rest for a character with the Trance trait (Elf) takes only 4 hours, so use 1. Leave out or use 0 if little time passed.",
+            "How much in-game time passed during this turn, in four-hour blocks (six to a day: morning, afternoon, evening, dusk, midnight, pre-dawn). 0 for most turns; 1 for about four hours; 2 for about eight hours (such as a long rest); 3 for half a day; 6 for a full day. A long rest for a character with the Trance trait (Elf) takes only 4 hours, so use 1. Leave out or use 0 if little time passed.",
         },
         main_threat_resolved: {
           type: "string",
