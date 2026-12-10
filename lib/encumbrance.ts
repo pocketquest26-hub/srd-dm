@@ -8,6 +8,7 @@
 
 import type { PlaySheet } from "@/lib/campaign";
 import { carryCapacityOf, extradimensionalInfo, strengthSetBy, unitWeight } from "@/lib/item-weights";
+import { categoryOf, rarityOf } from "@/lib/item-info";
 
 export interface ItemLine {
   name: string;
@@ -17,6 +18,11 @@ export interface ItemLine {
   /** Weight is not known, so it counts as zero. */
   unknown: boolean;
   storedIn?: string;
+  /** Weight of one, in pounds. */
+  each: number;
+  equipped: boolean;
+  category: string;
+  rarity: string;
 }
 
 export interface MemberLoad {
@@ -98,6 +104,10 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
         quantity: item.quantity,
         total: isAnimal ? 0 : round(unit * count * item.quantity),
         unknown: weight === null && !extradim && !isAnimal,
+        each: isAnimal ? 0 : round(unit * count),
+        equipped: Boolean(item.equipped),
+        category: categoryOf(item),
+        rarity: rarityOf(item),
         ...(item.storedIn ? { storedIn: item.storedIn } : {}),
       };
       raws.push({ member: mi, line, extradim });

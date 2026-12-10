@@ -1,0 +1,72 @@
+/**
+ * lib/item-info.ts
+ *
+ * The category and rarity shown for each item in the Inventory.
+ * The Dungeon Master sets them for new items (that is the only way to know a Quest Item or Junk).
+ * For everything else the game makes a sensible guess from the item's name.
+ */
+
+import type { EquipmentItem } from "@/lib/srd-data";
+
+export const CATEGORIES = [
+  "Weapon",
+  "Armor",
+  "Jewelry",
+  "Clothing",
+  "Food",
+  "Potion",
+  "Scroll",
+  "Tool",
+  "Container",
+  "Gear",
+  "Quest Item",
+  "Junk",
+  "Treasure",
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** Rarities as the SRD names them, plus Mundane for ordinary non-magical gear. */
+export const RARITIES = ["Mundane", "Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"] as const;
+export type Rarity = (typeof RARITIES)[number];
+
+const WEAPONS =
+  /\b(club|dagger|greatclub|handaxe|javelin|light hammer|mace|quarterstaff|sickle|spear|dart|crossbow|shortbow|longbow|sling|battleaxe|flail|glaive|greataxe|greatsword|halberd|lance|longsword|maul|morningstar|pike|rapier|scimitar|shortsword|trident|war pick|warhammer|whip|blowgun|musket|pistol|bow|sword|axe|arrows?|bolts?|bullets?|needles?)\b/;
+const ARMOR =
+  /\b(armor|padded|leather|studded leather|hide|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|splint|plate|shield|helm|helmet|gauntlets?|greaves|bracers?)\b/;
+const JEWELRY = /\b(ring|amulet|necklace|pendant|circlet|brooch|bracelet|earrings?|medallion|locket|signet|crown|tiara)\b/;
+const FOOD = /\b(rations?|bread|cheese|ale|wine|beer|mead|meat|jerky|stew|fruit|apples?|fish|biscuits?|food|meal|soup|pie|honey|flour|spices?)\b/;
+const POTION = /\b(potions?|elixir|philter|oil of|antitoxin|holy water|vials?)\b/;
+const SCROLL = /\b(scrolls?|spellbook)\b/;
+const TOOL =
+  /\b(tools?|supplies|kit|utensils|instrument|lute|flute|drum|lyre|horn|bagpipes|dulcimer|viol|shawm|pan flute|gaming set|playing cards|dice|crowbar|hammer|shovel|rope|pitons?|grappling hook|lantern|lamp|torch|tinderbox|spyglass|magnifying glass|ladder|manacles|net|caltrops|holy symbol|component pouch)\b/;
+const CLOTHING = /\b(clothes|robes?|cloak|boots|gloves|hat|cap|belt|costume|vestments?|tunic|scarf)\b/;
+const CONTAINER = /\b(backpack|sack|pouch|bag|chest|case|quiver|pack|haversack|bucket|flask|waterskin|barrel|basket|satchel)\b/;
+
+export function categoryOf(item: EquipmentItem): string {
+  if (item.category && item.category.trim()) return item.category.trim();
+  const n = item.name.toLowerCase();
+  if (SCROLL.test(n)) return "Scroll";
+  if (POTION.test(n)) return "Potion";
+  if (/\bring mail\b/.test(n)) return "Armor";
+  if (JEWELRY.test(n)) return "Jewelry";
+  if (ARMOR.test(n) && !/\bleather(workers?)?['s]* tools\b/.test(n)) return "Armor";
+  if (WEAPONS.test(n)) return "Weapon";
+  if (FOOD.test(n)) return "Food";
+  if (CLOTHING.test(n)) return "Clothing";
+  if (CONTAINER.test(n)) return "Container";
+  if (TOOL.test(n)) return "Tool";
+  return "Gear";
+}
+
+export function rarityOf(item: EquipmentItem): string {
+  if (item.rarity && item.rarity.trim()) return item.rarity.trim();
+  const n = item.name.toLowerCase();
+  const plus = /\+\s*([123])\b/.exec(n);
+  if (plus) return plus[1] === "1" ? "Uncommon" : plus[1] === "2" ? "Rare" : "Very Rare";
+  return "Mundane";
+}
+
+export function rarityRank(r: string): number {
+  const i = RARITIES.findIndex((x) => x.toLowerCase() === r.toLowerCase());
+  return i < 0 ? 0 : i;
+}

@@ -90,7 +90,11 @@ function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem
     const w = typeof c.weight_lb === "number" && Number.isFinite(c.weight_lb) ? Math.min(5000, Math.max(0, c.weight_lb)) : null;
     const cap = typeof c.capacity_lb === "number" && Number.isFinite(c.capacity_lb) ? Math.min(5000, Math.max(0, c.capacity_lb)) : null;
     const home = text(c.stored_in, 80);
+    const category = text(c.category, 24);
+    const rarity = text(c.rarity, 24);
     const extra = {
+      ...(category ? { category } : {}),
+      ...(rarity ? { rarity } : {}),
       ...(w !== null ? { weight: w } : {}),
       ...(cap !== null && cap > 0 ? { capacity: cap } : {}),
       ...(home ? { storedIn: home } : {}),

@@ -2,6 +2,8 @@
 
 import type { BaseStash, Campaign } from "@/lib/campaign";
 import { partyLoad, type ItemLine } from "@/lib/encumbrance";
+import { rarityRank } from "@/lib/item-info";
+import { useState } from "react";
 
 interface Props {
   campaign: Campaign;
@@ -10,21 +12,87 @@ interface Props {
 
 const lb = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} lb`;
 
-function Lines({ lines }: { lines: ItemLine[] }) {
+type SortKey = "name" | "category" | "rarity" | "weight";
+interface SortState {
+  key: SortKey;
+  desc: boolean;
+}
+
+const HEADERS: { key: SortKey; label: string }[] = [
+  { key: "name", label: "Item" },
+  { key: "category", label: "Category" },
+  { key: "rarity", label: "Rarity" },
+  { key: "weight", label: "Weight" },
+];
+
+function sortLines(lines: ItemLine[], sort: SortState): ItemLine[] {
+  const dir = sort.desc ? -1 : 1;
+  const compare = (a: ItemLine, b: ItemLine): number => {
+    switch (sort.key) {
+      case "category":
+        return dir * a.category.localeCompare(b.category) || a.name.localeCompare(b.name);
+      case "rarity":
+        return dir * (rarityRank(a.rarity) - rarityRank(b.rarity)) || a.name.localeCompare(b.name);
+      case "weight":
+        return dir * (a.total - b.total) || a.name.localeCompare(b.name);
+      default:
+        return dir * a.name.localeCompare(b.name);
+    }
+  };
+  // Equipped items always stay at the top, then everything else in the chosen order
+  return [...lines.filter((l) => l.equipped).sort(compare), ...lines.filter((l) => !l.equipped).sort(compare)];
+}
+
+/** Weight as "2 lb each / 10 lb" for stacks and "10 lb" for a single item. */
+function weightText(l: ItemLine): string {
+  if (l.unknown) return "not set";
+  if (l.quantity > 1) return `${lb(l.each)} each / ${lb(l.total)}`;
+  return lb(l.total);
+}
+
+function ItemTable({ lines, sort, onSort }: { lines: ItemLine[]; sort: SortState; onSort: (key: SortKey) => void }) {
   if (lines.length === 0) return <p className="text-sm text-neutral-500">Nothing carried.</p>;
+  const rows = sortLines(lines, sort);
+  const grid = "grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-x-2";
   return (
-    <ul className="space-y-1 text-sm text-neutral-300">
-      {lines.map((l, i) => (
-        <li key={`${l.name}-${i}`} className="flex justify-between gap-3">
-          <span>
-            {l.name}
-            {l.quantity > 1 ? ` x${l.quantity}` : ""}
-            {l.storedIn ? <span className="text-neutral-500"> (in {l.storedIn})</span> : null}
-          </span>
-          <span className="shrink-0 text-neutral-400">{l.unknown ? "weight not set" : lb(l.total)}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="text-sm text-neutral-300">
+      <div className={`${grid} border-b border-neutral-700 pb-1 text-xs font-semibold uppercase tracking-wide text-amber-200`}>
+        {HEADERS.map((h) => (
+          <button
+            key={h.key}
+            type="button"
+            onClick={() => onSort(h.key)}
+            className={`text-left uppercase ${h.key === "weight" ? "text-right" : ""}`}
+            aria-label={`Sort by ${h.label}`}
+          >
+            {h.label}
+            {sort.key === h.key ? (sort.desc ? " \u25BC" : " \u25B2") : ""}
+          </button>
+        ))}
+      </div>
+      <ul>
+        {rows.map((l, i) => (
+          <li
+            key={`${l.name}-${i}`}
+            className={`${grid} items-start border-b border-neutral-800 py-1.5 ${l.equipped ? "bg-amber-400/10" : ""}`}
+          >
+            <span className="min-w-0 break-words">
+              {l.name}
+              {l.quantity > 1 ? ` x${l.quantity}` : ""}
+              {l.equipped && (
+                <span className="ml-2 inline-block rounded-full bg-amber-400 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-neutral-950">
+                  Equipped
+                </span>
+              )}
+              {l.storedIn ? <span className="text-neutral-500"> (in {l.storedIn})</span> : null}
+            </span>
+            <span className="text-xs text-neutral-400">{l.category}</span>
+            <span className={`text-xs ${l.rarity === "Mundane" ? "text-neutral-500" : "text-amber-200"}`}>{l.rarity}</span>
+            <span className="text-right text-xs text-neutral-400">{weightText(l)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -70,6 +138,8 @@ function StorageSection({ base }: { base: BaseStash }) {
 
 /** The party's gear: total weight against how much the whole party can carry. */
 export default function InventoryModal({ campaign, onClose }: Props) {
+  const [sort, setSort] = useState<SortState>({ key: "name", desc: false });
+  const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false }));
   const party = [
     { name: campaign.character_sheet.name, sheet: campaign.character_sheet },
     ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, sheet: c.sheet })),
@@ -127,7 +197,7 @@ export default function InventoryModal({ campaign, onClose }: Props) {
             {c.stored > c.holds && (
               <p className="mb-2 text-sm text-red-300">Over its limit: an overloaded magic bag can burst.</p>
             )}
-            <Lines lines={c.contents} />
+            <ItemTable lines={c.contents} sort={sort} onSort={onSort} />
           </section>
         ))}
 
@@ -139,7 +209,7 @@ export default function InventoryModal({ campaign, onClose }: Props) {
                 {lb(m.carried)} / {lb(m.capacity)} (STR {m.strength})
               </span>
             </div>
-            <Lines lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} />
+            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} />
             {m.coinsWeight > 0 && (
               <p className="mt-2 flex justify-between text-sm text-neutral-300">
                 <span>Coins</span>

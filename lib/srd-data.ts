@@ -896,6 +896,10 @@ export interface EquipmentItem {
   storedIn?: string;
   /** Extra weight in pounds the party can carry because of this item (a cart, a pack animal). */
   capacity?: number;
+  /** Kind of item shown in the Inventory (Weapon, Armor, Quest Item, Junk, ...). The game guesses it when missing. */
+  category?: string;
+  /** Rarity of a magic item, as the SRD names them. Missing means an ordinary item. */
+  rarity?: string;
 }
 
 export interface SpellEntry {
