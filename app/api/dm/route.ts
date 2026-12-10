@@ -65,7 +65,23 @@ const TOOLS: Anthropic.Tool[] = [
           enum: ["normal", "advantage", "disadvantage"],
           description: "Only applies to a single d20 roll.",
         },
-        reason: { type: "string", description: "What the roll is for, such as Perception check or Goblin attack." },
+        reason: {
+          type: "string",
+          description: "What the roll is for, written as it should be shown, such as Persuasion Check or Longsword Attack.",
+        },
+        modifiers: {
+          type: "array",
+          description:
+            "The bonuses and penalties added to the roll, one entry per source, for example [{source:'CHA',value:2},{source:'Ring',value:1},{source:'Prof',value:2}]. Use the ability short name (STR, DEX, CON, INT, WIS, CHA), Prof for Proficiency Bonus, and short names for items, feats, or spells. When you give modifiers, write plain dice in notation (such as 1d20) and the game adds them up.",
+          items: {
+            type: "object",
+            properties: {
+              source: { type: "string" },
+              value: { type: "integer" },
+            },
+            required: ["source", "value"],
+          },
+        },
       },
       required: ["notation", "reason"],
     },
@@ -197,12 +213,29 @@ function rollDice(input: unknown, token: string): RollOutcome {
 
   const count = Number(match[1]);
   const sides = Number(match[2]);
-  const modifier = match[3] ? Number(match[3]) : 0;
+  const parts = Array.isArray(obj.modifiers)
+    ? (obj.modifiers as unknown[])
+        .map((m) => {
+          const o = typeof m === "object" && m !== null ? (m as Record<string, unknown>) : {};
+          const value = typeof o.value === "number" && Number.isFinite(o.value) ? Math.trunc(o.value) : 0;
+          const source = typeof o.source === "string" ? o.source.replace(/[\u27E6\u27E7]/g, "").slice(0, 24) : "";
+          return { source, value };
+        })
+        .filter((m) => m.value !== 0)
+        .slice(0, 8)
+    : [];
+  const modifier = parts.length > 0 ? parts.reduce((t, m) => t + m.value, 0) : match[3] ? Number(match[3]) : 0;
+  // Shown as "+2 (CHA)+1 (Ring)-1 (Fatigue)"; falls back to a plain "+3" when no sources were given
+  const partsText =
+    parts.length > 0
+      ? parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("")
+      : "";
   if (count < 1 || count > 20 || sides < 2 || sides > 100) {
     return { summary: "Dice out of range.", inline: null };
   }
 
   const modText = modifier === 0 ? "" : modifier > 0 ? `+${modifier}` : `${modifier}`;
+  const shownMod = partsText || modText;
   const label = reason || notation;
   const instruction = `Write ${token} in your narration right after the sentence describing the attempt, then narrate the outcome to match this result.`;
 
@@ -214,7 +247,7 @@ function rollDice(input: unknown, token: string): RollOutcome {
     const total = kept + modifier;
     return {
       summary: `${token} ${label}: d20 with ${mode}, rolled ${a} and ${b}, kept ${kept}${modText} = ${total}. ${instruction}`,
-      inline: `${ROLL_OPEN}${kept}/20${modText}=${total} (${mode}: ${a}, ${b})${ROLL_CLOSE}`,
+      inline: `${ROLL_OPEN}${label}: ${kept}${shownMod}${shownMod ? `=${total}` : ""} (${mode}: ${a}, ${b})${ROLL_CLOSE}`,
     };
   }
 
@@ -222,11 +255,11 @@ function rollDice(input: unknown, token: string): RollOutcome {
   const sum = dice.reduce((x, y) => x + y, 0);
   const total = sum + modifier;
 
-  // Single die reads like 4/20+4=8; several dice read like (3+5)/12+3=11
-  const shown = count === 1 ? `${dice[0]}/${sides}` : `(${dice.join("+")})/${count * sides}`;
+  // Single die reads like 14+2 (STR)+2 (Prof)=18; several dice read like (3+5)+3 (STR)=11
+  const shown = count === 1 ? `${dice[0]}` : `(${dice.join("+")})`;
   return {
     summary: `${token} ${label}: ${count}d${sides}${modText} = [${dice.join(", ")}]${modText} = ${total}. ${instruction}`,
-    inline: `${ROLL_OPEN}${shown}${modText}=${total}${ROLL_CLOSE}`,
+    inline: `${ROLL_OPEN}${label}: ${shown}${shownMod}${shownMod ? `=${total}` : ""}${ROLL_CLOSE}`,
   };
 }
 
