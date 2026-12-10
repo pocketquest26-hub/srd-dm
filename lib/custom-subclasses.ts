@@ -15,7 +15,7 @@ export interface CustomSubclass {
 export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
   {
     classId: "monk",
-    name: "Nightfist",
+    name: "Way of the Night Fist",
     description:
       "A monk who fights from the dark: shadow-cloaked stealth, necrotic strikes, and teleporting between patches of gloom.",
     features: [
@@ -48,6 +48,44 @@ export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
         level: 17,
         description:
           "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured, and Flurry of Blows and Nightwalker cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
+      },
+    ],
+  },
+  {
+    classId: "monk",
+    name: "Way of the Dawn Fist",
+    description:
+      "A monk who fights with light: dazzling glare that hides you, radiant strikes, and stepping between patches of brightness.",
+    features: [
+      {
+        name: "Dawn Veil",
+        level: 3,
+        description:
+          "You gain Darkvision 60 feet, or an extra 30 feet if you already have it. As a Bonus Action, spend 1 Focus Point to wrap yourself in shimmering glare for 10 minutes. For that time you have Advantage on Dexterity (Stealth) checks in bright light or dim light, you can create, grow, shrink, or move patches of light within 30 feet of you, and you and any creatures you choose within 20 feet that you can see gain a +10 bonus to Dexterity (Stealth) checks.",
+      },
+      {
+        name: "Dawn Strike",
+        level: 3,
+        description:
+          "When you hit with an Unarmed Strike while you or the target is in bright light or dim light, you can spend 1 Focus Point to deal extra Radiant damage equal to one roll of your Martial Arts die.",
+      },
+      {
+        name: "Dawnstep",
+        level: 6,
+        description:
+          "As a Bonus Action, spend 1 Focus Point to teleport up to 60 feet to an unoccupied space you can see that is in bright light or dim light. You have Advantage on the first attack roll you make before the end of your turn.",
+      },
+      {
+        name: "Cover of Daylight",
+        level: 11,
+        description:
+          "When a creature you can see hits you with an attack while you are in bright light or dim light, you can spend 1 Focus Point as a Reaction. You gain Resistance to that attack's damage, and you can move up to 10 feet without provoking Opportunity Attacks.",
+      },
+      {
+        name: "Blinding Dawn",
+        level: 17,
+        description:
+          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured by dazzling light, and Flurry of Blows and Dawnstep cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
       },
     ],
   },
