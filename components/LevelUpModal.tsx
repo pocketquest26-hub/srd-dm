@@ -349,8 +349,8 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
   /* ---------------------------------------------------------------- */
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-neutral-950 text-neutral-100">
-      <div className="mx-auto max-w-xl px-4 pb-16 pt-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-2 text-neutral-100">
+      <div className="max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-2xl border-2 border-amber-400 bg-neutral-950 px-4 pb-8 pt-4 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-amber-100">{companionId ? `Level Up: ${sheet.name}` : "Level Up"}</h2>
           <button

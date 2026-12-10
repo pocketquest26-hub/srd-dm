@@ -93,11 +93,22 @@ export default function AdventurePage() {
   const [tab, setTab] = useState<Tab>("adventure");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
+  const [showLevelPrompt, setShowLevelPrompt] = useState(false);
+  const [laterAtLevel, setLaterAtLevel] = useState<number | null>(null);
   const [showInventory, setShowInventory] = useState(false);
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
   const [input, setInput] = useState("");
+
+  // Pop a clear "you can level up" card over the story as soon as the XP is there (no rest is needed in the 2024 rules).
+  // "Later" hides it for this level only; the Level Up! button in the header always stays.
+  useEffect(() => {
+    if (!campaign || showLevelUp || levelingCompanion) return;
+    const level = campaign.character_sheet.level;
+    if (canLevelUp(campaign.character_sheet) && laterAtLevel !== level) setShowLevelPrompt(true);
+    else setShowLevelPrompt(false);
+  }, [campaign, showLevelUp, levelingCompanion, laterAtLevel]);
   const [sending, setSending] = useState(false);
   const [openingLoading, setOpeningLoading] = useState(false);
   const openingStarted = useRef(false);
@@ -447,6 +458,37 @@ export default function AdventurePage() {
           onClose={() => setShowPrep(false)}
           onDone={(updated) => setCampaign(updated)}
         />
+      )}
+
+      {showLevelPrompt && !showLevelUp && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-sm rounded-2xl border-2 border-amber-400 bg-neutral-950 p-5 text-center shadow-2xl">
+            <h2 className="text-xl font-bold text-amber-100">Level Up!</h2>
+            <p className="mt-2 text-sm text-neutral-200">
+              {sheet.name} has earned enough experience to reach level {sheet.level + 1}. You can level up right now, and no rest is needed.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowLevelPrompt(false);
+                setShowLevelUp(true);
+              }}
+              className="mt-4 w-full rounded-xl bg-amber-400 p-3 text-base font-bold text-neutral-950"
+            >
+              Choose my level-up
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLaterAtLevel(sheet.level);
+                setShowLevelPrompt(false);
+              }}
+              className="mt-2 w-full rounded-xl border border-neutral-600 p-2 text-sm text-neutral-300"
+            >
+              Later
+            </button>
+          </div>
+        </div>
       )}
 
       {showLevelUp && (
