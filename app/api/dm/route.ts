@@ -134,6 +134,7 @@ const TOOLS: Anthropic.Tool[] = [
           },
         },
         npc_updates: { type: "array", items: noteItem },
+        npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },
         event_log: {
           type: "array",

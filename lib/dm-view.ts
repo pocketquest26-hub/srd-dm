@@ -1,0 +1,283 @@
+/**
+ * lib/dm-view.ts
+ *
+ * The Dungeon Master does not need to see everything the player sees. These functions build a
+ * shorter copy of the character sheet and the campaign notes, used ONLY inside the AI prompt to
+ * save money. The full sheet and notes stay as they are for the player and in the database.
+ */
+
+import type { Campaign, CampaignNotes, PlaySheet } from "@/lib/campaign";
+import { CUSTOM_SUBCLASSES } from "@/lib/custom-subclasses";
+
+type Rec = Record<string, unknown>;
+
+function isRec(v: unknown): v is Rec {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function asArray(v: unknown): unknown[] {
+  return Array.isArray(v) ? v : [];
+}
+
+function str(v: unknown): string {
+  return typeof v === "string" ? v : "";
+}
+
+function num(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+function signed(n: number): string {
+  return n >= 0 ? `+${n}` : `${n}`;
+}
+
+function clip(s: string, max: number): string {
+  const t = s.trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+const SKILL_LABELS: Record<string, string> = {
+  acrobatics: "Acrobatics",
+  animalHandling: "Animal Handling",
+  arcana: "Arcana",
+  athletics: "Athletics",
+  deception: "Deception",
+  history: "History",
+  insight: "Insight",
+  intimidation: "Intimidation",
+  investigation: "Investigation",
+  medicine: "Medicine",
+  nature: "Nature",
+  perception: "Perception",
+  performance: "Performance",
+  persuasion: "Persuasion",
+  religion: "Religion",
+  sleightOfHand: "Sleight of Hand",
+  stealth: "Stealth",
+  survival: "Survival",
+};
+
+/** Names of features whose full text the AI must see (the game's own original subclasses). */
+const CUSTOM_SOURCES = new Set(CUSTOM_SUBCLASSES.map((s) => s.name.toLowerCase()));
+
+function featureLines(list: unknown): string[] {
+  const out: string[] = [];
+  for (const raw of asArray(list)) {
+    if (!isRec(raw)) continue;
+    const name = str(raw.name);
+    if (!name) continue;
+    const source = str(raw.source);
+    const description = str(raw.description);
+    if (CUSTOM_SOURCES.has(source.toLowerCase()) && description) out.push(`${name} (${source}): ${description}`);
+    else out.push(name);
+  }
+  return out;
+}
+
+function spellcastingView(raw: unknown): Rec | undefined {
+  if (!isRec(raw)) return undefined;
+  const view: Rec = {};
+  const ability = str(raw.ability);
+  if (ability) view.ability = ability.toUpperCase();
+  view.saveDC = num(raw.saveDC);
+  view.attackBonus = signed(num(raw.attackBonus));
+
+  const slots: string[] = [];
+  if (isRec(raw.slots)) {
+    for (let level = 1; level <= 9; level++) {
+      const s = raw.slots[String(level)];
+      if (!isRec(s)) continue;
+      const total = num(s.total);
+      if (total <= 0) continue;
+      slots.push(`L${level} ${Math.max(0, total - num(s.expended))}/${total}`);
+    }
+  }
+  if (slots.length > 0) view.slotsRemaining = slots.join(", ");
+
+  const cantrips: string[] = [];
+  const ready: Record<string, string[]> = {};
+  const notReady: string[] = [];
+  for (const raw2 of asArray(raw.spells)) {
+    if (!isRec(raw2)) continue;
+    const name = str(raw2.name);
+    if (!name) continue;
+    const level = num(raw2.level);
+    if (level === 0) {
+      cantrips.push(name);
+    } else if (raw2.prepared === false) {
+      notReady.push(raw2.ritual === true ? `${name} (ritual)` : name);
+    } else {
+      const key = `L${level}`;
+      (ready[key] ??= []).push(name);
+    }
+  }
+  if (cantrips.length > 0) view.cantrips = cantrips.join(", ");
+  const readyLines = Object.keys(ready).map((k) => `${k}: ${ready[k].join(", ")}`);
+  if (readyLines.length > 0) view.castable = readyLines.join("; ");
+  if (notReady.length > 0) {
+    view.inSpellbookNotPrepared = notReady.join(", ") + " (only (ritual) ones can be cast, as rituals)";
+  }
+  return view;
+}
+
+/** The character sheet as the AI sees it: same facts, far fewer words. */
+export function sheetForDm(sheet: PlaySheet): Rec {
+  const s = sheet as unknown as Rec;
+  const view: Rec = {};
+
+  // Plain identity and numbers: copy across anything not handled below.
+  const handled = new Set([
+    "id",
+    "size",
+    "creatureType",
+    "abilities",
+    "skills",
+    "spellcasting",
+    "feats",
+    "classFeatures",
+    "speciesTraits",
+    "equipment",
+    "attacks",
+    "coins",
+    "hitPoints",
+    "hitDice",
+    "deathSaves",
+    "exhaustionLevel",
+    "armorTraining",
+    "passiveInsight",
+    "passiveInvestigation",
+    "resourceUsed", // listed separately in the prompt
+    "heroicInspiration",
+    "shieldEquipped",
+  ]);
+  for (const key of Object.keys(s)) {
+    if (handled.has(key)) continue;
+    const v = s[key];
+    if (v === null || v === undefined || v === "" || v === false) continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    if (isRec(v) && Object.keys(v).length === 0) continue;
+    view[key] = v;
+  }
+
+  if (isRec(s.abilities)) {
+    const abilities: Rec = {};
+    for (const key of ["str", "dex", "con", "int", "wis", "cha"]) {
+      const a = s.abilities[key];
+      if (!isRec(a)) continue;
+      abilities[key.toUpperCase()] =
+        `${num(a.score)} (${signed(num(a.modifier))}), save ${signed(num(a.saveBonus))}${a.saveProficient === true ? " proficient" : ""}`;
+    }
+    view.abilities = abilities;
+  }
+
+  if (isRec(s.skills)) {
+    const parts: string[] = [];
+    for (const key of Object.keys(SKILL_LABELS)) {
+      const sk = s.skills[key];
+      if (!isRec(sk)) continue;
+      const mark = sk.expertise === true ? " (expertise)" : sk.proficient === true ? " (proficient)" : "";
+      parts.push(`${SKILL_LABELS[key]} ${signed(num(sk.bonus))}${mark}`);
+    }
+    view.skills = parts.join(", ");
+  }
+
+  if (isRec(s.hitPoints)) {
+    const hp = s.hitPoints;
+    view.hitPoints = `${num(hp.current)}/${num(hp.max)}${num(hp.temporary) > 0 ? ` (+${num(hp.temporary)} temporary)` : ""}`;
+  }
+  const dice = asArray(s.hitDice)
+    .filter(isRec)
+    .map((d) => `d${num(d.die)}: ${Math.max(0, num(d.total) - num(d.spent))}/${num(d.total)}`);
+  if (dice.length > 0) view.hitDiceRemaining = dice.join(", ");
+
+  if (isRec(s.deathSaves) && (num(s.deathSaves.successes) > 0 || num(s.deathSaves.failures) > 0)) {
+    view.deathSaves = `${num(s.deathSaves.successes)} successes, ${num(s.deathSaves.failures)} failures`;
+  }
+  if (num(s.exhaustionLevel) > 0) view.exhaustionLevel = num(s.exhaustionLevel);
+  if (s.heroicInspiration === true) view.heroicInspiration = true;
+  if (s.shieldEquipped === true) view.shieldEquipped = true;
+  view.passivePerception = num(s.passivePerception);
+
+  if (isRec(s.armorTraining)) {
+    const trained = Object.keys(s.armorTraining).filter((k) => (s.armorTraining as Rec)[k] === true);
+    if (trained.length > 0) view.armorTraining = trained.join(", ");
+  }
+
+  if (isRec(s.coins)) {
+    const c = s.coins;
+    const coins = (["pp", "gp", "ep", "sp", "cp"] as const)
+      .filter((k) => num(c[k]) > 0)
+      .map((k) => `${num(c[k])} ${k}`);
+    view.coins = coins.length > 0 ? coins.join(", ") : "none";
+  }
+
+  const attacks = asArray(s.attacks)
+    .filter(isRec)
+    .map((a) => `${str(a.name)}: ${str(a.attackBonusOrSaveDC)}, ${str(a.damage)} ${str(a.damageType)}`.trim());
+  if (attacks.length > 0) view.attacks = attacks;
+
+  const equipment = asArray(s.equipment)
+    .filter(isRec)
+    .map((e) => {
+      const qty = num(e.quantity);
+      const bits = [str(e.name)];
+      if (qty > 1) bits.push(`x${qty}`);
+      if (e.equipped === true) bits.push("[equipped]");
+      if (str(e.storedIn)) bits.push(`(in ${str(e.storedIn)})`);
+      const notes = str(e.notes);
+      return notes ? `${bits.join(" ")} - ${clip(notes, 80)}` : bits.join(" ");
+    });
+  if (equipment.length > 0) view.equipment = equipment;
+
+  const feats = featureLines(s.feats);
+  if (feats.length > 0) view.feats = feats;
+  const classFeatures = featureLines(s.classFeatures);
+  if (classFeatures.length > 0) view.classFeatures = classFeatures;
+  const speciesTraits = featureLines(s.speciesTraits);
+  if (speciesTraits.length > 0) view.speciesTraits = speciesTraits;
+
+  const spellcasting = spellcastingView(s.spellcasting);
+  if (spellcasting) view.spellcasting = spellcasting;
+
+  return view;
+}
+
+/** True for notes about nameless, passing characters ("Shepherd's wife (unnamed)", "the guard"). */
+export function isMinorNpcTitle(title: string): boolean {
+  const t = title.trim();
+  if (/unnamed|unknown/i.test(t)) return true;
+  return /^(the|a|an|two|three|four|some|several)\s/i.test(t);
+}
+
+function sameName(a: string, b: string): boolean {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  if (!x || !y) return false;
+  return x === y || x.startsWith(`${y} `) || x.startsWith(`${y},`) || y.startsWith(`${x} `);
+}
+
+/** Keeps the Key NPCs list short: no nameless extras, nobody who is travelling with the party. */
+export function tidyNpcs(npcs: { title: string; details: string }[], partyNames: string[]) {
+  return npcs.filter((n) => !isMinorNpcTitle(n.title) && !partyNames.some((p) => sameName(n.title, p)));
+}
+
+const DM_VIEW_EVENTS = 10;
+const DM_VIEW_NPCS = 15;
+
+/** The campaign notes as the AI sees them: key people, important items, and the latest big events. */
+export function notesForDm(campaign: Campaign): Rec {
+  const notes: CampaignNotes = campaign.notes;
+  const partyNames = (notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name);
+  const npcs = tidyNpcs(notes.npcs ?? [], partyNames)
+    .slice(-DM_VIEW_NPCS)
+    .map((n) => `${n.title}: ${clip(n.details, 260)}`);
+  const items = (notes.items ?? []).map((i) => `${i.title}: ${clip(i.details, 200)}`);
+  const events = (notes.events ?? [])
+    .slice(-DM_VIEW_EVENTS)
+    .map((e) => (e.details ? `${e.title}: ${clip(e.details, 160)}` : e.title));
+  const view: Rec = {};
+  if (npcs.length > 0) view.keyNpcs = npcs;
+  if (items.length > 0) view.importantItems = items;
+  if (events.length > 0) view.recentEvents = events;
+  return view;
+}

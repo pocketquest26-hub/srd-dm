@@ -12,6 +12,7 @@ import { findResource, resourcesFor } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/companions";
+import { tidyNpcs } from "@/lib/dm-view";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -352,6 +353,24 @@ export function applyTurn(
     () => Math.random().toString(36).slice(2, 10),
   );
   if (party.companions.length > 0) notes.companions = party.companions;
+
+  // Key NPCs: drop people who removed themselves from the story, nameless extras, and anyone now in the party.
+  const removeNames = stringList(report.npc_remove, 80).map((n) => n.toLowerCase());
+  const partyNames = party.companions.filter((c) => c.inParty).map((c) => c.sheet.name);
+  let npcs = notes.npcs.filter((n) => !removeNames.includes(n.title.toLowerCase()));
+  npcs = tidyNpcs(npcs, partyNames);
+  // Anyone who left the party this turn goes back to the Key NPCs list.
+  for (const before of campaign.notes.companions ?? []) {
+    if (!before.inParty) continue;
+    const after = party.companions.find((c) => c.id === before.id);
+    if (after && !after.inParty && !npcs.some((n) => n.title.toLowerCase() === after.sheet.name.toLowerCase())) {
+      npcs.push({
+        title: after.sheet.name,
+        details: `Former companion (level ${after.sheet.level} ${after.sheet.classId}), no longer travelling with you. ${after.temperament}`.slice(0, 600),
+      });
+    }
+  }
+  notes.npcs = npcs.slice(-MAX_NOTES);
   const sheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
 
   return { narration, currentScene, notes, sheet };

@@ -9,6 +9,7 @@ import type { Campaign } from "@/lib/campaign";
 import { CUSTOM_ITEMS, TATTOO_ITEMS, MAGIC_ITEMS_LOADED, customItemDetails, magicItemPromptList } from "@/lib/srd-items";
 import { clockPromptLines, getClock } from "@/lib/world-clock";
 import { resourcesPromptLine } from "@/lib/resources";
+import { notesForDm, sheetForDm } from "@/lib/dm-view";
 
 /**
  * Testing switch (not shown to players): set the NARRATION_STYLE environment
@@ -78,9 +79,10 @@ Finish every turn by calling report_turn exactly once. Report only things that a
 - narration: your reply to the player.
 - current_scene: a short label for where and what is happening now.
 - party_changes: when a character agrees to travel with the player, put them in party_changes.recruit (name, species, class, background, gender, temperament, backstory, appearance). The game builds their real character sheet, so never invent their ability scores or hit points yourself. Use party_changes.dismiss when one leaves. Companions are not the player's character: you narrate and voice them, and their actions in combat follow their sheet shown under PARTY. Recruit only when it makes sense in the story; the party can never exceed 5 people in all: the player's character plus at most 4 companions.
-- npc_updates: every named NPC who appears or changes. For details, write the full current summary in one to three sentences: role, attitude toward the player, location, and anything important learned.
+- npc_updates: ONLY key NPCs: named characters who matter to the main story, a quest, or a lasting relationship with the player (for example an elder who gives the quest, a missing person being searched for, a rival, a patron, a shopkeeper the player keeps returning to). Do NOT add unnamed people, passing townsfolk, one-scene shopkeepers, guards, or monsters, even when they have a name. Companions in the party are never NPCs: the game keeps them on the character sheets. For details, write the full current summary in one or two sentences: role, attitude toward the player, and anything important learned. Report an update only when something about them really changed.
+- npc_remove: names of NPCs to drop from the notes because they no longer matter (the quest is over, they died, or the player left them behind for good).
 - item_updates: important items such as quest items, notable magic items, clues, and keys, including where they are and who holds them.
-- event_log: significant events, one or two sentences each. Only genuinely noteworthy things.
+- event_log: only the milestones someone would put in a short story summary: arriving somewhere important, accepting or finishing a quest, a major discovery, a hard fight won or lost, a big choice, a death, a recruited ally. Usually none at all on a turn; never more than one. Do not log every step, conversation, purchase, or small fight. One short sentence each.
 - character_changes.hit_point_change: damage as a negative number, healing as a positive number.
 - character_changes.xp_gained: Experience Points earned this turn, as a positive number. Leave it out when none were earned.
 - character_changes.conditions_added and conditions_removed: SRD condition names.
@@ -145,8 +147,8 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string): Sys
     {
       type: "text",
       text: [
-        "CHARACTER SHEET (current, as JSON)",
-        JSON.stringify(campaign.character_sheet),
+        "CHARACTER SHEET (current; a shortened copy for you. Skill bonuses already include everything, and anything not listed here is not on the sheet)",
+        JSON.stringify(sheetForDm(campaign.character_sheet)),
         "",
         "OPENING SCENE (how this adventure began)",
         openingScene,
@@ -164,8 +166,8 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string): Sys
         ...clockPromptLines(getClock(campaign.notes)),
         ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
         ...partyPromptLines(campaign),
-        "Campaign notes (as JSON):",
-        JSON.stringify({ ...campaign.notes, clock: undefined, companions: undefined }),
+        "Campaign notes (shortened; the player's own notes screen may hold more):",
+        JSON.stringify(notesForDm(campaign)),
       ].join("\n"),
     },
   ];
