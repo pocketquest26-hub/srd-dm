@@ -200,6 +200,17 @@ const TOOLS: Anthropic.Tool[] = [
             xp_gained: { type: "integer", description: "Experience Points earned this turn." },
             conditions_added: { type: "array", items: { type: "string" } },
             conditions_removed: { type: "array", items: { type: "string" } },
+            loadouts: {
+              type: "object",
+              description: "Up to 3 named sets of carried gear, for quick switching (for example Explore: lantern and compass; Ranged: bow; Melee: two swords). Define a set once; switch with one action instead of many equip changes.",
+              properties: {
+                define: {
+                  type: "array",
+                  items: { type: "object", properties: { name: { type: "string" }, items: { type: "array", items: { type: "string" } } }, required: ["name", "items"] },
+                },
+                switch_to: { type: "string", description: "Name of the set the character now uses. The game equips its items and unequips the other sets' items." },
+              },
+            },
             coin_changes: {
               type: "object",
               properties: {
@@ -215,12 +226,13 @@ const TOOLS: Anthropic.Tool[] = [
               items: {
                 type: "object",
                 properties: {
-                  action: { type: "string", enum: ["add", "remove", "equip", "unequip", "store", "take_out"] },
+                  action: { type: "string", enum: ["add", "remove", "equip", "unequip", "store", "take_out", "update"] },
                   name: { type: "string" },
                   quantity: { type: "integer" },
                   weight_lb: { type: "number", description: "Weight of ONE in pounds, from the SRD equipment tables. Give it for every new item that is not an ordinary SRD item the game already knows." },
                   category: { type: "string", enum: ["Weapon", "Armor", "Jewelry", "Clothing", "Food", "Potion", "Scroll", "Tool", "Container", "Gear", "Quest Item", "Other"], description: "What kind of item this is. Use Quest Item for something essential to a current quest, and Other for anything that fits no other category (valuables, curiosities, trade goods). Give it for every new item." },
-                  rarity: { type: "string", enum: ["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"], description: "SRD rarity. Use Common for ordinary gear." },
+                  rarity: { type: "string", enum: ["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Unique"], description: "Rarity: Common for ordinary gear, then Uncommon, Rare, Very Rare, Legendary, and Unique for a one-of-a-kind, amazing item." },
+                  details: { type: "string", description: "For a magic or special item: what it does in a short line (damage dice and type, bonuses, abilities, charges, modifiers). Give it for every magic item you add. Use action update to add it to an item already carried." },
                   stored_in: { type: "string", description: "Name of the Bag of Holding (or similar container) the item is kept in. Use with add or store." },
                   capacity_lb: { type: "number", description: "Extra weight in pounds the party can carry because of this item (a cart, wagon, or pack animal the SRD does not already list)." },
                   slot: { type: "string" },

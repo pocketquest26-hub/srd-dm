@@ -27,6 +27,8 @@ export interface ItemLine {
   owner: number;
   itemIndex: number;
   forSale: boolean;
+  /** What a magic or special item does, written by the Dungeon Master. */
+  details?: string;
 }
 
 export interface MemberLoad {
@@ -116,6 +118,7 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
         owner: mi,
         itemIndex: ii,
         forSale: Boolean(item.forSale),
+        ...(item.details ? { details: item.details } : {}),
         ...(item.storedIn ? { storedIn: item.storedIn } : {}),
       };
       raws.push({ member: mi, line, extradim });

@@ -137,6 +137,8 @@ export function sheetForDm(sheet: PlaySheet): Rec {
     "classFeatures",
     "speciesTraits",
     "equipment",
+    "loadouts",
+    "activeLoadout",
     "attacks",
     "coins",
     "hitPoints",
@@ -226,9 +228,18 @@ export function sheetForDm(sheet: PlaySheet): Rec {
       if (e.forSale === true) bits.push("[for sale]");
       if (str(e.storedIn)) bits.push(`(in ${str(e.storedIn)})`);
       const notes = str(e.notes);
-      return notes ? `${bits.join(" ")} - ${clip(notes, 80)}` : bits.join(" ");
+      const details = e.equipped === true ? str(e.details) : "";
+      const extra = [notes ? clip(notes, 80) : "", details ? clip(details, 160) : ""].filter(Boolean).join(" | ");
+      return extra ? `${bits.join(" ")} - ${extra}` : bits.join(" ");
     });
   if (equipment.length > 0) view.equipment = equipment;
+  const loadouts = asArray(s.loadouts)
+    .filter(isRec)
+    .map((l) => `${str(l.name)}: ${asArray(l.items).map((i) => str(i)).filter(Boolean).join(", ")}`);
+  if (loadouts.length > 0) {
+    view.loadouts = loadouts;
+    if (str(s.activeLoadout)) view.activeLoadout = str(s.activeLoadout);
+  }
 
   const feats = featureLines(s.feats);
   if (feats.length > 0) view.feats = feats;

@@ -506,7 +506,12 @@ export default function AdventurePage() {
         />
       )}
 
-      {showInventory && <InventoryModal campaign={campaign} onClose={() => setShowInventory(false)} onChange={(updated) => setCampaign(updated)} />}
+      {showInventory && <InventoryModal campaign={campaign} onClose={() => setShowInventory(false)} onChange={(updated) => setCampaign(updated)}
+          onPickText={(text) => {
+            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${text}`);
+            setShowInventory(false);
+          }}
+        />}
 
       {showCompanionLevels && (
         <CompanionLevelUps

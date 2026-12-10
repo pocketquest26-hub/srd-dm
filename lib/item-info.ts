@@ -25,7 +25,7 @@ export const CATEGORIES = [
 export type Category = (typeof CATEGORIES)[number];
 
 /** Rarities as the SRD names them, lowest to highest. Ordinary gear counts as Common. */
-export const RARITIES = ["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"] as const;
+export const RARITIES = ["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Unique"] as const;
 export type Rarity = (typeof RARITIES)[number];
 
 const WEAPONS =

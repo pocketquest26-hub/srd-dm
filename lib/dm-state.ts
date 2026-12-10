@@ -6,7 +6,7 @@
  * Everything from the AI is treated as untrusted and validated here.
  */
 
-import type { Campaign, CampaignNotes, NoteEntry, PlaySheet } from "@/lib/campaign";
+import type { Campaign, CampaignNotes, Loadout, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
 import { findResource, resourcesFor } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
@@ -75,6 +75,42 @@ function findItem(items: EquipmentItem[], name: string): number {
   return items.findIndex((i) => i.name.toLowerCase() === name.toLowerCase());
 }
 
+/** Defines up to three named sets of gear and switches between them in one step. */
+function applyLoadouts(sheet: PlaySheet, change: unknown): void {
+  if (!isRecord(change)) return;
+  const sets: Loadout[] = (sheet.loadouts ?? []).map((l) => ({ name: l.name, items: [...l.items] }));
+  for (const d of list(change.define)) {
+    if (!isRecord(d)) continue;
+    const name = text(d.name, 30);
+    if (!name) continue;
+    const items: string[] = [];
+    for (const n of list(d.items)) {
+      const i = findItem(sheet.equipment, text(n, 80));
+      if (i >= 0 && !items.includes(sheet.equipment[i].name)) items.push(sheet.equipment[i].name);
+      if (items.length >= 8) break;
+    }
+    const at = sets.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
+    if (at >= 0) sets[at] = { name: sets[at].name, items };
+    else if (sets.length < 3) sets.push({ name, items });
+  }
+  sheet.loadouts = sets.length > 0 ? sets : undefined;
+  const target = text(change.switch_to, 30).toLowerCase();
+  if (target) {
+    const chosen = sets.find((s) => s.name.toLowerCase() === target);
+    if (chosen) {
+      const inChosen = new Set(chosen.items.map((n) => n.toLowerCase()));
+      const inAny = new Set(sets.flatMap((s) => s.items.map((n) => n.toLowerCase())));
+      sheet.equipment = sheet.equipment.map((item) => {
+        const key = item.name.toLowerCase();
+        if (inChosen.has(key)) return { ...item, equipped: true };
+        if (inAny.has(key)) return { ...item, equipped: false };
+        return item;
+      });
+      sheet.activeLoadout = chosen.name;
+    }
+  }
+}
+
 function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem[] {
   const next = items.map((i) => ({ ...i }));
   for (const c of list(changes)) {
@@ -90,9 +126,11 @@ function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem
     const w = typeof c.weight_lb === "number" && Number.isFinite(c.weight_lb) ? Math.min(5000, Math.max(0, c.weight_lb)) : null;
     const cap = typeof c.capacity_lb === "number" && Number.isFinite(c.capacity_lb) ? Math.min(5000, Math.max(0, c.capacity_lb)) : null;
     const home = text(c.stored_in, 80);
+    const details = text(c.details, 300);
     const category = text(c.category, 24);
     const rarity = text(c.rarity, 24);
     const extra = {
+      ...(details ? { details } : {}),
       ...(category ? { category } : {}),
       ...(rarity ? { rarity } : {}),
       ...(w !== null ? { weight: w } : {}),
@@ -106,6 +144,12 @@ function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem
           next[idx].quantity += qty;
           Object.assign(next[idx], extra);
         } else next.push({ name, quantity: qty, equipped: false, ...(noteText ? { notes: noteText } : {}), ...extra });
+        break;
+      case "update":
+        if (idx >= 0) {
+          Object.assign(next[idx], extra);
+          if (noteText) next[idx].notes = noteText;
+        }
         break;
       case "store":
         if (idx >= 0 && home) next[idx].storedIn = home;
@@ -173,6 +217,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
 
   // Equipment, armor class, shield
   next.equipment = applyEquipment(next.equipment, changes.equipment_changes);
+  applyLoadouts(next, changes.loadouts);
   const ac = int(changes.armor_class);
   if (ac !== null && ac >= 5 && ac <= 30) next.armorClass = ac;
   if (typeof changes.shield_equipped === "boolean") next.shieldEquipped = changes.shield_equipped;

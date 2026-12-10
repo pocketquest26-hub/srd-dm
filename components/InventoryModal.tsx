@@ -11,6 +11,8 @@ interface Props {
   onClose: () => void;
   /** Called with the saved adventure after the player marks an item to sell. */
   onChange: (campaign: Campaign) => void;
+  /** Puts text into the prompt box (and closes the Inventory). */
+  onPickText: (text: string) => void;
 }
 
 const lb = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} lb`;
@@ -58,11 +60,13 @@ function ItemTable({
   sort,
   onSort,
   onToggleSale,
+  onPick,
 }: {
   lines: ItemLine[];
   sort: SortState;
   onSort: (key: SortKey) => void;
   onToggleSale: (line: ItemLine) => void;
+  onPick: (name: string) => void;
 }) {
   if (lines.length === 0) return <p className="text-sm text-neutral-500">Nothing carried.</p>;
   const rows = sortLines(lines, sort);
@@ -93,14 +97,22 @@ function ItemTable({
             className={`${grid} items-start border-b border-neutral-800 py-1.5 ${l.equipped ? "bg-amber-400/10" : ""}`}
           >
             <span className="min-w-0 break-words">
-              {l.name}
-              {l.quantity > 1 ? ` x${l.quantity}` : ""}
+              <button
+                type="button"
+                onClick={() => onPick(l.name)}
+                className="text-left underline decoration-neutral-600 decoration-dotted underline-offset-2"
+                title="Tap to put this item's name in your prompt"
+              >
+                {l.name}
+                {l.quantity > 1 ? ` x${l.quantity}` : ""}
+              </button>
               {l.equipped && (
                 <span className="ml-2 inline-block rounded-full bg-amber-400 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-neutral-950">
                   Equipped
                 </span>
               )}
               {l.storedIn ? <span className="text-neutral-500"> (in {l.storedIn})</span> : null}
+              {l.details && <span className="mt-0.5 block text-xs text-neutral-400">{l.details}</span>}
             </span>
             <span className="text-xs text-neutral-400">{l.category}</span>
             <span className={`text-xs ${l.rarity === "Common" ? "text-neutral-500" : "text-amber-200"}`}>{l.rarity}</span>
@@ -160,7 +172,7 @@ function StorageSection({ base }: { base: BaseStash }) {
 }
 
 /** The party's gear: total weight against how much the whole party can carry. */
-export default function InventoryModal({ campaign, onClose, onChange }: Props) {
+export default function InventoryModal({ campaign, onClose, onChange, onPickText }: Props) {
   const [sort, setSort] = useState<SortState>({ key: "name", desc: false });
   const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false }));
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -238,6 +250,39 @@ export default function InventoryModal({ campaign, onClose, onChange }: Props) {
           </ul>
         </section>
 
+        {(campaign.character_sheet.loadouts?.length ?? 0) > 0 && (
+          <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Gear sets</h3>
+            <ul className="space-y-2 text-sm text-neutral-300">
+              {(campaign.character_sheet.loadouts ?? []).map((set) => {
+                const active = campaign.character_sheet.activeLoadout?.toLowerCase() === set.name.toLowerCase();
+                return (
+                  <li key={set.name} className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="font-semibold text-amber-100">{set.name}</span>
+                      {active && (
+                        <span className="ml-2 inline-block rounded-full bg-amber-400 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-neutral-950">
+                          In use
+                        </span>
+                      )}
+                      <span className="block text-xs text-neutral-400">{set.items.join(", ") || "Empty"}</span>
+                    </span>
+                    {!active && (
+                      <button
+                        type="button"
+                        onClick={() => onPickText(`I switch to my ${set.name} set.`)}
+                        className="shrink-0 rounded-lg border border-amber-400/60 px-3 py-1 text-xs font-semibold text-amber-100"
+                      >
+                        Switch
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
         {campaign.notes.base && <StorageSection base={campaign.notes.base} />}
 
         {load.containers.map((c, i) => (
@@ -253,7 +298,7 @@ export default function InventoryModal({ campaign, onClose, onChange }: Props) {
             {c.stored > c.holds && (
               <p className="mb-2 text-sm text-red-300">Over its limit: an overloaded magic bag can burst.</p>
             )}
-            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} />
+            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} />
           </section>
         ))}
 
@@ -265,7 +310,7 @@ export default function InventoryModal({ campaign, onClose, onChange }: Props) {
                 {lb(m.carried)} / {lb(m.capacity)} (STR {m.strength})
               </span>
             </div>
-            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} />
+            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} />
             {m.coinsWeight > 0 && (
               <p className="mt-2 flex justify-between text-sm text-neutral-300">
                 <span>Coins</span>

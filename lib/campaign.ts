@@ -33,7 +33,17 @@ export type PlaySheet = SavedSheet & {
   resourceUsed?: Record<string, number>;
   /** Waiting chances to change prepared spells. */
   spellPrep?: PrepChance[];
+  /** Up to 3 named sets of gear (for example Explore, Ranged, Melee) that can be switched in one action. */
+  loadouts?: Loadout[];
+  /** Name of the set currently in use. */
+  activeLoadout?: string;
 };
+
+export interface Loadout {
+  name: string;
+  /** Names of items in the set. */
+  items: string[];
+}
 
 export interface RegionalSituation {
   id: string;

@@ -898,6 +898,8 @@ export interface EquipmentItem {
   capacity?: number;
   /** Kind of item shown in the Inventory (Weapon, Armor, Quest Item, Junk, ...). The game guesses it when missing. */
   category?: string;
+  /** What a magic or special item does (damage, abilities, modifiers), written by the Dungeon Master. */
+  details?: string;
   /** The player has marked this item to sell to the next merchant. */
   forSale?: boolean;
   /** Rarity of a magic item, as the SRD names them. Missing means an ordinary item. */
