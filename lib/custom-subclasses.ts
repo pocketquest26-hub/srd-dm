@@ -47,7 +47,7 @@ export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
         name: "Night Terror",
         level: 17,
         description:
-          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured, attack rolls against you have Disadvantage while you are inside it (attackers cannot see you in the darkness), and Flurry of Blows and Nightwalker cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
+          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area that moves with you is heavily obscured, attack rolls against you have Disadvantage while you are inside it (attackers cannot see you in the darkness), and Flurry of Blows and Nightwalker cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
       },
     ],
   },
@@ -61,7 +61,7 @@ export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
         name: "Dawn Veil",
         level: 3,
         description:
-          "You gain Darkvision 60 feet, or an extra 30 feet if you already have it. As a Bonus Action, spend 1 Focus Point to wrap yourself in shimmering glare for 10 minutes. For that time you have Advantage on Dexterity (Stealth) checks in bright light or dim light, you can create, grow, shrink, or move patches of light within 30 feet of you, and you and any creatures you choose within 20 feet that you can see gain a +10 bonus to Dexterity (Stealth) checks.",
+          "You gain Darkvision 60 feet, or an extra 30 feet if you already have it. As a Bonus Action, spend 1 Focus Point to wrap yourself in shimmering glare for 10 minutes. For that time you can create, grow, shrink, or move patches of light within 30 feet of you, and you and any creatures you choose within 20 feet that you can see gain a +10 bonus to Wisdom (Perception) and Intelligence (Investigation) checks while in bright light.",
       },
       {
         name: "Dawn Strike",
@@ -85,7 +85,7 @@ export const CUSTOM_SUBCLASSES: CustomSubclass[] = [
         name: "Blinding Dawn",
         level: 17,
         description:
-          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area around you is heavily obscured by dazzling light, attack rolls against you have Disadvantage while you are inside it (attackers cannot make you out in the glare), and Flurry of Blows and Dawnstep cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
+          "As a Bonus Action, spend 4 Focus Points. For 1 minute, a 10-foot area that moves with you is heavily obscured by dazzling light, attack rolls against you have Disadvantage while you are inside it (attackers cannot make you out in the glare), and Flurry of Blows and Dawnstep cost no Focus Points. Once you use this feature, you can't use it again until you finish a Long Rest.",
       },
     ],
   },
