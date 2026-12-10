@@ -9,15 +9,17 @@ import SpellPrepModal from "@/components/SpellPrepModal";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
 import SheetModal from "@/components/SheetModal";
+import Spellbook from "@/components/Spellbook";
 import { partyLoad } from "@/lib/encumbrance";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
 import { formatClock, getClock } from "@/lib/world-clock";
 
-type Tab = "adventure" | "notes";
+type Tab = "adventure" | "spellbook" | "notes";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "adventure", label: "Adventure" },
+  { id: "spellbook", label: "Spellbook" },
   { id: "notes", label: "Notes" },
 ];
 
@@ -319,7 +321,7 @@ export default function AdventurePage() {
         </div>
         <div className="mt-0.5 text-xs text-amber-200/80">{formatClock(getClock(campaign.notes))}</div>
         <nav className="mt-2 flex gap-1">
-          {TABS.map((t) => (
+          {TABS.filter((t) => t.id !== "spellbook" || Boolean(campaign.character_sheet.spellcasting)).map((t) => (
             <button
               key={t.id}
               type="button"
@@ -409,6 +411,18 @@ export default function AdventurePage() {
         </>
       )}
 
+      {tab === "spellbook" && campaign.character_sheet.spellcasting && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
+          <Spellbook
+            campaign={campaign}
+            onPickSpell={(name) => {
+              setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I cast ${name}`);
+              setTab("adventure");
+            }}
+          />
+        </div>
+      )}
+
       {tab === "notes" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
           <NoteList title="Key NPCs" empty="No key NPCs recorded yet." entries={campaign.notes.npcs} />
@@ -421,10 +435,6 @@ export default function AdventurePage() {
         <SheetModal
           campaign={campaign}
           onClose={() => setShowSheet(false)}
-          onPickSpell={(name) => {
-            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I cast ${name}`);
-            setShowSheet(false);
-          }}
           onCompanionLevels={() => {
             setShowSheet(false);
             setShowCompanionLevels(true);
