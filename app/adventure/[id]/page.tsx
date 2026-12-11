@@ -1,5 +1,6 @@
 "use client";
 
+import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -130,7 +131,20 @@ export default function AdventurePage() {
           .order("seq", { ascending: true })
           .limit(300);
         if (cancelled) return;
-        setCampaign(campaignData as Campaign);
+        let loaded = campaignData as Campaign;
+        // One-time: characters made before class starting gear existed receive it now.
+        const grant = grantCampaignGear(loaded.character_sheet, loaded.notes);
+        if (grant) {
+          const { data: saved } = await supabase
+            .from("campaigns")
+            .update({ character_sheet: grant.sheet, notes: grant.notes, updated_at: new Date().toISOString() })
+            .eq("id", id)
+            .select("*")
+            .single();
+          if (saved) loaded = saved as Campaign;
+        }
+        if (cancelled) return;
+        setCampaign(loaded);
         setMessages((messageData ?? []) as CampaignMessage[]);
       } catch (e) {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : "Could not load this adventure.");

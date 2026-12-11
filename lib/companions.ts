@@ -164,6 +164,7 @@ export function autoWizardState(spec: CompanionSpec): WizardState | null {
     bgPlus1: bgAbilities[1],
     gamingSet: backgroundId === "soldier" ? GAMING_SETS[0] : null,
     equipmentChoice: "A",
+    classEquipment: "A",
     name: spec.name,
     alignment: ALIGNMENTS.includes(spec.alignment ?? "") ? (spec.alignment as string) : "Neutral Good",
     backstory: spec.backstory,

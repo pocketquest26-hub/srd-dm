@@ -958,6 +958,8 @@ export interface CharacterSheet {
   /* Combat */
   armorClass: number;
   shieldEquipped: boolean;
+  /** Set once the class starting gear has been given to a character made before it existed. */
+  startingGearGranted?: boolean;
   initiative: number;
   speed: number;
   /** Other movement, e.g. { fly: 30 }, in feet. */

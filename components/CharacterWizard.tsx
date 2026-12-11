@@ -1,5 +1,6 @@
 "use client";
 
+import { describeGear, gearOptions } from "@/lib/class-gear";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -815,7 +816,25 @@ function BackgroundStep({ state, patch }: StepProps) {
             </Panel>
           )}
 
-          <Panel title="Starting gear">
+          {state.classId && (
+            <Panel title="Class starting gear">
+              <div className="grid gap-3">
+                {gearOptions(state.classId).map((o) => (
+                  <Choice
+                    key={o.id}
+                    selected={state.classEquipment === o.id}
+                    onClick={() => patch({ classEquipment: o.id })}
+                  >
+                    <span className="text-sm">
+                      Option {o.id}: {describeGear(o)}
+                    </span>
+                  </Choice>
+                ))}
+              </div>
+            </Panel>
+          )}
+
+          <Panel title="Background gear">
             <div className="grid gap-3">
               <Choice
                 selected={state.equipmentChoice === "A"}

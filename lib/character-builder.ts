@@ -7,6 +7,7 @@
  * Contains SRD 5.2.1 material (see the attribution in lib/srd-data.ts).
  */
 
+import { attacksFor, computeArmorClass, gearOption, gearOptions, hasShield, toEquipment } from "@/lib/class-gear";
 import { SPELLS_LOADED } from "@/lib/srd-spells";
 import { makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { ASI_ORIGIN_FEATS, FIGHTING_STYLES } from "@/lib/feats";
@@ -111,6 +112,8 @@ export interface WizardState {
   bgPlus1: AbilityKey | null;
   gamingSet: string | null;
   equipmentChoice: "A" | "B";
+  /** Class starting equipment option (A, B or C as the SRD lists it). */
+  classEquipment: "A" | "B" | "C";
   replacementSkills: SkillKey[];
   name: string;
   alignment: string;
@@ -142,6 +145,7 @@ export const initialState: WizardState = {
   bgPlus1: null,
   gamingSet: null,
   equipmentChoice: "A",
+  classEquipment: "A",
   replacementSkills: [],
   name: "",
   alignment: "",
@@ -433,6 +437,8 @@ export function sanitize(s: WizardState): WizardState {
     next.prepared = [];
   }
 
+  if (next.classId && !gearOptions(next.classId).some((o) => o.id === next.classEquipment)) next.classEquipment = "A";
+
   const base = baseProficientSkills(next);
   const needed = overlappingSkills(next).length;
   next.replacementSkills = next.replacementSkills.filter((k) => !base.includes(k)).slice(0, needed);
@@ -603,9 +609,6 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   const dexMod = abilities.dex.modifier;
   const conMod = abilities.con.modifier;
   const strMod = abilities.str.modifier;
-  const armorClass = extra.unarmoredDefense
-    ? 10 + dexMod + abilities[extra.unarmoredDefense].modifier
-    : 10 + dexMod;
   const hpMax = cls.hitDie + conMod + (species.id === "dwarf" ? 1 : 0);
   const speed = option?.speed ?? species.speed;
   const darkvision = option?.darkvision ?? species.darkvision;
@@ -638,14 +641,21 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
 
   // Equipment and coins
   const gamingLabel = s.gamingSet ? `${s.gamingSet} (Gaming Set)` : "Gaming Set";
-  const equipment: EquipmentItem[] =
+  const bgEquipment: EquipmentItem[] =
     s.equipmentChoice === "A"
       ? bg.equipmentA.items.map((name) => ({
           name: name.startsWith("Gaming Set") ? gamingLabel : name,
           quantity: 1,
         }))
       : [];
-  const gp = s.equipmentChoice === "A" ? bg.equipmentA.gp : bg.equipmentBGp;
+  const classGear = gearOption(s.classId, s.classEquipment);
+  const equipment: EquipmentItem[] = [...toEquipment(classGear.items), ...bgEquipment];
+  const gp = (s.equipmentChoice === "A" ? bg.equipmentA.gp : bg.equipmentBGp) + classGear.gp;
+  const armorClass = computeArmorClass(
+    equipment,
+    dexMod,
+    extra.unarmoredDefense ? abilities[extra.unarmoredDefense].modifier : undefined,
+  );
 
   // Tools
   const toolProficiencies = [s.backgroundId === "soldier" ? gamingLabel : bg.toolProficiency];
@@ -723,7 +733,8 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     passiveInvestigation: 10 + skills.investigation.bonus,
 
     armorClass,
-    shieldEquipped: false,
+    shieldEquipped: hasShield(equipment),
+    startingGearGranted: true,
     initiative: dexMod + (hasAlert ? pb : 0),
     speed,
     senses,
@@ -734,6 +745,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     exhaustionLevel: 0,
     conditions: [],
     attacks: [
+      ...attacksFor(equipment, strMod, dexMod, pb),
       {
         name: "Unarmed Strike",
         attackBonusOrSaveDC: `${strMod + pb >= 0 ? "+" : ""}${strMod + pb}`,
