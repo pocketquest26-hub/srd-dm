@@ -50,7 +50,7 @@ export function rollRoomKind(level: number, partySize: number, roll: (max: numbe
     return `Fight, ${t} (${fmt(partyBudget(level, partySize, t))} XP)`;
   }
   if (d20 <= 12) {
-    return roll(20) + 1 <= 8
+    return roll(20) + 1 <= 1
       ? "Trap room (the whole room is a trap)"
       : "Room with traps (a hidden or obvious hazard in an otherwise ordinary room)";
   }
