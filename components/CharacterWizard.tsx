@@ -172,10 +172,39 @@ function GenderStep({ state, patch }: StepProps) {
 /* ------------------------------------------------------------------ */
 
 function SpeciesStep({ state, patch }: StepProps) {
+  const [kind, setKind] = useState<"classic" | "monster">("classic");
   return (
     <div>
       <Bubble>Welcome, adventurer. Next, who are you? Choose your species.</Bubble>
-      <div className="grid gap-3">
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Chip selected={kind === "classic"} onClick={() => setKind("classic")}>
+          Classic Species
+        </Chip>
+        <Chip
+          selected={kind === "monster"}
+          onClick={() => {
+            setKind("monster");
+            if (state.speciesId) patch({ speciesId: null, speciesOptionId: null, size: null });
+          }}
+        >
+          Monster Hybrid
+        </Chip>
+        <div className="flex flex-col">
+          <Chip selected={false} disabled onClick={() => {}}>
+            Dragon Character
+          </Chip>
+          <span className="mt-1 text-center text-xs text-neutral-500">(coming soon)</span>
+        </div>
+      </div>
+      {kind === "monster" && (
+        <Panel title="Monster Hybrid">
+          <p className="text-sm text-neutral-300">
+            Soon you will build a Small or Medium humanoid by picking three to five traits borrowed from
+            different monsters. This choice is not open yet. Choose Classic Species to keep going.
+          </p>
+        </Panel>
+      )}
+      <div className={kind === "monster" ? "hidden" : "grid gap-3"}>
         {SPECIES_IDS.map((id) => {
           const sp = SPECIES[id];
           const selected = state.speciesId === id;
