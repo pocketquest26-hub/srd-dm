@@ -427,12 +427,6 @@ export default function AdventurePage() {
                     if (mirrorRef.current) mirrorRef.current.scrollTop = e.currentTarget.scrollTop;
                   }}
                   onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      send();
-                    }
-                  }}
                   rows={2}
                   maxLength={1500}
                   disabled={sending || openingLoading}
