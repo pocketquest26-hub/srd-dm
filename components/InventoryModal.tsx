@@ -25,9 +25,9 @@ interface SortState {
 
 const HEADERS: { key: SortKey; label: string }[] = [
   { key: "name", label: "Item" },
-  { key: "category", label: "Category" },
+  { key: "category", label: "Cat." },
   { key: "rarity", label: "Rarity" },
-  { key: "weight", label: "Weight" },
+  { key: "weight", label: "WT." },
 ];
 
 function sortLines(lines: ItemLine[], sort: SortState): ItemLine[] {
