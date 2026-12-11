@@ -171,8 +171,8 @@ function GenderStep({ state, patch }: StepProps) {
 /* Step 2: Species                                                     */
 /* ------------------------------------------------------------------ */
 
-function SpeciesStep({ state, patch }: StepProps) {
-  const [kind, setKind] = useState<"classic" | "monster">("classic");
+function SpeciesStep({ state, patch, initialKind }: StepProps & { initialKind: "classic" | "monster" }) {
+  const [kind, setKind] = useState<"classic" | "monster">(initialKind);
   return (
     <div>
       <Bubble>Welcome, adventurer. Next, who are you? Choose your species.</Bubble>
@@ -1026,7 +1026,7 @@ function AppearanceStep({ state, patch }: StepProps) {
 /* Main wizard                                                         */
 /* ------------------------------------------------------------------ */
 
-export default function CharacterWizard() {
+export default function CharacterWizard({ initialKind = "classic" }: { initialKind?: "classic" | "monster" }) {
   const [state, setState] = useState<WizardState>(initialState);
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -1125,7 +1125,7 @@ export default function CharacterWizard() {
       </header>
 
       {current === "gender" && <GenderStep state={state} patch={patch} />}
-      {current === "species" && <SpeciesStep state={state} patch={patch} />}
+      {current === "species" && <SpeciesStep state={state} patch={patch} initialKind={initialKind} />}
       {current === "options" && <OptionsStep state={state} patch={patch} />}
       {current === "abilities" && <AbilitiesStep state={state} patch={patch} />}
       {current === "class" && <ClassStep state={state} patch={patch} />}
