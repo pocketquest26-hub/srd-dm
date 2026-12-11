@@ -30,7 +30,7 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
             {slotLevels.map((l) => `L${l} ${sc.slots[l].total - sc.slots[l].expended}/${sc.slots[l].total}`).join(" · ")}
           </div>
         )}
-        <p className="mt-2 text-xs text-neutral-500">Tap a spell to read what it does. Inside, you can put it in your message box.</p>
+        <p className="mt-2 text-xs text-neutral-500">Tap a spell to read what it does. Press Cast to put it in your message box as an action.</p>
       </div>
 
       {levels.map((lvl) => {
@@ -51,24 +51,34 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                 const info = isOpen ? findSpell(s.name) : undefined;
                 return (
                   <li key={key}>
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpen(isOpen ? null : key)}
-                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${
-                        isOpen ? "border-amber-400/70 bg-amber-400/10" : "border-neutral-700 hover:border-amber-400/70"
-                      } ${disabled ? "text-neutral-500" : "text-neutral-100"}`}
-                    >
-                      <span>
-                        {s.name}
-                        {s.concentration ? " (C)" : ""}
-                        {s.ritual ? " (R)" : ""}
-                      </span>
-                      <span className="ml-2 shrink-0 text-xs text-neutral-500">
-                        {!castable ? "not prepared" : ritualOnly ? "ritual only" : noSlots ? "no slots left" : s.notes ?? ""}
-                        <span className="ml-2">{isOpen ? "▲" : "▼"}</span>
-                      </span>
-                    </button>
+                    <div className="flex items-stretch gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpen(isOpen ? null : key)}
+                        className={`flex min-w-0 flex-1 items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${
+                          isOpen ? "border-amber-400/70 bg-amber-400/10" : "border-neutral-700 hover:border-amber-400/70"
+                        } ${disabled ? "text-neutral-500" : "text-neutral-100"}`}
+                      >
+                        <span>
+                          {s.name}
+                          {s.concentration ? " (C)" : ""}
+                          {s.ritual ? " (R)" : ""}
+                        </span>
+                        <span className="ml-2 shrink-0 text-xs text-neutral-500">
+                          {!castable ? "not prepared" : ritualOnly ? "ritual only" : noSlots ? "no slots left" : s.notes ?? ""}
+                          <span className="ml-2">{isOpen ? "▲" : "▼"}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onPickSpell(ritualOnly ? `${s.name} (as a ritual)` : s.name)}
+                        className="shrink-0 rounded-lg bg-amber-400 px-4 text-sm font-bold text-neutral-950 disabled:bg-neutral-800 disabled:text-neutral-600"
+                      >
+                        Cast
+                      </button>
+                    </div>
                     {isOpen && (
                       <div className="mt-1 rounded-lg border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-300">
                         {info ? (
@@ -93,14 +103,6 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                         ) : (
                           <p className="text-xs text-neutral-500">The description for this spell is not available.</p>
                         )}
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => onPickSpell(ritualOnly ? `${s.name} (as a ritual)` : s.name)}
-                          className="mt-3 rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-bold text-neutral-950 disabled:opacity-40"
-                        >
-                          Put in my message box
-                        </button>
                       </div>
                     )}
                   </li>

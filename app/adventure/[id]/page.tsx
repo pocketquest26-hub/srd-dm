@@ -537,7 +537,7 @@ export default function AdventurePage() {
           <Spellbook
             campaign={campaign}
             onPickSpell={(name) => {
-              setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I cast ${name}`);
+              setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I cast ${name}.`);
               setTab("adventure");
             }}
           />
