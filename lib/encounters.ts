@@ -42,13 +42,27 @@ function fmt(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+function dice6(n: number, roll: (max: number) => number): number {
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += roll(6) + 1;
+  return sum;
+}
+
+/** Rolls the value of a hoard in gold: Moderate 2d6 x 15 x level, High 4d6 x 25 x level, boss 6d6 x 40 x level (our own scale, not an SRD table). */
+function treasure(kind: "Moderate" | "High" | "Boss", level: number, roll: (max: number) => number): string {
+  const lvl = Math.min(20, Math.max(1, Math.trunc(level)));
+  const gp =
+    kind === "Moderate" ? dice6(2, roll) * 15 * lvl : kind === "High" ? dice6(4, roll) * 25 * lvl : dice6(6, roll) * 40 * lvl;
+  const magic = kind === "Boss" || (kind === "High" && roll(20) + 1 >= 17);
+  return `worth about ${fmt(gp)} gp in coins, gems, and goods${magic ? ", plus one magic item that fits the level" : ""}`;
+}
+
 /** Rolls what a dungeon room holds: d20 1-8 fight, 9-12 traps, 13-15 puzzle, 16-17 treasure, 18-20 empty. */
 export function rollRoomKind(level: number, partySize: number, roll: (max: number) => number = randomBelow): string {
   const d20 = roll(20) + 1;
   if (d20 <= 8) {
     const t = rollTier(roll);
-    const guards =
-      t === "Low" ? "" : t === "Moderate" ? ", guarding a modest hoard that fits the level" : ", guarding a rich hoard worth clearly more than a Moderate fight's";
+    const guards = t === "Low" ? "" : `, guarding treasure ${treasure(t, level, roll)}`;
     return `Fight, ${t} (${fmt(partyBudget(level, partySize, t))} XP)${guards}`;
   }
   if (d20 <= 12) {
@@ -56,8 +70,8 @@ export function rollRoomKind(level: number, partySize: number, roll: (max: numbe
       ? "Trap room (the whole room is a trap)"
       : "Room with traps (a hidden or obvious hazard in an otherwise ordinary room)";
   }
-  if (d20 <= 15) return roll(20) + 1 <= 10 ? "Puzzle room that guards treasure" : "Puzzle room (a way onward or a clue, no treasure)";
-  if (d20 <= 17) return "Treasure room (loot that fits the level; it may be hidden or locked)";
+  if (d20 <= 15) return roll(20) + 1 <= 10 ? `Puzzle room that guards treasure ${treasure("Moderate", level, roll)}` : "Puzzle room (a way onward or a clue, no treasure)";
+  if (d20 <= 17) return `Treasure room (loot ${treasure("Moderate", level, roll)}; it may be hidden or locked)`;
   return "Empty room (a rest spot, a passage, or a scene of the dungeon's story)";
 }
 
@@ -73,7 +87,7 @@ export function encounterPromptLines(level: number, partySize: number, hasDungeo
   if (!hasDungeon) {
     const plan = Array.from({ length: 10 }, (_v, i) => `Room ${i + 2}: ${rollRoomKind(level, partySize)}`);
     lines.push(
-      `If you create a dungeon this turn, the game rolled what each room holds (a d20 per room; a fight then gets its own d20 for difficulty). The entrance is a quiet room with no fight. Then, for your rooms in order: ${plan.join("; ")}. Use the first rolls for as many rooms as you plan (6 to 12 in all), and make the last room the boss room, a High fight (${fmt(high)} XP) guarding the dungeon's best treasure (worth more than any other room's). You choose which room gets which roll and where on the map it sits, but keep each room's rolled contents, and fill in the details (monsters, trap, puzzle, treasure) in its note.`,
+      `If you create a dungeon this turn, the game rolled what each room holds (a d20 per room; a fight then gets its own d20 for difficulty). The entrance is a quiet room with no fight. Then, for your rooms in order: ${plan.join("; ")}. Use the first rolls for as many rooms as you plan (6 to 12 in all), and make the last room the boss room, a High fight (${fmt(high)} XP) guarding the dungeon's best treasure, ${treasure("Boss", level, randomBelow)}. You choose which room gets which roll and where on the map it sits, but keep each room's rolled contents, and fill in the details (monsters, trap, puzzle, treasure) in its note.`,
     );
   }
   return lines;
