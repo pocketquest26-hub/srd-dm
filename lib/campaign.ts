@@ -73,6 +73,42 @@ export interface CampaignNotes {
   base?: BaseStash;
   /** The dungeon blueprint the party is exploring right now. Kept by the game. */
   dungeon?: Dungeon;
+  /** The region's places and anything the player owns. Kept by the game. */
+  world?: World;
+}
+
+/** A settlement or site in the region. */
+export interface Place {
+  id: string;
+  name: string;
+  /** hamlet, village, town, city, fortress, ruin, and so on. */
+  kind: string;
+  note: string;
+  /** Roads and trails to other places, with travel time in days. */
+  links: { to: string; days: number }[];
+  visited?: boolean;
+  /** What has changed since the plan. */
+  state?: string;
+}
+
+/** A business, holding, or kingdom the player owns (a home used for storage is a BaseStash instead). */
+export interface Property {
+  name: string;
+  kind: string;
+  where: string;
+  note: string;
+  staff: string;
+  /** Gold per 30 days. */
+  incomeGp: number;
+  upkeepGp: number;
+}
+
+/** A short plan of the region the adventure takes place in. */
+export interface World {
+  regionName: string;
+  places: Place[];
+  current: string;
+  properties: Property[];
 }
 
 /** One room of a dungeon blueprint. */

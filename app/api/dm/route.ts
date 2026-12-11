@@ -182,6 +182,85 @@ const TOOLS: Anthropic.Tool[] = [
             abandon: { type: "boolean", description: "Only if the base is lost for good; its contents return to the party." },
           },
         },
+        world_changes: {
+          type: "object",
+          description:
+            "The region plan and the player's properties. Create the plan once when the WORLD line says there is no map yet; later report moves, changes, new places, and properties.",
+          properties: {
+            create: {
+              type: "object",
+              properties: {
+                region_name: { type: "string" },
+                start: { type: "string", description: "Id of the place where the story begins." },
+                places: {
+                  type: "array",
+                  description: "5 to 8 places.",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string", description: "Short id such as p1." },
+                      name: { type: "string" },
+                      kind: { type: "string", description: "hamlet, village, town, city, fortress, ruin, cave, and so on." },
+                      note: { type: "string", description: "One sentence under 220 characters." },
+                      links: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: { to: { type: "string" }, days: { type: "integer", description: "Travel time in days." } },
+                          required: ["to", "days"],
+                        },
+                      },
+                    },
+                    required: ["id", "name", "kind", "note", "links"],
+                  },
+                },
+              },
+              required: ["region_name", "start", "places"],
+            },
+            move_to: { type: "string", description: "Id of the place the party has arrived at." },
+            place_updates: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { id: { type: "string" }, note: { type: "string" }, state: { type: "string", description: "What changed, in a few words." } },
+                required: ["id"],
+              },
+            },
+            add_places: {
+              type: "array",
+              description: "New places that appear in the story, same shape as create.places.",
+              items: {
+                type: "object",
+                properties: {
+                  id: { type: "string" },
+                  name: { type: "string" },
+                  kind: { type: "string" },
+                  note: { type: "string" },
+                  links: {
+                    type: "array",
+                    items: { type: "object", properties: { to: { type: "string" }, days: { type: "integer" } }, required: ["to", "days"] },
+                  },
+                },
+                required: ["id", "name", "kind", "note", "links"],
+              },
+            },
+            property: {
+              type: "object",
+              description: "A business, holding, or kingdom the player owns. Repeat the same name to change it.",
+              properties: {
+                name: { type: "string" },
+                kind: { type: "string" },
+                where: { type: "string" },
+                note: { type: "string" },
+                staff: { type: "string" },
+                income_gp: { type: "integer", description: "Gold per 30 days." },
+                upkeep_gp: { type: "integer", description: "Gold per 30 days." },
+              },
+              required: ["name"],
+            },
+            property_lost: { type: "string", description: "Name of a property that is gone." },
+          },
+        },
         dungeon_changes: {
           type: "object",
           description:

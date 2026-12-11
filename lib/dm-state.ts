@@ -15,6 +15,7 @@ import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/co
 import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
+import { applyWorld } from "@/lib/world";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -438,6 +439,10 @@ export function applyTurn(
   // Dungeon blueprint: kept between turns, updated as the party moves through it.
   const dungeon = applyDungeon(campaign.notes.dungeon, report.dungeon_changes);
   if (dungeon) notes.dungeon = dungeon;
+
+  // Regional map and the player's properties.
+  const world = applyWorld(campaign.notes.world, report.world_changes);
+  if (world) notes.world = world;
 
   return { narration, currentScene, notes, sheet: baseResult.sheet };
 }
