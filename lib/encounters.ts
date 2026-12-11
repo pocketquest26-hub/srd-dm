@@ -32,10 +32,10 @@ function randomBelow(max: number): number {
   return buf[0] % max;
 }
 
-/** Rolls a difficulty: 40% Low, 40% Moderate, 20% High. */
+/** Rolls a d20: 1 or 2 is High, 3 to 10 is Moderate, 11 to 20 is Low. */
 export function rollTier(roll: (max: number) => number = randomBelow): Tier {
-  const r = roll(100);
-  return r < 40 ? "Low" : r < 80 ? "Moderate" : "High";
+  const d20 = roll(20) + 1;
+  return d20 <= 2 ? "High" : d20 <= 10 ? "Moderate" : "Low";
 }
 
 function fmt(n: number): string {
