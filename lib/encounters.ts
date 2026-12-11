@@ -32,10 +32,10 @@ function randomBelow(max: number): number {
   return buf[0] % max;
 }
 
-/** Rolls a d10: 1 or 2 is High, 3 to 6 is Moderate, 7 to 10 is Low. */
+/** Rolls a d20: 1 or 2 is High, 3 to 6 is Moderate, 7 to 20 is Low. */
 export function rollTier(roll: (max: number) => number = randomBelow): Tier {
-  const d10 = roll(10) + 1;
-  return d10 <= 2 ? "High" : d10 <= 6 ? "Moderate" : "Low";
+  const d20 = roll(20) + 1;
+  return d20 <= 2 ? "High" : d20 <= 6 ? "Moderate" : "Low";
 }
 
 function fmt(n: number): string {
