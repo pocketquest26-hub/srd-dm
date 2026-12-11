@@ -134,16 +134,33 @@ export interface SystemBlock {
   cache_control?: { type: "ephemeral" };
 }
 
+function clipText(text: string | undefined, n: number): string {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+}
+
 /** A short summary of each companion in the party (their full sheets are kept by the game). */
 function partyPromptLines(campaign: Campaign): string[] {
   const party = (campaign.notes.companions ?? []).filter((c) => c.inParty);
   if (party.length === 0) return [];
   return [
-    "PARTY (companions travelling with the player; the game keeps their sheets):",
+    "PARTY (companions travelling with the player; the game keeps their sheets). Their feats, species traits, and class features listed below are real and on their sheets: apply them, and never tell the player a companion lacks one that is listed here:",
     ...party.map((c) => {
       const s = c.sheet;
       const a = s.abilities;
-      return `- ${s.name}: level ${s.level} ${s.speciesId} ${s.subclass ? `${s.classId} (${s.subclass})` : s.classId}; HP ${s.hitPoints.current}/${s.hitPoints.max}; AC ${s.armorClass}; STR ${a.str.score} DEX ${a.dex.score} CON ${a.con.score} INT ${a.int.score} WIS ${a.wis.score} CHA ${a.cha.score}; temperament: ${c.temperament}`;
+      const feats = (s.feats ?? []).map((f) => `${f.name}${f.source ? ` (${f.source})` : ""}: ${clipText(f.description, 110)}`);
+      const traits = (s.speciesTraits ?? []).map((t) => `${t.name}: ${clipText(t.description, 60)}`);
+      const features = (s.classFeatures ?? []).map((f) => f.name);
+      const gear = (s.equipment ?? []).filter((e) => e.equipped).map((e) => e.name);
+      return [
+        `- ${s.name}: level ${s.level} ${s.speciesId} ${s.subclass ? `${s.classId} (${s.subclass})` : s.classId}; HP ${s.hitPoints.current}/${s.hitPoints.max}; AC ${s.armorClass}; STR ${a.str.score} DEX ${a.dex.score} CON ${a.con.score} INT ${a.int.score} WIS ${a.wis.score} CHA ${a.cha.score}; temperament: ${c.temperament}`,
+        feats.length > 0 ? `    Feats (real, from their sheet): ${feats.join(" | ")}` : "",
+        traits.length > 0 ? `    Species traits: ${traits.join(" | ")}` : "",
+        features.length > 0 ? `    Class features: ${features.join(", ")}` : "",
+        gear.length > 0 ? `    Equipped: ${gear.join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
     }),
   ];
 }
