@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
 import SpellPicker from "@/components/SpellPicker";
-import { ALL_SPELLS, spellsForClass } from "@/lib/srd-spells";
+import { ALL_SPELLS, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { spellPlan } from "@/lib/spellcasting";
 import { FIGHTING_STYLES } from "@/lib/feats";
 import { buildOpeningScene, EMPTY_NOTES, pickRandomSituation } from "@/lib/campaign";
@@ -260,6 +260,36 @@ function SpeciesStep({ state, patch }: StepProps) {
 /* Step 3: Species options                                             */
 /* ------------------------------------------------------------------ */
 
+/** Describes the spells that come with a species option (cantrips now, later spells at their levels). */
+function SpeciesSpellBlurbs({ cantrips, granted }: { cantrips?: string[]; granted?: { level: number; spell: string }[] }) {
+  const items = [
+    ...(cantrips ?? []).map((n) => ({ name: n, tag: "Cantrip" })),
+    ...(granted ?? []).map((g) => ({ name: g.spell, tag: `Gained at level ${g.level}` })),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-amber-400/30 bg-neutral-900 p-3">
+      <div className="text-xs font-semibold uppercase tracking-wide text-amber-200">Spells that come with this choice</div>
+      {items.map((it) => {
+        const sp = findSpell(it.name);
+        const text = sp ? (sp.description.length > 320 ? `${sp.description.slice(0, 320).trim()}...` : sp.description) : "";
+        return (
+          <div key={it.name} className="text-xs text-neutral-300">
+            <div>
+              <span className="font-semibold text-neutral-100">{it.name}</span>{" "}
+              <span className="text-neutral-400">
+                ({it.tag}
+                {sp ? `, ${sp.school}, ${sp.castingTime}, ${sp.range}` : ""})
+              </span>
+            </div>
+            {text && <p className="mt-0.5 text-neutral-400">{text}</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function OptionsStep({ state, patch }: StepProps) {
   if (!state.speciesId) return null;
   const sp = SPECIES[state.speciesId];
@@ -330,6 +360,7 @@ function OptionsStep({ state, patch }: StepProps) {
                     </div>
                   )}
                 </div>
+                {state.speciesOptionId === o.id && <SpeciesSpellBlurbs cantrips={o.cantrips} granted={o.grantedSpells} />}
               </Choice>
             ))}
           </div>
