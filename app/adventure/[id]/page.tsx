@@ -52,33 +52,18 @@ function NoteList({ title, empty, entries }: { title: string; empty: string; ent
   );
 }
 
-/** Splits narration so that rolls wrapped in the special markers can be styled. */
-function renderNarration(text: string): ReactNode[] {
-  return text.split(/(\u27E6[^\u27E7]*\u27E7)/g).map((part, i) =>
-    part.startsWith("\u27E6") ? (
-      <span
-        key={i}
-        className="mx-0.5 inline-block rounded bg-amber-400/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-amber-200"
-      >
-        {part.slice(1, -1)}
-      </span>
-    ) : (
-      <span key={i}>{part}</span>
-    ),
-  );
+/** Rolls are written into the narration in the same text as everything else, so only the markers are removed. */
+function renderNarration(text: string): ReactNode {
+  return text.replace(/[\u27E6\u27E7]/g, "");
 }
 
 function DmBubble({ message }: { message: CampaignMessage }) {
+  // Rolls the DM did not place inside the story are shown first, in the same plain text.
+  const extra = message.rolls.map((r) => r.replace(/[\u27E6\u27E7]/g, "")).join("\n");
   return (
     <div>
-      {message.rolls.length > 0 && (
-        <ul className="mb-2 space-y-0.5 rounded-lg border border-neutral-800 bg-neutral-900 p-2 font-mono text-[11px] text-neutral-400">
-          {message.rolls.map((r, i) => (
-            <li key={`${i}-${r}`}>Roll: {r}</li>
-          ))}
-        </ul>
-      )}
       <div className="whitespace-pre-wrap rounded-2xl bg-neutral-800 p-4 text-sm leading-relaxed">
+        {extra ? `${extra}\n\n` : ""}
         {renderNarration(message.content)}
       </div>
     </div>
