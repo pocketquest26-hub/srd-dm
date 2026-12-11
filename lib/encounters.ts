@@ -42,6 +42,15 @@ function fmt(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+/** The rarity of a magic item found as treasure, by party level: common or uncommon to 4, uncommon 5-10, rare 11-16, very rare 17+. */
+function itemRarity(level: number, kind: "High" | "Boss"): string {
+  const lvl = Math.min(20, Math.max(1, Math.trunc(level)));
+  if (lvl <= 4) return kind === "Boss" ? "an uncommon consumable (such as a potion or scroll)" : "a common consumable (such as a potion or scroll)";
+  if (lvl <= 10) return kind === "Boss" ? "an uncommon item (permanent at the boss)" : "an uncommon consumable";
+  if (lvl <= 16) return kind === "Boss" ? "a rare item (permanent at the boss)" : "a rare consumable";
+  return kind === "Boss" ? "a very rare item (permanent at the boss)" : "a very rare consumable";
+}
+
 function dice6(n: number, roll: (max: number) => number): number {
   let sum = 0;
   for (let i = 0; i < n; i++) sum += roll(6) + 1;
@@ -54,24 +63,24 @@ function treasure(kind: "Moderate" | "High" | "Boss", level: number, roll: (max:
   const gp =
     kind === "Moderate" ? dice6(2, roll) * 15 * lvl : kind === "High" ? dice6(4, roll) * 25 * lvl : dice6(6, roll) * 40 * lvl;
   const magic = kind === "Boss" || (kind === "High" && roll(20) + 1 >= 17);
-  return `worth about ${fmt(gp)} gp in coins, gems, and goods${magic ? ", plus one magic item that fits the level" : ""}`;
+  return `worth about ${fmt(gp)} gp in coins, gems, and goods${magic ? `, plus ${itemRarity(lvl, kind === "Boss" ? "Boss" : "High")}` : ""}`;
 }
 
-/** Rolls what a dungeon room holds: d20 1-8 fight, 9-12 traps, 13-15 puzzle, 16-17 treasure, 18-20 empty. */
+/** Rolls what a dungeon room holds: d20 1-7 fight, 8-11 traps, 12-14 puzzle, 15-16 treasure, 17-20 empty. */
 export function rollRoomKind(level: number, partySize: number, roll: (max: number) => number = randomBelow): string {
   const d20 = roll(20) + 1;
-  if (d20 <= 8) {
+  if (d20 <= 7) {
     const t = rollTier(roll);
     const guards = t === "Low" ? "" : `, guarding treasure ${treasure(t, level, roll)}`;
     return `Fight, ${t} (${fmt(partyBudget(level, partySize, t))} XP)${guards}`;
   }
-  if (d20 <= 12) {
+  if (d20 <= 11) {
     return roll(20) + 1 <= 1
       ? "Trap room (the whole room is a trap)"
       : "Room with traps (a hidden or obvious hazard in an otherwise ordinary room)";
   }
-  if (d20 <= 15) return roll(20) + 1 <= 10 ? `Puzzle room that guards treasure ${treasure("Moderate", level, roll)}` : "Puzzle room (a way onward or a clue, no treasure)";
-  if (d20 <= 17) return `Treasure room (loot ${treasure("Moderate", level, roll)}; it may be hidden or locked)`;
+  if (d20 <= 14) return roll(20) + 1 <= 10 ? `Puzzle room that guards treasure ${treasure("Moderate", level, roll)}` : "Puzzle room (a way onward or a clue, no treasure)";
+  if (d20 <= 16) return `Treasure room (loot ${treasure("Moderate", level, roll)}; it may be hidden or locked)`;
   return "Empty room (a rest spot, a passage, or a scene of the dungeon's story)";
 }
 
