@@ -42,6 +42,23 @@ function fmt(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+/** Rolls what a dungeon room holds: d20 1-8 fight, 9-12 traps, 13-15 puzzle, 16-17 treasure, 18-20 empty. */
+export function rollRoomKind(level: number, partySize: number, roll: (max: number) => number = randomBelow): string {
+  const d20 = roll(20) + 1;
+  if (d20 <= 8) {
+    const t = rollTier(roll);
+    return `Fight, ${t} (${fmt(partyBudget(level, partySize, t))} XP)`;
+  }
+  if (d20 <= 12) {
+    return roll(20) + 1 <= 8
+      ? "Trap room (the whole room is a trap)"
+      : "Room with traps (a hidden or obvious hazard in an otherwise ordinary room)";
+  }
+  if (d20 <= 15) return roll(20) + 1 <= 10 ? "Puzzle room that guards treasure" : "Puzzle room (a way onward or a clue, no treasure)";
+  if (d20 <= 17) return "Treasure room (loot that fits the level; it may be hidden or locked)";
+  return "Empty room (a rest spot, a passage, or a scene of the dungeon's story)";
+}
+
 /** Lines for the AI: the party's budgets, this turn's rolled difficulty, and (before a dungeon exists) rolled fights for its rooms. */
 export function encounterPromptLines(level: number, partySize: number, hasDungeon: boolean): string[] {
   const low = partyBudget(level, partySize, "Low");
@@ -52,12 +69,9 @@ export function encounterPromptLines(level: number, partySize: number, hasDungeo
     `ENCOUNTER BUDGETS (SRD 5.2.1; the game rolls difficulty, not you): party of ${partySize} at level ${level}: Low ${fmt(low)} XP, Moderate ${fmt(mod)} XP, High ${fmt(high)} XP. Low should end in victory with no casualties; Moderate can be lethal if the party is depleted; High could be lethal for one or more characters. If a fight starts this turn that is not already planned in a dungeon room, its difficulty was rolled by the game: ${tier} (${fmt(partyBudget(level, partySize, tier))} XP). Choose monsters whose SRD XP values add up to that budget without going over, and do not pick another difficulty.`,
   ];
   if (!hasDungeon) {
-    const rolled = Array.from({ length: 8 }, () => {
-      const t = rollTier();
-      return `${t} (${fmt(partyBudget(level, partySize, t))} XP)`;
-    });
+    const plan = Array.from({ length: 10 }, (_v, i) => `Room ${i + 2}: ${rollRoomKind(level, partySize)}`);
     lines.push(
-      `If you create a dungeon this turn, the game rolled the difficulty of its fights. Give the rooms that have a fight these budgets, in order: ${rolled.join(", ")}. The final boss room is always High (${fmt(high)} XP). Rooms without a fight (traps, puzzles, rest, treasure) need none, and you may leave out rolled fights you do not need.`,
+      `If you create a dungeon this turn, the game rolled what each room holds (a d20 per room; a fight then gets its own d20 for difficulty). The entrance is a quiet room with no fight. Then, for your rooms in order: ${plan.join("; ")}. Use the first rolls for as many rooms as you plan (6 to 12 in all), and make the last room the boss room, a High fight (${fmt(high)} XP). You choose which room gets which roll and where on the map it sits, but keep each room's rolled contents, and fill in the details (monsters, trap, puzzle, treasure) in its note.`,
     );
   }
   return lines;
