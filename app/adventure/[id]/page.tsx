@@ -112,6 +112,9 @@ export default function AdventurePage() {
     else setShowLevelPrompt(false);
   }, [campaign, showLevelUp, levelingCompanion, laterAtLevel]);
   const [sending, setSending] = useState(false);
+  const [redoOpen, setRedoOpen] = useState(false);
+  const [redoReason, setRedoReason] = useState("");
+  const [redoError, setRedoError] = useState<string | null>(null);
   const [openingLoading, setOpeningLoading] = useState(false);
   const openingStarted = useRef(false);
 
@@ -232,6 +235,39 @@ export default function AdventurePage() {
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
       setInput(text);
       setSendError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  /** Asks the game to check a complaint about the latest turn and, if it is a real mistake, play that turn again. */
+  async function redoTurn() {
+    const reason = redoReason.trim();
+    if (reason.length < 8 || sending || !campaign) return;
+    setSending(true);
+    setRedoError(null);
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("You are signed out. Reload the page.");
+      const response = await fetch("/api/dm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ campaignId: id, redo: true, reason }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        if (data.campaign) setCampaign(data.campaign as Campaign);
+        throw new Error(data.error ?? "The turn could not be redone.");
+      }
+      const oldIds = [...messages].reverse().filter((x) => x.role === "dm" || x.role === "player").slice(0, 2).map((x) => x.id);
+      setMessages((m) => [...m.filter((x) => !oldIds.includes(x.id)), ...(data.messages as CampaignMessage[])]);
+      setCampaign(data.campaign as Campaign);
+      setRedoOpen(false);
+      setRedoReason("");
+    } catch (e) {
+      setRedoError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setSending(false);
     }
@@ -381,6 +417,54 @@ export default function AdventurePage() {
                 ) : (
                   <div key={m.id} ref={m.id === lastDmId ? lastDmRef : undefined} className="scroll-mt-2">
                     <DmBubble message={m} />
+                    {m.id === lastDmId && campaign.notes.undo && (campaign.notes.undo.tries ?? 0) < 2 && !sending && (
+                      <div className="mt-1">
+                        {!redoOpen ? (
+                          <button
+                            type="button"
+                            onClick={() => setRedoOpen(true)}
+                            className="text-xs text-neutral-500 underline decoration-dotted underline-offset-2 hover:text-neutral-300"
+                          >
+                            Report a mistake in this turn
+                          </button>
+                        ) : (
+                          <div className="rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-sm">
+                            <p className="mb-2 text-xs text-neutral-400">
+                              What was wrong? The game checks it against the story so far, your character, and the SRD rules. If it is a real mistake, the turn is played again from scratch. Disliking a result or a roll does not count.
+                            </p>
+                            <textarea
+                              value={redoReason}
+                              onChange={(e) => setRedoReason(e.target.value)}
+                              rows={3}
+                              maxLength={600}
+                              placeholder="For example: Dell was already stabilized, but the narration healed him."
+                              className="w-full resize-none rounded-lg border border-neutral-700 bg-transparent p-2 text-base outline-none focus:border-amber-400"
+                            />
+                            {redoError && <p className="mt-2 text-xs text-red-300">{redoError}</p>}
+                            <div className="mt-2 flex gap-2">
+                              <button
+                                type="button"
+                                onClick={redoTurn}
+                                disabled={redoReason.trim().length < 8}
+                                className="rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-bold text-neutral-950 disabled:opacity-40"
+                              >
+                                Check and redo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRedoOpen(false);
+                                  setRedoError(null);
+                                }}
+                                className="rounded-lg border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ),
               )}

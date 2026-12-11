@@ -75,6 +75,21 @@ export interface CampaignNotes {
   dungeon?: Dungeon;
   /** The region's places and anything the player owns. Kept by the game. */
   world?: World;
+  /** How things stood just before the latest turn, so that turn can be redone. Kept by the game. */
+  undo?: UndoSnapshot;
+}
+
+/** The state before the latest turn, and a fingerprint of the state after it. */
+export interface UndoSnapshot {
+  sheet: PlaySheet;
+  notes: Omit<CampaignNotes, "undo">;
+  scene: string;
+  lastNarration: string;
+  playerText: string;
+  /** How many redo requests for this turn were turned down. */
+  tries?: number;
+  /** Fingerprint of the sheet and notes right after the turn; if they differ later, the player changed something. */
+  after: string;
 }
 
 /** A settlement or site in the region. */

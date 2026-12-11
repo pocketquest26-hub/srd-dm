@@ -13,6 +13,8 @@ import { NextResponse } from "next/server";
 import { applyTurn } from "@/lib/dm-state";
 import { buildSystemBlocks } from "@/lib/dm-prompt";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
+import { fingerprint, makeSnapshot } from "@/lib/undo";
+import { judgeRedo, MAX_REDO_CHECKS } from "@/lib/redo-check";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -510,8 +512,11 @@ export async function POST(request: Request) {
   }
   const input = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
   const campaignId = typeof input.campaignId === "string" ? input.campaignId : "";
-  const playerText = typeof input.message === "string" ? input.message.trim() : "";
-  if (!campaignId || !playerText) return fail("Missing campaign or message.", 400);
+  const redo = input.redo === true;
+  const redoReason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (redo && redoReason.length < 8) return fail("Tell the Dungeon Master what was wrong with that turn.", 400);
+  let playerText = typeof input.message === "string" ? input.message.trim() : "";
+  if (!campaignId || (!playerText && !redo)) return fail("Missing campaign or message.", 400);
   if (playerText.length > MAX_MESSAGE_LENGTH) {
     return fail(`Please keep messages under ${MAX_MESSAGE_LENGTH} characters.`, 400);
   }
@@ -539,7 +544,7 @@ export async function POST(request: Request) {
     .eq("id", campaignId)
     .single();
   if (campaignError || !campaignRow) return fail("Adventure not found.", 404);
-  const campaign = campaignRow as Campaign;
+  let campaign = campaignRow as Campaign;
 
   // 4. Simple daily limit to protect your API bill
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -558,8 +563,72 @@ export async function POST(request: Request) {
     .select("*")
     .eq("campaign_id", campaignId)
     .order("seq", { ascending: false })
-    .limit(HISTORY_LIMIT);
-  const recent = ((recentRows ?? []) as (CampaignMessage & { seq: number })[]).reverse();
+    .limit(redo ? HISTORY_LIMIT + 2 : HISTORY_LIMIT);
+  let recent = ((recentRows ?? []) as (CampaignMessage & { seq: number })[]).reverse();
+
+  // Redo: put back how things stood before the latest turn, and play that turn again.
+  let dropIds: string[] = [];
+  let redoNote = "";
+  let redoCostCents = 0;
+  if (redo) {
+    const undo = campaign.notes.undo;
+    if (!undo) return fail("There is no turn to redo.", 409);
+    const lastDm = recent[recent.length - 1];
+    const lastPlayer = recent[recent.length - 2];
+    if (!lastDm || !lastPlayer || lastDm.role !== "dm" || lastPlayer.role !== "player" || lastPlayer.content !== undo.playerText) {
+      return fail("Only the latest turn can be redone, and something has been added since.", 409);
+    }
+    if (fingerprint(campaign.character_sheet, campaign.notes) !== undo.after) {
+      return fail("You changed your character after that turn (for example a level-up, a spell change, or an item), so it cannot be redone safely.", 409);
+    }
+    if ((undo.tries ?? 0) >= MAX_REDO_CHECKS) {
+      return fail("This turn has already been checked and stands. Carry on from here and say what you want to change.", 409);
+    }
+
+    // The complaint must be a real mistake, not just a result the player dislikes.
+    let ruling: Awaited<ReturnType<typeof judgeRedo>>;
+    try {
+      ruling = await judgeRedo({
+        client: new Anthropic({ apiKey }),
+        model: MODEL,
+        campaign,
+        undo,
+        earlier: recent.slice(0, -2).map((m) => ({ role: m.role, content: stripCostLine(m.content) })),
+        narration: stripCostLine(lastDm.content),
+        complaint: redoReason,
+      });
+    } catch (e) {
+      console.error("Redo check error", e);
+      return fail("The check could not be made right now. Please try again.", 502);
+    }
+    if (!ruling.upheld) {
+      const next: Campaign["notes"] = { ...campaign.notes, undo: { ...undo, tries: (undo.tries ?? 0) + 1 } };
+      await supabase.from("campaigns").update({ notes: next }).eq("id", campaignId);
+      return NextResponse.json(
+        { error: `The turn stands. ${ruling.explanation}`, rejected: true, campaign: { ...campaign, notes: next } },
+        { status: 422 },
+      );
+    }
+    redoNote = `\n\n[Correction, not from the player: your previous version of this turn was rejected because: ${ruling.explanation} Write the turn again from scratch and fix that. The previous version is gone and never happened.]`;
+    redoCostCents = ruling.costCents;
+
+    dropIds = [lastDm.id, lastPlayer.id];
+    recent = recent.slice(0, -2);
+    playerText = undo.playerText;
+    campaign = {
+      ...campaign,
+      character_sheet: undo.sheet,
+      notes: undo.notes,
+      current_scene: undo.scene,
+      last_narration: undo.lastNarration,
+    };
+  }
+  const stateBeforeTurn = {
+    sheet: campaign.character_sheet,
+    notes: campaign.notes,
+    scene: campaign.current_scene,
+    lastNarration: campaign.last_narration,
+  };
 
   const { data: firstRows } = await supabase
     .from("campaign_messages")
@@ -580,7 +649,7 @@ export async function POST(request: Request) {
       role: m.role === "player" ? "user" : "assistant",
       content: stripCostLine(m.content).replace(/[\u27E6\u27E7]/g, ""),
     })),
-    { role: "user", content: playerText },
+    { role: "user", content: playerText + redoNote },
   ];
 
   // 6. Ask the AI Dungeon Master (it may roll dice first)
@@ -589,7 +658,7 @@ export async function POST(request: Request) {
   const rolls: string[] = [];
   let report: unknown = null;
   let fallbackText = "";
-  let turnCostCents = 0;
+  let turnCostCents = redoCostCents;
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
@@ -687,6 +756,9 @@ export async function POST(request: Request) {
   const inserted = insertRolls(turn.narration, rolls);
   turn.narration = inserted.text;
 
+  // Keep a copy of how things stood before this turn, so the player can redo it.
+  turn.notes.undo = makeSnapshot(stateBeforeTurn, playerText, turn.sheet, turn.notes);
+
   const now = new Date().toISOString();
   const { data: updatedRow, error: updateError } = await supabase
     .from("campaigns")
@@ -708,12 +780,14 @@ export async function POST(request: Request) {
     .select("content")
     .eq("campaign_id", campaignId)
     .eq("role", "dm");
+  const costBefore = sumCostLines(((pastDm ?? []) as { content: string }[]).map((m) => m.content));
+  // A redone turn replaces the old one; its cost stays in the running total.
+  if (dropIds.length > 0) await supabase.from("campaign_messages").delete().in("id", dropIds);
   const { count: pastTurns } = await supabase
     .from("campaign_messages")
     .select("id", { count: "exact", head: true })
     .eq("campaign_id", campaignId)
     .eq("role", "player");
-  const costBefore = sumCostLines(((pastDm ?? []) as { content: string }[]).map((m) => m.content));
 
   // 8. Save the messages (and the opening scene, the first time)
   const rows = [
