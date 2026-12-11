@@ -75,13 +75,16 @@ export default function ContinueQuest() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="w-full rounded-xl bg-amber-400 px-6 py-4 text-center text-lg font-bold text-neutral-950"
+        className="flex min-h-[96px] w-full flex-col items-center justify-center gap-1 rounded-2xl bg-amber-400 px-6 py-5 text-center text-neutral-950 shadow-lg"
       >
-        Continue Quest
+        <span className="text-2xl font-bold">Continue Your Quest</span>
+        <span className="text-sm font-medium text-neutral-800">
+          {open ? "Tap to hide your saved characters" : "See your saved characters"}
+        </span>
       </button>
       {!open && (
         <p className="text-center text-xs text-neutral-400">
-          Choose which of your {quests.length} {quests.length === 1 ? "character" : "characters"} to play
+          Choose which of your {quests.length} saved {quests.length === 1 ? "character" : "characters"} to play
         </p>
       )}
       {open && (
