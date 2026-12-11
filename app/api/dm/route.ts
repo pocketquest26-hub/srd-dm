@@ -461,7 +461,7 @@ function rollDice(input: unknown, token: string): RollOutcome {
     const total = kept + modifier;
     return {
       summary: `${token} ${label}: d20 with ${mode}, rolled ${a} and ${b}, kept ${kept}${modText} = ${total}. ${instruction}`,
-      inline: `${ROLL_OPEN}${label}: ${kept}${shownMod}${shownMod ? `=${total}` : ""} (${mode}: ${a}, ${b})${ROLL_CLOSE}`,
+      inline: `${ROLL_OPEN}${label}: ${kept}/20${shownMod}${shownMod ? `=${total}` : ""} (${mode}: ${a}/20, ${b}/20)${ROLL_CLOSE}`,
     };
   }
 
@@ -470,10 +470,11 @@ function rollDice(input: unknown, token: string): RollOutcome {
   const total = sum + modifier;
 
   // Single die reads like 14+2 (STR)+2 (Prof)=18; several dice read like (3+5)+3 (STR)=11
-  const shown = count === 1 ? `${dice[0]}` : `(${dice.join("+")})`;
+  // Each die is shown out of its sides (for example 5/20), so every roll can be checked
+  const shown = count === 1 ? `${dice[0]}/${sides}` : `(${dice.map((d) => `${d}/${sides}`).join("+")})`;
   return {
     summary: `${token} ${label}: ${count}d${sides}${modText} = [${dice.join(", ")}]${modText} = ${total}. ${instruction}`,
-    inline: `${ROLL_OPEN}${label}: ${shown}${shownMod}${shownMod ? `=${total}` : ""}${ROLL_CLOSE}`,
+    inline: `${ROLL_OPEN}${label}: ${shown}${shownMod}${shownMod || count > 1 ? `=${total}` : ""}${ROLL_CLOSE}`,
   };
 }
 
