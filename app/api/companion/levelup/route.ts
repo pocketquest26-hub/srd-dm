@@ -96,19 +96,7 @@ export async function POST(request: Request) {
   const roleLabel = typeof input.role === "string" ? input.role : "";
   const roleWish = COMPANION_ROLES[classId].find((r) => r.label === roleLabel)?.wish;
   const scores = ABILITY_KEYS.map((k) => `${k.toUpperCase()} ${sheet.abilities[k].score}`).join(", ");
-  const client = new Anthropic({ apiKey });
-  let prefs: ProgressionPrefs = {};
-  let note = "";
-  try {
-    const response = await client.messages.create({
-      model: MODEL,
-      max_tokens: 700,
-      system:
-        "You are the Dungeon Master deciding how a companion character grows as they gain levels (D&D 5e 2024 SRD). Choose what fits their temperament, background and backstory. Reply only by calling choose_progression.",
-      messages: [
-        {
-          role: "user",
-          content: [
+  const profileLines: string[] = [
             `Companion: ${sheet.name}, a level ${sheet.level} ${sheet.speciesId} ${CLASSES[classId].name} (${sheet.backgroundId} background), growing to level ${target}.`,
             ...(roleWish
               ? [`The player wants this companion to grow into ${roleWish}. Follow this wish when choosing subclass, abilities, feats and spells.`]
@@ -119,7 +107,99 @@ export async function POST(request: Request) {
             `Subclass options (chosen at class level 3): ${subclasses.join("; ")}`,
             "Feats available instead of an Ability Score Improvement: Alert, Savage Attacker, Grappler (Strength or Dexterity 13+).",
             "Fighting Style, Epic Boon and spell names must be real SRD names; anything unavailable is ignored.",
-          ].join("\n"),
+  ];
+  const client = new Anthropic({ apiKey });
+
+  // Suggest mode: ask up to two follow-up questions, then recommend a subclass. Nothing is saved.
+  if (input.mode === "suggest") {
+    const answers = Array.isArray(input.answers)
+      ? (input.answers as unknown[])
+          .filter((x): x is { question: string; answer: string } => {
+            const o = x as Record<string, unknown>;
+            return !!o && typeof o.question === "string" && typeof o.answer === "string";
+          })
+          .slice(0, 2)
+          .map((x) => ({ question: x.question.slice(0, 200), answer: x.answer.slice(0, 200) }))
+      : [];
+    const mustRecommend = answers.length >= 2;
+    const tools: Anthropic.Tool[] = [
+      {
+        name: "ask_player",
+        description: "Ask the player one short multiple-choice question that helps decide between the subclass options.",
+        input_schema: {
+          type: "object",
+          properties: {
+            question: { type: "string" },
+            options: { type: "array", items: { type: "string" }, description: "Two or three short answers." },
+          },
+          required: ["question", "options"],
+        },
+      },
+      {
+        name: "recommend_subclass",
+        description: "Recommend the best subclass for this companion and how they grow.",
+        input_schema: {
+          type: "object",
+          properties: {
+            subclass: { type: "string", description: "Exactly one of the subclass options." },
+            reason: { type: "string", description: "One or two plain sentences on why it fits the player's answers." },
+            ability_priority: { type: "array", items: { type: "string", enum: ["str", "dex", "con", "int", "wis", "cha"] } },
+            feats: { type: "array", items: { type: "string" } },
+            fighting_style: { type: "string" },
+            epic_boon: { type: "string" },
+            spells: { type: "array", items: { type: "string" } },
+            note: { type: "string" },
+          },
+          required: ["subclass", "reason", "ability_priority"],
+        },
+      },
+    ];
+    const history = answers.map((x) => `Question: ${x.question}\nPlayer answered: ${x.answer}`).join("\n");
+    try {
+      const response = await client.messages.create({
+        model: MODEL,
+        max_tokens: 700,
+        system:
+          "You are the Dungeon Master helping the player choose a subclass for their companion (D&D 5e 2024 SRD). Use the player's wishes and the companion's temperament. Ask at most two short follow-up questions that tell the subclass options apart, then recommend one subclass. Always call the companion by name (never "your companion"), in both the questions and the reason, because the player may have several companions. Reply only by calling a tool.",
+        messages: [{ role: "user", content: [...profileLines, history].filter(Boolean).join("\n") }],
+        tools: mustRecommend ? tools.filter((t) => t.name === "recommend_subclass") : tools,
+        tool_choice: mustRecommend ? { type: "tool", name: "recommend_subclass" } : { type: "any" },
+      });
+      const use = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+      if (use?.name === "ask_player") {
+        const o = use.input as { question?: unknown; options?: unknown };
+        const options = strings(o.options, 3);
+        if (typeof o.question === "string" && options.length >= 2) {
+          return NextResponse.json({ type: "question", question: o.question.slice(0, 200), options });
+        }
+      }
+      if (use?.name === "recommend_subclass") {
+        const o = use.input as Record<string, unknown>;
+        const subclass = typeof o.subclass === "string" && subclasses.includes(o.subclass) ? o.subclass : subclasses[0];
+        const reason = typeof o.reason === "string" ? o.reason.slice(0, 400) : "";
+        return NextResponse.json({ type: "recommend", subclass, reason, prefs: { ...o, subclass } });
+      }
+    } catch (e) {
+      console.error("Companion subclass suggestion error", e);
+    }
+    return NextResponse.json({ type: "recommend", subclass: subclasses[0], reason: "", prefs: { ability_priority: [], subclass: subclasses[0] } });
+  }
+
+  let prefs: ProgressionPrefs = {};
+  let note = "";
+  if (input.prefs && typeof input.prefs === "object") {
+    // The player already confirmed a recommendation; apply it without asking the AI again
+    ({ prefs, note } = readPrefs(input.prefs));
+  } else try {
+    const response = await client.messages.create({
+      model: MODEL,
+      max_tokens: 700,
+      system:
+        "You are the Dungeon Master deciding how a companion character grows as they gain levels (D&D 5e 2024 SRD). Choose what fits their temperament, background and backstory. Reply only by calling choose_progression.",
+      messages: [
+        {
+          role: "user",
+          content: profileLines.join("\n"),
         },
       ],
       tools: [

@@ -19,3 +19,8 @@ export function subclassFeaturesAt(subclass: string | undefined, classLevel: num
 export function subclassFeaturesLoaded(subclass: string): boolean {
   return (SUBCLASSES[subclass] ?? []).length > 0;
 }
+
+/** Every known feature of a subclass, lowest level first. */
+export function subclassFeatureList(subclass: string): SubclassFeature[] {
+  return [...(SUBCLASSES[subclass] ?? [])].sort((a, b) => a.level - b.level);
+}
