@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Campaign, CampaignMessage, Companion } from "@/lib/campaign";
-import { CLASSES } from "@/lib/srd-data";
-import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { getClassLevels } from "@/lib/leveling";
 
 interface Props {
@@ -20,8 +18,6 @@ interface Props {
 export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  /** Companion whose subclass the player is being asked about. */
-  const [asking, setAsking] = useState<string | null>(null);
   const target = campaign.character_sheet.level;
   const behind = (campaign.notes.companions ?? []).filter((c) => c.inParty && c.sheet.level < target);
 
@@ -31,13 +27,7 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
     return c.sheet.level < 3 && target >= 3 && !first.subclass;
   }
 
-  function subclassNames(c: Companion): string[] {
-    const classId = getClassLevels(c.sheet)[0].classId;
-    return [CLASSES[classId].srdSubclass, ...customSubclassesFor(classId).map((x) => x.name)];
-  }
-
   async function dmChooses(companionId: string, subclass?: string) {
-    setAsking(null);
     setBusy(companionId);
     setError("");
     try {
@@ -64,8 +54,8 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
       <div className="max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-2xl border-2 border-amber-400 bg-neutral-950 p-4 text-neutral-100 shadow-2xl">
         <h2 className="mb-1 text-lg font-bold text-amber-100">Companions can level up</h2>
         <p className="mb-3 text-sm text-neutral-400">
-          Let the Dungeon Master choose how each companion grows, based on their temperament and background, or choose
-          for them yourself.
+          Choose how each companion grows yourself (Manual), or let it happen automatically based on their
+          temperament and background (Automatic).
         </p>
         {behind.length === 0 && <p className="text-sm text-neutral-300">All your companions are at your level.</p>}
         <ul className="space-y-3">
@@ -76,51 +66,30 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
                 Level {c.sheet.level} to {target}
                 {c.temperament ? ` · ${c.temperament}` : ""}
               </div>
+              {needsSubclass(c) && (
+                <p className="mb-2 text-sm text-neutral-200">
+                  {c.sheet.name} reaches level 3 and must choose a subclass, their path. How would you like it to be
+                  chosen?
+                </p>
+              )}
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => (needsSubclass(c) ? setAsking(c.id) : dmChooses(c.id))}
-                  className="flex-1 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950 disabled:opacity-50"
-                >
-                  {busy === c.id ? "Choosing..." : "DM chooses"}
-                </button>
                 <button
                   type="button"
                   disabled={busy !== null}
                   onClick={() => onChoose(c.id)}
                   className="flex-1 rounded-lg border border-neutral-600 px-3 py-2 text-sm disabled:opacity-50"
                 >
-                  I&apos;ll choose
+                  Manual
+                </button>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => dmChooses(c.id)}
+                  className="flex-1 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950 disabled:opacity-50"
+                >
+                  {busy === c.id ? "Choosing..." : "Automatic"}
                 </button>
               </div>
-              {asking === c.id && (
-                <div className="mt-3 rounded-lg border border-amber-500/60 bg-neutral-900 p-3">
-                  <p className="mb-2 text-sm text-neutral-200">
-                    {c.sheet.name} reaches level 3 and must choose a subclass, their path. Pick it yourself, or let the
-                    Dungeon Master decide.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {subclassNames(c).map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => dmChooses(c.id, name)}
-                        className="rounded-full border border-neutral-600 px-3 py-1.5 text-sm hover:border-amber-400"
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => dmChooses(c.id)}
-                    className="mt-2 w-full rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950"
-                  >
-                    Let the DM decide
-                  </button>
-                </div>
-              )}
             </li>
           ))}
         </ul>
