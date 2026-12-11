@@ -45,7 +45,10 @@ function withMessageCache(messages: Anthropic.MessageParam[]): Anthropic.Message
   if (!last || last.role !== "user") return out;
   const blocks: Anthropic.ContentBlockParam[] =
     typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...last.content];
-  const i = blocks.length - 1;
+  let i = blocks.length - 1;
+  // The hidden dice pool changes every turn, so the cache breakpoint goes on the block before it
+  const lastBlock = blocks[i] as { type: string; text?: string };
+  if (i > 0 && lastBlock.type === "text" && lastBlock.text?.startsWith(POOL_MARKER)) i -= 1;
   blocks[i] = { ...blocks[i], cache_control: { type: "ephemeral" } } as Anthropic.ContentBlockParam;
   out[out.length - 1] = { ...last, content: blocks };
   return out;
@@ -55,7 +58,7 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "roll_dice",
     description:
-      "Roll dice for the game. Use this for every attack, check, save, damage roll, and initiative roll. Never invent roll results.",
+      "Roll dice for the game. Fallback only: take dice from the hidden dice pool in the player message first, and use this tool only when the pool has run out of the die you need. Never invent roll results.",
     input_schema: {
       type: "object",
       properties: {
@@ -402,6 +405,44 @@ const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
+/* ------------------------------------------------------------------ */
+/* Pre-rolled dice                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Start of the hidden block of dice added to the player's message each turn. */
+const POOL_MARKER = "[HIDDEN DICE POOL";
+
+type DicePool = Record<number, number[]>;
+const POOL_SIDES = [20, 4, 6, 8, 10, 12, 100];
+
+/** Rolls a batch of dice before the AI is called, so it does not have to stop and ask for each roll. */
+function buildPool(partySize: number, combat: boolean): DicePool {
+  const counts: Record<number, number> = combat
+    ? { 20: 14 + 5 * Math.min(Math.max(partySize, 1), 6), 4: 6, 6: 14, 8: 10, 10: 8, 12: 8, 100: 2 }
+    : { 20: 6, 4: 3, 6: 4, 8: 3, 10: 3, 12: 3, 100: 1 };
+  const pool: DicePool = {};
+  for (const sides of POOL_SIDES) {
+    pool[sides] = Array.from({ length: counts[sides] }, () => randomInt(1, sides + 1));
+  }
+  return pool;
+}
+
+/** The pool as the AI sees it (never shown to the player). */
+function poolText(pool: DicePool): string {
+  const lines = POOL_SIDES.map(
+    (sides) => `d${sides}: ${pool[sides].map((v, i) => `${i + 1}=${v}`).join(" ")}`,
+  );
+  return `${POOL_MARKER} for this turn. Never quote or mention it to the player. Use each numbered die at most once.]\n${lines.join("\n")}`;
+}
+
+/** True when the turn looks like it may involve a fight, so a bigger pool is rolled. */
+function looksLikeCombat(...texts: string[]): boolean {
+  const text = texts.join(" ").slice(-2500);
+  return /\b(attack|fight|battle|combat|initiative|ambush|strike|swing|shoot|slash|stab|duel|enemy|enemies|foe|foes|round|bandit|goblin|orc|wolf|monster|raid|skeleton|zombie|bugbear|kobold|spider|cultist|undead|draw (?:my|your|his|her) (?:sword|bow|weapon)|cast)/i.test(
+    text,
+  );
+}
+
 /** Marks where a roll starts and ends inside stored narration, so the page can style it. */
 const ROLL_OPEN = "\u27E6";
 const ROLL_CLOSE = "\u27E7";
@@ -478,10 +519,62 @@ function rollDice(input: unknown, token: string): RollOutcome {
   };
 }
 
-/** Swaps {{roll:N}} tokens in the narration for the real rolls, and returns the rolls that were never used. */
-function insertRolls(narration: string, rolls: string[]): { text: string; unused: string[] } {
+/** Turns the AI's pool-roll token into the roll the player sees, using the real dice and adding the total itself. */
+function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: DicePool, taken: Record<number, Set<number>>): string {
+  const spec = /^d(\d{1,3})\s*:\s*([\d,\s]+?)(?:\s+(adv|dis|advantage|disadvantage))?\s*$/i.exec(diceSpec.trim());
+  const cleanLabel = label.replace(/[⟦⟧|]/g, "").trim().slice(0, 120) || "Roll";
+  if (!spec) return "";
+  const sides = Number(spec[1]);
+  const list = pool[sides];
+  const wanted = spec[2]
+    .split(",")
+    .map((x) => Number(x.trim()))
+    .filter((n) => Number.isInteger(n))
+    .slice(0, 20);
+  if (!list || wanted.length === 0) return "";
+  const used = (taken[sides] ??= new Set<number>());
+
+  // Each die comes from the pool. If the AI named one that is already used or missing, take the next free one instead.
+  const dice = wanted.map((n) => {
+    let idx = n - 1;
+    if (idx < 0 || idx >= list.length || used.has(idx)) idx = list.findIndex((_v, k) => !used.has(k));
+    if (idx < 0) return randomInt(1, sides + 1);
+    used.add(idx);
+    return list[idx];
+  });
+
+  const parts = modSpec
+    .split(",")
+    .map((m) => /^\s*([^+-]*?)\s*([+-])\s*(\d{1,3})\s*$/.exec(m))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => ({ source: m[1].replace(/[⟦⟧]/g, "").slice(0, 24), value: (m[2] === "-" ? -1 : 1) * Number(m[3]) }))
+    .filter((m) => m.value !== 0)
+    .slice(0, 8);
+  const modifier = parts.reduce((t, m) => t + m.value, 0);
+  const shownMod = parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("");
+
+  const mode = spec[3]?.toLowerCase().startsWith("adv") ? "advantage" : spec[3] ? "disadvantage" : "normal";
+  if (mode !== "normal" && sides === 20 && dice.length >= 2) {
+    const [a, b] = dice;
+    const kept = mode === "advantage" ? Math.max(a, b) : Math.min(a, b);
+    const total = kept + modifier;
+    return `${ROLL_OPEN}${cleanLabel}: ${kept}/20${shownMod}${shownMod ? `=${total}` : ""} (${mode}: ${a}/20, ${b}/20)${ROLL_CLOSE}`;
+  }
+  const total = dice.reduce((x, y) => x + y, 0) + modifier;
+  const shown = dice.length === 1 ? `${dice[0]}/${sides}` : `(${dice.map((d) => `${d}/${sides}`).join("+")})`;
+  return `${ROLL_OPEN}${cleanLabel}: ${shown}${shownMod}${shownMod || dice.length > 1 ? `=${total}` : ""}${ROLL_CLOSE}`;
+}
+
+/** Swaps roll tokens in the narration for the real rolls, and returns the rolls that were never used. */
+function insertRolls(narration: string, rolls: string[], pool: DicePool): { text: string; unused: string[] } {
   const used = new Set<number>();
-  const text = narration.replace(/\{\{\s*roll:(\d+)\s*\}\}/gi, (_m, n: string) => {
+  const taken: Record<number, Set<number>> = {};
+  // Pool rolls: {{r|Label|d20:3|STR+3,Prof+2}}
+  const withPool = narration.replace(/\{\{\s*r\s*\|([^|}]*)\|([^|}]*)\|([^}]*)\}\}/gi, (_m, label: string, dice: string, mods: string) =>
+    renderPoolRoll(label, dice, mods, pool, taken),
+  );
+  // Rolls made with the dice tool: {{roll:N}}
+  const text = withPool.replace(/\{\{\s*roll:(\d+)\s*\}\}/gi, (_m, n: string) => {
     const index = Number(n) - 1;
     if (index >= 0 && index < rolls.length) {
       used.add(index);
@@ -645,12 +738,22 @@ export async function POST(request: Request) {
   const history = [...recent];
   while (history.length > 0 && history[0].role === "dm") history.shift();
 
+  // Roll the dice for this turn up front (a bigger batch when a fight is likely)
+  const partySize = 1 + (campaign.notes.companions?.length ?? 0);
+  const pool = buildPool(partySize, looksLikeCombat(playerText, campaign.last_narration ?? ""));
+
   const conversation: Anthropic.MessageParam[] = [
     ...history.map<Anthropic.MessageParam>((m) => ({
       role: m.role === "player" ? "user" : "assistant",
       content: stripCostLine(m.content).replace(/[\u27E6\u27E7]/g, ""),
     })),
-    { role: "user", content: playerText + redoNote },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: playerText + redoNote },
+        { type: "text", text: poolText(pool) },
+      ],
+    },
   ];
 
   // 6. Ask the AI Dungeon Master (it may roll dice first)
@@ -754,7 +857,7 @@ export async function POST(request: Request) {
   );
   if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
 
-  const inserted = insertRolls(turn.narration, rolls);
+  const inserted = insertRolls(turn.narration, rolls, pool);
   turn.narration = inserted.text;
 
   // Keep a copy of how things stood before this turn, so the player can redo it.
