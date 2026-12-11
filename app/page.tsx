@@ -40,7 +40,7 @@ export default function Home() {
               COMING SOON
             </span>
           </span>
-          <span className="text-sm leading-snug text-neutral-400">Take to the sky as a dragon character, growing from a hatchling into a great wyrm.</span>
+          <span className="text-sm leading-snug text-neutral-400">Take to the sky as a dragon character, growing from a hatchling into an ancient dragon.</span>
         </div>
       </section>
       <AccountPanel />
