@@ -5,6 +5,7 @@ import { partyLoad, type ItemLine } from "@/lib/encumbrance";
 import { rarityRank, rarityTextClass } from "@/lib/item-info";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { MASTERY_TEXT, masteryWeapon, type MasteryProperty } from "@/lib/weapon-mastery";
 
 interface Props {
   campaign: Campaign;
@@ -55,18 +56,43 @@ function weightText(l: ItemLine): string {
   return lb(l.total);
 }
 
+const MASTERY_ORDER: MasteryProperty[] = ["Cleave", "Graze", "Nick", "Push", "Sap", "Slow", "Topple", "Vex"];
+
+/** Item stats text, with "Mastery: Sap" shown as an underlined link to that property in the Weapon Masteries list. */
+function StatsText({ text, onMastery }: { text: string; onMastery: (p: MasteryProperty) => void }) {
+  const m = text.match(/^([\s\S]*Mastery: )(Cleave|Graze|Nick|Push|Sap|Slow|Topple|Vex)([\s\S]*)$/);
+  if (!m) return <>{text}</>;
+  const prop = m[2] as MasteryProperty;
+  return (
+    <>
+      {m[1]}
+      <button
+        type="button"
+        onClick={() => onMastery(prop)}
+        className="font-semibold text-amber-200 underline underline-offset-2"
+        title={`See what ${prop} does`}
+      >
+        {prop}
+      </button>
+      {m[3]}
+    </>
+  );
+}
+
 function ItemTable({
   lines,
   sort,
   onSort,
   onToggleSale,
   onPick,
+  onMastery,
 }: {
   lines: ItemLine[];
   sort: SortState;
   onSort: (key: SortKey) => void;
   onToggleSale: (line: ItemLine) => void;
   onPick: (name: string) => void;
+  onMastery: (p: MasteryProperty) => void;
 }) {
   if (lines.length === 0) return <p className="text-sm text-neutral-500">Nothing carried.</p>;
   const rows = sortLines(lines, sort);
@@ -112,7 +138,11 @@ function ItemTable({
                 </span>
               )}
               {l.storedIn ? <span className="text-neutral-500"> (in {l.storedIn})</span> : null}
-              {l.stats && <span className="mt-0.5 block text-xs text-neutral-300">{l.stats}</span>}
+              {l.stats && (
+                <span className="mt-0.5 block text-xs text-neutral-300">
+                  <StatsText text={l.stats} onMastery={onMastery} />
+                </span>
+              )}
               {l.details && <span className="mt-0.5 block text-xs text-neutral-400">{l.details}</span>}
             </span>
             <span className="text-xs text-neutral-400">{l.category}</span>
@@ -177,6 +207,18 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   const [sort, setSort] = useState<SortState>({ key: "name", desc: false });
   const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false }));
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [flash, setFlash] = useState<MasteryProperty | null>(null);
+
+  /** Scrolls down to a mastery property in the Weapon Masteries list and highlights it. */
+  function goMastery(p: MasteryProperty) {
+    setFlash(p);
+    document.getElementById(`mastery-${p}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  const mine = new Map<MasteryProperty, string[]>();
+  for (const n of campaign.character_sheet.weaponMasteries ?? []) {
+    const wp = masteryWeapon(n);
+    if (wp) mine.set(wp.mastery, [...(mine.get(wp.mastery) ?? []), wp.name]);
+  }
   const companions = (campaign.notes.companions ?? []).filter((c) => c.inParty);
   const party = [
     { name: campaign.character_sheet.name, sheet: campaign.character_sheet },
@@ -299,7 +341,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             {c.stored > c.holds && (
               <p className="mb-2 text-sm text-red-300">Over its limit: an overloaded magic bag can burst.</p>
             )}
-            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} />
+            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} />
           </section>
         ))}
 
@@ -311,7 +353,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
                 {lb(m.carried)} / {lb(m.capacity)} (STR {m.strength})
               </span>
             </div>
-            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} />
+            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} />
             {m.coinsWeight > 0 && (
               <p className="mt-2 flex justify-between text-sm text-neutral-300">
                 <span>Coins</span>
@@ -320,6 +362,22 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             )}
           </section>
         ))}
+        <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">Weapon Masteries</h3>
+          <ul className="space-y-1.5 text-sm text-neutral-300">
+            {MASTERY_ORDER.map((p) => (
+              <li
+                key={p}
+                id={`mastery-${p}`}
+                className={`rounded-lg p-2 ${flash === p ? "bg-amber-400/20 ring-1 ring-amber-400" : ""}`}
+              >
+                <span className="font-semibold text-amber-100">{p}</span>
+                {mine.has(p) && <span className="ml-2 text-xs text-emerald-300">Yours: {mine.get(p)!.join(", ")}</span>}
+                <span className="block text-xs text-neutral-400">{MASTERY_TEXT[p]}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
         {saveError && <p className="mb-3 text-sm text-red-300">{saveError}</p>}
         <p className="mb-2 text-xs text-neutral-500">
           Tick Sell on anything you want to sell. The Dungeon Master will offer to buy those items when you meet a merchant.

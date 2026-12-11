@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Campaign } from "@/lib/campaign";
 import {
   MASTERY_TEXT,
+  type MasteryProperty,
   activeMasteries,
   applyMastery,
   carriedWeapons,
@@ -79,6 +80,9 @@ export default function WeaponMasteryModal({ campaign, onClose, onDone }: Props)
     }
   }
 
+  const order: MasteryProperty[] = ["Cleave", "Graze", "Nick", "Push", "Sap", "Slow", "Topple", "Vex"];
+  const carriedBy = (p: MasteryProperty) => carriedWeapons(sheet).filter((x) => x.mastery === p).map((x) => x.name);
+
   const groups: { label: string; items: typeof options }[] = [
     { label: "Weapons you carry", items: options.filter((o) => carried.has(o.name)) },
     { label: "Simple weapons", items: options.filter((o) => o.category === "Simple" && !carried.has(o.name)) },
@@ -140,6 +144,24 @@ export default function WeaponMasteryModal({ campaign, onClose, onDone }: Props)
               </ul>
             </div>
           ))}
+
+        <div className="mb-3 rounded-xl border border-neutral-800 bg-neutral-900 p-3">
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-200">What each mastery does</h3>
+          <ul className="space-y-1.5">
+            {order.map((p) => {
+              const have = carriedBy(p);
+              return (
+                <li key={p} className="text-xs text-neutral-300">
+                  <span className="font-semibold text-amber-100">{p}</span>
+                  <span className={have.length > 0 ? "ml-2 text-emerald-300" : "ml-2 text-neutral-500"}>
+                    {have.length > 0 ? `You carry: ${have.join(", ")}` : "You carry no weapon with this"}
+                  </span>
+                  <span className="block text-neutral-400">{MASTERY_TEXT[p]}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
 
         {tooManyChanges && <p className="mt-3 text-xs text-red-300">You can change only one choice this time.</p>}
         {lockedOut && (
