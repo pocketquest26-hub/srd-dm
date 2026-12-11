@@ -47,7 +47,8 @@ export function rollRoomKind(level: number, partySize: number, roll: (max: numbe
   const d20 = roll(20) + 1;
   if (d20 <= 8) {
     const t = rollTier(roll);
-    return `Fight, ${t} (${fmt(partyBudget(level, partySize, t))} XP)`;
+    const guards = t === "Low" ? "" : ", guarding treasure that fits the level";
+    return `Fight, ${t} (${fmt(partyBudget(level, partySize, t))} XP)${guards}`;
   }
   if (d20 <= 12) {
     return roll(20) + 1 <= 1
@@ -71,7 +72,7 @@ export function encounterPromptLines(level: number, partySize: number, hasDungeo
   if (!hasDungeon) {
     const plan = Array.from({ length: 10 }, (_v, i) => `Room ${i + 2}: ${rollRoomKind(level, partySize)}`);
     lines.push(
-      `If you create a dungeon this turn, the game rolled what each room holds (a d20 per room; a fight then gets its own d20 for difficulty). The entrance is a quiet room with no fight. Then, for your rooms in order: ${plan.join("; ")}. Use the first rolls for as many rooms as you plan (6 to 12 in all), and make the last room the boss room, a High fight (${fmt(high)} XP). You choose which room gets which roll and where on the map it sits, but keep each room's rolled contents, and fill in the details (monsters, trap, puzzle, treasure) in its note.`,
+      `If you create a dungeon this turn, the game rolled what each room holds (a d20 per room; a fight then gets its own d20 for difficulty). The entrance is a quiet room with no fight. Then, for your rooms in order: ${plan.join("; ")}. Use the first rolls for as many rooms as you plan (6 to 12 in all), and make the last room the boss room, a High fight (${fmt(high)} XP) guarding the dungeon's best treasure. You choose which room gets which roll and where on the map it sits, but keep each room's rolled contents, and fill in the details (monsters, trap, puzzle, treasure) in its note.`,
     );
   }
   return lines;
