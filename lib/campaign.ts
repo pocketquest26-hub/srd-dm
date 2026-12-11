@@ -71,6 +71,27 @@ export interface CampaignNotes {
   companions?: Companion[];
   /** A home, camp, or other base with a Storage section. Kept by the game. */
   base?: BaseStash;
+  /** The dungeon blueprint the party is exploring right now. Kept by the game. */
+  dungeon?: Dungeon;
+}
+
+/** One room of a dungeon blueprint. */
+export interface DungeonRoom {
+  id: string;
+  name: string;
+  /** What is here: monsters, treasure, traps, features. Hidden from the player. */
+  note: string;
+  exits: string[];
+  visited?: boolean;
+  /** What has changed since the plan, such as "goblins dead" or "chest looted". */
+  state?: string;
+}
+
+/** A short plan of the dungeon being explored. */
+export interface Dungeon {
+  name: string;
+  rooms: DungeonRoom[];
+  current: string;
 }
 
 /** A base the party works out of, and the gear and coins kept there instead of carried. */

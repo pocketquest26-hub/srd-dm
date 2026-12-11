@@ -182,6 +182,45 @@ const TOOLS: Anthropic.Tool[] = [
             abandon: { type: "boolean", description: "Only if the base is lost for good; its contents return to the party." },
           },
         },
+        dungeon_changes: {
+          type: "object",
+          description:
+            "Use ONLY for a multi-room site the party is exploring: create the plan once when they commit to enter, then report moves and changes.",
+          properties: {
+            create: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                start: { type: "string", description: "Id of the entrance room." },
+                rooms: {
+                  type: "array",
+                  description: "6 to 12 rooms.",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string", description: "Short id such as r1." },
+                      name: { type: "string" },
+                      note: { type: "string", description: "One sentence under 240 characters: monsters, treasure, traps, features." },
+                      exits: { type: "array", items: { type: "string" }, description: "Ids of connected rooms." },
+                    },
+                    required: ["id", "name", "note", "exits"],
+                  },
+                },
+              },
+              required: ["name", "start", "rooms"],
+            },
+            move_to: { type: "string", description: "Id of the room the party has now entered." },
+            room_updates: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { id: { type: "string" }, state: { type: "string", description: "What changed, in a few words." } },
+                required: ["id", "state"],
+              },
+            },
+            finished: { type: "boolean", description: "True when the dungeon is cleared or the party leaves for good." },
+          },
+        },
         npc_updates: { type: "array", items: noteItem },
         npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },

@@ -14,6 +14,7 @@ import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/companions";
 import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
+import { applyDungeon } from "@/lib/dungeon";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -433,6 +434,10 @@ export function applyTurn(
     rand,
   );
   if (baseResult.base) notes.base = baseResult.base;
+
+  // Dungeon blueprint: kept between turns, updated as the party moves through it.
+  const dungeon = applyDungeon(campaign.notes.dungeon, report.dungeon_changes);
+  if (dungeon) notes.dungeon = dungeon;
 
   return { narration, currentScene, notes, sheet: baseResult.sheet };
 }
