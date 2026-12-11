@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import type { Campaign } from "@/lib/campaign";
+import { findSpell } from "@/lib/srd-spells";
 import type { SpellEntry, SpellLevel } from "@/lib/srd-data";
 
 const LEVEL_LABEL = (l: number) => (l === 0 ? "Cantrips" : `Level ${l} spells`);
 
 export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaign; onPickSpell: (name: string) => void }) {
   const sc = campaign.character_sheet.spellcasting;
+  const [open, setOpen] = useState<string | null>(null);
   if (!sc) return null;
 
   const levels = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -27,7 +30,7 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
             {slotLevels.map((l) => `L${l} ${sc.slots[l].total - sc.slots[l].expended}/${sc.slots[l].total}`).join(" · ")}
           </div>
         )}
-        <p className="mt-2 text-xs text-neutral-500">Tap a spell to put it in your message box.</p>
+        <p className="mt-2 text-xs text-neutral-500">Tap a spell to read what it does. Inside, you can put it in your message box.</p>
       </div>
 
       {levels.map((lvl) => {
@@ -43,17 +46,18 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                 const castable = prepared || ritualOnly;
                 const noSlots = castable && !ritualOnly && !hasSlotFor(lvl);
                 const disabled = !castable || noSlots;
+                const key = `${s.name}-${s.notes ?? ""}`;
+                const isOpen = open === key;
+                const info = isOpen ? findSpell(s.name) : undefined;
                 return (
-                  <li key={`${s.name}-${s.notes ?? ""}`}>
+                  <li key={key}>
                     <button
                       type="button"
-                      disabled={disabled}
-                      onClick={() => onPickSpell(ritualOnly ? `${s.name} (as a ritual)` : s.name)}
+                      aria-expanded={isOpen}
+                      onClick={() => setOpen(isOpen ? null : key)}
                       className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm ${
-                        disabled
-                          ? "border-neutral-800 text-neutral-600"
-                          : "border-neutral-700 text-neutral-100 hover:border-amber-400/70"
-                      }`}
+                        isOpen ? "border-amber-400/70 bg-amber-400/10" : "border-neutral-700 hover:border-amber-400/70"
+                      } ${disabled ? "text-neutral-500" : "text-neutral-100"}`}
                     >
                       <span>
                         {s.name}
@@ -62,8 +66,43 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                       </span>
                       <span className="ml-2 shrink-0 text-xs text-neutral-500">
                         {!castable ? "not prepared" : ritualOnly ? "ritual only" : noSlots ? "no slots left" : s.notes ?? ""}
+                        <span className="ml-2">{isOpen ? "▲" : "▼"}</span>
                       </span>
                     </button>
+                    {isOpen && (
+                      <div className="mt-1 rounded-lg border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-300">
+                        {info ? (
+                          <>
+                            <p className="text-xs text-neutral-400">
+                              {info.level === 0 ? `${info.school} cantrip` : `Level ${info.level} ${info.school}`}
+                              {info.ritual ? " (ritual)" : ""}
+                              {info.concentration ? " (concentration)" : ""}
+                            </p>
+                            <p className="mt-1 text-xs text-neutral-400">
+                              Casting time: {info.castingTime} · Range: {info.range} · Components: {info.components} · Duration:{" "}
+                              {info.duration}
+                            </p>
+                            <p className="mt-2 whitespace-pre-wrap leading-relaxed">{info.description}</p>
+                            {info.higherLevel && (
+                              <p className="mt-2 whitespace-pre-wrap leading-relaxed">
+                                <span className="font-semibold text-amber-200">Using a higher-level slot. </span>
+                                {info.higherLevel}
+                              </p>
+                            )}
+                          </>
+                        ) : (
+                          <p className="text-xs text-neutral-500">The description for this spell is not available.</p>
+                        )}
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => onPickSpell(ritualOnly ? `${s.name} (as a ritual)` : s.name)}
+                          className="mt-3 rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-bold text-neutral-950 disabled:opacity-40"
+                        >
+                          Put in my message box
+                        </button>
+                      </div>
+                    )}
                   </li>
                 );
               })}
