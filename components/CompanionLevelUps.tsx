@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { Campaign, CampaignMessage } from "@/lib/campaign";
+import type { Campaign, CampaignMessage, Companion } from "@/lib/campaign";
+import { CLASSES } from "@/lib/srd-data";
+import { customSubclassesFor } from "@/lib/custom-subclasses";
+import { getClassLevels } from "@/lib/leveling";
 
 interface Props {
   campaign: Campaign;
@@ -17,10 +20,24 @@ interface Props {
 export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  /** Companion whose subclass the player is being asked about. */
+  const [asking, setAsking] = useState<string | null>(null);
   const target = campaign.character_sheet.level;
   const behind = (campaign.notes.companions ?? []).filter((c) => c.inParty && c.sheet.level < target);
 
-  async function dmChooses(companionId: string) {
+  /** True when this level up passes level 3 and the companion has no subclass yet. */
+  function needsSubclass(c: Companion): boolean {
+    const first = getClassLevels(c.sheet)[0];
+    return c.sheet.level < 3 && target >= 3 && !first.subclass;
+  }
+
+  function subclassNames(c: Companion): string[] {
+    const classId = getClassLevels(c.sheet)[0].classId;
+    return [CLASSES[classId].srdSubclass, ...customSubclassesFor(classId).map((x) => x.name)];
+  }
+
+  async function dmChooses(companionId: string, subclass?: string) {
+    setAsking(null);
     setBusy(companionId);
     setError("");
     try {
@@ -30,7 +47,7 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
       const response = await fetch("/api/companion/levelup", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ campaignId: campaign.id, companionId }),
+        body: JSON.stringify({ campaignId: campaign.id, companionId, ...(subclass ? { subclass } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error ?? "The level up did not work. Please try again.");
@@ -63,7 +80,7 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
                 <button
                   type="button"
                   disabled={busy !== null}
-                  onClick={() => dmChooses(c.id)}
+                  onClick={() => (needsSubclass(c) ? setAsking(c.id) : dmChooses(c.id))}
                   className="flex-1 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950 disabled:opacity-50"
                 >
                   {busy === c.id ? "Choosing..." : "DM chooses"}
@@ -77,6 +94,33 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
                   I&apos;ll choose
                 </button>
               </div>
+              {asking === c.id && (
+                <div className="mt-3 rounded-lg border border-amber-500/60 bg-neutral-900 p-3">
+                  <p className="mb-2 text-sm text-neutral-200">
+                    {c.sheet.name} reaches level 3 and must choose a subclass, their path. Pick it yourself, or let the
+                    Dungeon Master decide.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {subclassNames(c).map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => dmChooses(c.id, name)}
+                        className="rounded-full border border-neutral-600 px-3 py-1.5 text-sm hover:border-amber-400"
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => dmChooses(c.id)}
+                    className="mt-2 w-full rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950"
+                  >
+                    Let the DM decide
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

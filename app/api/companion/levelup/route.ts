@@ -150,6 +150,10 @@ export async function POST(request: Request) {
     console.error("Companion level-up AI error", e);
   }
 
+  // The player may have picked the subclass themselves
+  const chosenSubclass = typeof input.subclass === "string" ? input.subclass.slice(0, 80) : "";
+  if (chosenSubclass && subclasses.includes(chosenSubclass)) prefs = { ...prefs, subclass: chosenSubclass };
+
   let result;
   try {
     result = levelCompanionTo(sheet, target, prefs);
