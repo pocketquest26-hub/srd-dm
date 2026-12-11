@@ -11,6 +11,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { ABILITY_KEYS, CLASSES, type AbilityKey } from "@/lib/srd-data";
 import { describeClassLevels, getClassLevels } from "@/lib/leveling";
+import { COMPANION_ROLES } from "@/lib/companion-roles";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { levelCompanionTo, type ProgressionPrefs } from "@/lib/companions";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
@@ -92,6 +93,8 @@ export async function POST(request: Request) {
   // Ask the AI which way this companion grows
   const classId = getClassLevels(sheet)[0].classId;
   const subclasses = [CLASSES[classId].srdSubclass, ...customSubclassesFor(classId).map((c) => c.name)];
+  const roleLabel = typeof input.role === "string" ? input.role : "";
+  const roleWish = COMPANION_ROLES[classId].find((r) => r.label === roleLabel)?.wish;
   const scores = ABILITY_KEYS.map((k) => `${k.toUpperCase()} ${sheet.abilities[k].score}`).join(", ");
   const client = new Anthropic({ apiKey });
   let prefs: ProgressionPrefs = {};
@@ -107,6 +110,9 @@ export async function POST(request: Request) {
           role: "user",
           content: [
             `Companion: ${sheet.name}, a level ${sheet.level} ${sheet.speciesId} ${CLASSES[classId].name} (${sheet.backgroundId} background), growing to level ${target}.`,
+            ...(roleWish
+              ? [`The player wants this companion to grow into ${roleWish}. Follow this wish when choosing subclass, abilities, feats and spells.`]
+              : []),
             `Temperament: ${companion.temperament || "unknown"}`,
             `Backstory: ${(sheet as { backstoryAndPersonality?: string }).backstoryAndPersonality ?? ""}`.slice(0, 1200),
             `Current scores: ${scores}`,

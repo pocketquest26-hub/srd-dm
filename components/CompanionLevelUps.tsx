@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Campaign, CampaignMessage, Companion } from "@/lib/campaign";
 import { getClassLevels } from "@/lib/leveling";
+import { COMPANION_ROLES } from "@/lib/companion-roles";
 
 interface Props {
   campaign: Campaign;
@@ -18,6 +19,8 @@ interface Props {
 export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  /** Companion whose role the player is being asked about (after choosing Automatic). */
+  const [asking, setAsking] = useState<string | null>(null);
   const target = campaign.character_sheet.level;
   const behind = (campaign.notes.companions ?? []).filter((c) => c.inParty && c.sheet.level < target);
 
@@ -27,7 +30,8 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
     return c.sheet.level < 3 && target >= 3 && !first.subclass;
   }
 
-  async function dmChooses(companionId: string, subclass?: string) {
+  async function dmChooses(companionId: string, role?: string) {
+    setAsking(null);
     setBusy(companionId);
     setError("");
     try {
@@ -37,7 +41,7 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
       const response = await fetch("/api/companion/levelup", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ campaignId: campaign.id, companionId, ...(subclass ? { subclass } : {}) }),
+        body: JSON.stringify({ campaignId: campaign.id, companionId, ...(role ? { role } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error ?? "The level up did not work. Please try again.");
@@ -84,12 +88,40 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
                 <button
                   type="button"
                   disabled={busy !== null}
-                  onClick={() => dmChooses(c.id)}
+                  onClick={() => setAsking(asking === c.id ? null : c.id)}
                   className="flex-1 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-neutral-950 disabled:opacity-50"
                 >
                   {busy === c.id ? "Choosing..." : "Automatic"}
                 </button>
               </div>
+              {asking === c.id && (
+                <div className="mt-3 rounded-lg border border-amber-500/60 bg-neutral-900 p-3">
+                  <p className="mb-2 text-sm text-neutral-200">
+                    What role should {c.sheet.name} play in combat and exploration?
+                  </p>
+                  <div className="grid gap-2">
+                    {COMPANION_ROLES[getClassLevels(c.sheet)[0].classId].map((r) => (
+                      <button
+                        key={r.label}
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => dmChooses(c.id, r.label)}
+                        className="rounded-lg border border-neutral-600 px-3 py-2 text-left text-sm hover:border-amber-400 disabled:opacity-50"
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => dmChooses(c.id)}
+                      className="rounded-lg border border-neutral-700 px-3 py-2 text-left text-sm text-neutral-300 disabled:opacity-50"
+                    >
+                      No preference, surprise me
+                    </button>
+                  </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>
