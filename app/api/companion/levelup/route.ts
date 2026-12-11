@@ -160,7 +160,7 @@ export async function POST(request: Request) {
         model: MODEL,
         max_tokens: 700,
         system:
-          "You are the Dungeon Master helping the player choose a subclass for their companion (D&D 5e 2024 SRD). Use the player's wishes and the companion's temperament. Ask at most two short follow-up questions that tell the subclass options apart, then recommend one subclass. Always call the companion by name (never "your companion"), in both the questions and the reason, because the player may have several companions. Reply only by calling a tool.",
+          "You are the Dungeon Master helping the player choose a subclass for their companion (D&D 5e 2024 SRD). Use the player's wishes and the companion's temperament. Ask at most two short follow-up questions that tell the subclass options apart, then recommend one subclass. Always call the companion by name (never the generic words your companion), in both the questions and the reason, because the player may have several companions. Reply only by calling a tool.",
         messages: [{ role: "user", content: [...profileLines, history].filter(Boolean).join("\n") }],
         tools: mustRecommend ? tools.filter((t) => t.name === "recommend_subclass") : tools,
         tool_choice: mustRecommend ? { type: "tool", name: "recommend_subclass" } : { type: "any" },
