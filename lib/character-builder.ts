@@ -205,7 +205,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     features: [
       { name: "Rage", description: "Enter a Rage as a Bonus Action for extra melee damage and resistance to weapon damage." },
       { name: "Unarmored Defense", description: "Without armor, AC is 10 + Dexterity modifier + Constitution modifier (a shield is allowed)." },
-      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. (Weapon choices come in a later phase.)" },
+      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. You choose your weapons from the Weapon Mastery window, and you can change one choice after a Long Rest." },
     ],
   },
   bard: {
@@ -247,7 +247,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     features: [
       { name: "Fighting Style", description: "Choose a Fighting Style feat. (Choice comes in a later phase.)" },
       { name: "Second Wind", description: "Use a Bonus Action to regain Hit Points." },
-      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. (Weapon choices come in a later phase.)" },
+      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. You choose your weapons from the Weapon Mastery window, and you can change one choice after a Long Rest." },
     ],
   },
   monk: {
@@ -258,6 +258,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     unarmoredDefense: "wis",
     features: [
       { name: "Martial Arts", description: "Fight with unarmed strikes and Monk weapons using Dexterity, with a bonus unarmed strike." },
+      { name: "Weapon Mastery", description: "PocketQuest: master 2 Monk weapons (Simple melee weapons, or Martial melee weapons with the Light property) and use their mastery effects on your Unarmed Strikes. You can change one choice after a Long Rest." },
       { name: "Unarmored Defense", description: "Without armor or a shield, AC is 10 + Dexterity modifier + Wisdom modifier." },
     ],
   },
@@ -269,7 +270,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     features: [
       { name: "Lay On Hands", description: "A pool of healing you can spend by touch." },
       { name: "Spellcasting", description: "Cast Paladin spells using Charisma." },
-      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. (Weapon choices come in a later phase.)" },
+      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. You choose your weapons from the Weapon Mastery window, and you can change one choice after a Long Rest." },
     ],
   },
   ranger: {
@@ -280,7 +281,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
     features: [
       { name: "Spellcasting", description: "Cast Ranger spells using Wisdom." },
       { name: "Favored Enemy", description: "Hunter's Mark is always prepared and can be cast a limited number of times without a slot." },
-      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. (Weapon choices come in a later phase.)" },
+      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. You choose your weapons from the Weapon Mastery window, and you can change one choice after a Long Rest." },
     ],
   },
   rogue: {
@@ -292,7 +293,7 @@ export const CLASS_EXTRA: Record<ClassId, ClassExtra> = {
       { name: "Expertise", description: "Double your proficiency bonus for two chosen skills. (Choice comes in a later phase.)" },
       { name: "Sneak Attack", description: "Extra damage once per turn when you hit with advantage or an ally is next to the target." },
       { name: "Thieves' Cant", description: "You know the secret language of rogues." },
-      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. (Weapon choices come in a later phase.)" },
+      { name: "Weapon Mastery", description: "Use the mastery properties of weapons you have chosen. You choose your weapons from the Weapon Mastery window, and you can change one choice after a Long Rest." },
     ],
   },
   sorcerer: {

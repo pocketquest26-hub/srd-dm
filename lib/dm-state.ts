@@ -11,6 +11,7 @@ import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
 import { findResource, resourcesFor } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
+import { offerMasterySwap } from "@/lib/weapon-mastery";
 import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/companions";
 import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
@@ -277,6 +278,9 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     // Chances to change prepared spells (the player does this on the sheet)
     next.spellPrep = mergePrep(next.spellPrep, prepChancesAfterRest(next, long ? "long" : "short"));
     if (next.spellPrep.length === 0) delete next.spellPrep;
+
+    // After a Long Rest the player may change one Weapon Mastery choice
+    if (long) offerMasterySwap(next);
 
     if (long) {
       // Human Resourceful: Heroic Inspiration after every Long Rest

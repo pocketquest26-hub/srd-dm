@@ -7,6 +7,8 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import LevelUpModal from "@/components/LevelUpModal";
 import SpellPrepModal from "@/components/SpellPrepModal";
+import WeaponMasteryModal from "@/components/WeaponMasteryModal";
+import { masteryPickNeeded } from "@/lib/weapon-mastery";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
@@ -86,6 +88,8 @@ export default function AdventurePage() {
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
+  const [showMastery, setShowMastery] = useState(false);
+  const masteryAsked = useRef<string | null>(null);
   const [input, setInput] = useState("");
   const mirrorRef = useRef<HTMLDivElement | null>(null);
 
@@ -97,6 +101,17 @@ export default function AdventurePage() {
     if (canLevelUp(campaign.character_sheet) && laterAtLevel !== level) setShowLevelPrompt(true);
     else setShowLevelPrompt(false);
   }, [campaign, showLevelUp, levelingCompanion, laterAtLevel]);
+  // Weapon Mastery: open the picker when a choice is waiting (new character, level gained, or a Long Rest just finished)
+  useEffect(() => {
+    if (!campaign || showLevelUp || levelingCompanion) return;
+    const s = campaign.character_sheet;
+    const waiting = s.masterySwap ? "swap" : masteryPickNeeded(s) ? `pick:${(s.weaponMasteries ?? []).join(",")}:${s.level}` : null;
+    if (!waiting) masteryAsked.current = null;
+    if (waiting && masteryAsked.current !== waiting) {
+      masteryAsked.current = waiting;
+      setShowMastery(true);
+    }
+  }, [campaign, showLevelUp, levelingCompanion]);
   const [sending, setSending] = useState(false);
   const [redoOpen, setRedoOpen] = useState(false);
   const [redoReason, setRedoReason] = useState("");
@@ -359,6 +374,15 @@ export default function AdventurePage() {
             Level {sheet.level} ({describeClassLevels(getClassLevels(sheet))}) / XP {sheet.xp}
             {nextXp !== null ? ` of ${nextXp}` : ""}
           </span>
+          {(sheet.masterySwap || masteryPickNeeded(sheet)) && (
+            <button
+              type="button"
+              onClick={() => setShowMastery(true)}
+              className="shrink-0 animate-pulse rounded-lg border border-amber-400 px-3 py-1 text-xs font-bold text-amber-100"
+            >
+              Weapon Mastery
+            </button>
+          )}
           {(sheet.spellPrep?.length ?? 0) > 0 && (
             <button
               type="button"
@@ -559,6 +583,13 @@ export default function AdventurePage() {
             setShowSheet(false);
             setShowCompanionLevels(true);
           }}
+        />
+      )}
+      {showMastery && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
+        <WeaponMasteryModal
+          campaign={campaign}
+          onClose={() => setShowMastery(false)}
+          onDone={(updated) => setCampaign(updated)}
         />
       )}
       {showPrep && (sheet.spellPrep?.length ?? 0) > 0 && (

@@ -33,6 +33,8 @@ export type PlaySheet = SavedSheet & {
   resourceUsed?: Record<string, number>;
   /** Waiting chances to change prepared spells. */
   spellPrep?: PrepChance[];
+  /** True after a Long Rest: the player may change one Weapon Mastery choice. */
+  masterySwap?: boolean;
   /** Up to 3 named sets of gear (for example Explore, Ranged, Melee) that can be switched in one action. */
   loadouts?: Loadout[];
   /** Name of the set currently in use. */
