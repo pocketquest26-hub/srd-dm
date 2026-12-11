@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ContinueQuest from "@/components/ContinueQuest";
 import AccountPanel from "@/components/AccountPanel";
+import { SPECIES, SPECIES_IDS } from "@/lib/srd-data";
 
 export default function Home() {
   return (
@@ -15,7 +16,7 @@ export default function Home() {
         >
           <span className="text-xl font-bold text-amber-100">Classic Species</span>
           <span className="text-sm leading-snug text-stone-300">
-            Play one of the SRD species, such as human, elf, dwarf or tiefling.
+            {SPECIES_IDS.map((id) => SPECIES[id].name).join(", ")}
           </span>
         </Link>
         <Link
