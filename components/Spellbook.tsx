@@ -30,7 +30,7 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
             {slotLevels.map((l) => `L${l} ${sc.slots[l].total - sc.slots[l].expended}/${sc.slots[l].total}`).join(" · ")}
           </div>
         )}
-        <p className="mt-2 text-xs text-neutral-500">Tap a spell to read what it does. Press Cast to put it in your message box as an action.</p>
+        <p className="mt-2 text-xs text-neutral-500">Tap a spell to read what it does.</p>
       </div>
 
       {levels.map((lvl) => {
