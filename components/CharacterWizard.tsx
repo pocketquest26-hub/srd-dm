@@ -466,7 +466,7 @@ function HybridPicker({ state, patch }: StepProps) {
         </p>
         <p className="mt-2 text-xs text-neutral-400">
           Rules: only one defensive trait that costs 2 or more points, and only one damage rider
-          applies to each hit. Traits that need another trait say so.
+          applies to each hit.
         </p>
       </Panel>
 
