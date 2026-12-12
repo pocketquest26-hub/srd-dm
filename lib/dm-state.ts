@@ -402,6 +402,9 @@ export function applyTurn(
     events: appendEvents(campaign.notes.events ?? [], report.event_log),
     clock,
   };
+  // The AI's private memory of the story so far (keeps the old one when it sends none).
+  const recap = text(report.story_recap, 1600) || campaign.notes.recap;
+  if (recap) notes.recap = recap;
   const party = applyParty(
     campaign.notes.companions ?? [],
     report.party_changes,

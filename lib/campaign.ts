@@ -67,6 +67,8 @@ export interface CampaignNotes {
   npcs: NoteEntry[];
   items: NoteEntry[];
   events: NoteEntry[];
+  /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
+  recap?: string;
   /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
   clock?: WorldClock;
   /** Characters travelling with the player. Their sheets are built by the game. */

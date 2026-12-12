@@ -11,7 +11,7 @@ import { createClient } from "@supabase/supabase-js";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { applyTurn } from "@/lib/dm-state";
-import { buildSystemBlocks } from "@/lib/dm-prompt";
+import { buildSystemBlocks, buildStateText, STATE_MARKER } from "@/lib/dm-prompt";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
 import { fingerprint, makeSnapshot } from "@/lib/undo";
 import { judgeRedo, MAX_REDO_CHECKS } from "@/lib/redo-check";
@@ -21,7 +21,9 @@ export const maxDuration = 60;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const MAX_MESSAGE_LENGTH = 1500;
-const HISTORY_LIMIT = 14; // most recent stored messages sent to the AI
+const HISTORY_LIMIT = 14; // most recent stored messages sent to the AI until the DM has written its first recap
+const HISTORY_KEEP_MIN = 6; // with a recap: always send at least this many recent messages...
+const HISTORY_CHUNK = 6; // ...and drop older ones in blocks of this size, so the sent history stays identical for several turns (and stays cached)
 const MAX_STEPS = 8; // dice rolls plus the final report
 const DAILY_PLAYER_MESSAGE_CAP = 300;
 
@@ -47,8 +49,12 @@ function withMessageCache(messages: Anthropic.MessageParam[]): Anthropic.Message
     typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...last.content];
   let i = blocks.length - 1;
   // The hidden dice pool changes every turn, so the cache breakpoint goes on the block before it
-  const lastBlock = blocks[i] as { type: string; text?: string };
-  if (i > 0 && lastBlock.type === "text" && lastBlock.text?.startsWith(POOL_MARKER)) i -= 1;
+  // (and the game state block, which also changes every turn)
+  while (i > 0) {
+    const b = blocks[i] as { type: string; text?: string };
+    if (b.type === "text" && (b.text?.startsWith(POOL_MARKER) || b.text?.startsWith(STATE_MARKER))) i -= 1;
+    else break;
+  }
   blocks[i] = { ...blocks[i], cache_control: { type: "ephemeral" } } as Anthropic.ContentBlockParam;
   out[out.length - 1] = { ...last, content: blocks };
   return out;
@@ -101,6 +107,11 @@ const TOOLS: Anthropic.Tool[] = [
       properties: {
         narration: { type: "string", description: "Your narration and reply to the player." },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
+        story_recap: {
+          type: "string",
+          description:
+            "Your private memory of the story so far, rewritten every turn (never shown to the player). Terse fragments, no prose, under 150 words. See the STORY RECAP rule.",
+        },
         time_passed_periods: {
           type: "integer",
           description:
@@ -659,8 +670,17 @@ export async function POST(request: Request) {
     .select("*")
     .eq("campaign_id", campaignId)
     .order("seq", { ascending: false })
-    .limit(redo ? HISTORY_LIMIT + 2 : HISTORY_LIMIT);
-  let recent = ((recentRows ?? []) as (CampaignMessage & { seq: number })[]).reverse();
+    .limit((redo ? HISTORY_LIMIT + 2 : HISTORY_LIMIT) + 4);
+  const fetched = ((recentRows ?? []) as (CampaignMessage & { seq: number })[]).reverse();
+  let recent: (CampaignMessage & { seq: number })[];
+  if (campaign.notes.recap && fetched.length > 0) {
+    // The DM keeps its own recap of older events, so only a short, steady window of recent messages is sent.
+    const newest = fetched[fetched.length - 1].seq;
+    const cut = Math.floor((newest - HISTORY_KEEP_MIN) / HISTORY_CHUNK) * HISTORY_CHUNK;
+    recent = fetched.filter((m) => m.seq > cut);
+  } else {
+    recent = fetched.slice(-(redo ? HISTORY_LIMIT + 2 : HISTORY_LIMIT));
+  }
 
   // Redo: put back how things stood before the latest turn, and play that turn again.
   let dropIds: string[] = [];
@@ -753,6 +773,7 @@ export async function POST(request: Request) {
       role: "user",
       content: [
         { type: "text", text: playerText + redoNote },
+        { type: "text", text: buildStateText(campaign) },
         { type: "text", text: poolText(pool) },
       ],
     },
@@ -760,7 +781,7 @@ export async function POST(request: Request) {
 
   // 6. Ask the AI Dungeon Master (it may roll dice first)
   const client = new Anthropic({ apiKey });
-  const system = buildSystemBlocks(campaign, openingScene);
+  const system = buildSystemBlocks(campaign, openingScene, false);
   const rolls: string[] = [];
   let report: unknown = null;
   let fallbackText = "";
