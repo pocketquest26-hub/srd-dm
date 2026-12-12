@@ -17,6 +17,7 @@ import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
+import { applyDomainChanges, tickDomain } from "@/lib/domain";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -407,6 +408,8 @@ export function applyTurn(
     events: appendEvents(campaign.notes.events ?? [], report.event_log),
     clock,
   };
+  const groups = upsertNotes(campaign.notes.groups ?? [], report.group_updates);
+  if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
   // The AI's private memory of the story so far (keeps the old one when it sends none).
   const recap = text(report.story_recap, 1600) || campaign.notes.recap;
   if (recap) notes.recap = recap;
@@ -456,5 +459,14 @@ export function applyTurn(
   const world = applyWorld(campaign.notes.world, report.world_changes);
   if (world) notes.world = world;
 
-  return { narration, currentScene, notes, sheet: baseResult.sheet };
+  // Groups the player runs: the game does their weekly math, then applies the AI's orders and any gold collected.
+  const ticked = tickDomain(campaign.notes.domain, clock, rand);
+  const domainResult = applyDomainChanges(ticked, report.domain_changes, clock);
+  if (domainResult.domain) notes.domain = domainResult.domain;
+  let finalSheet = baseResult.sheet;
+  if (domainResult.collectedGp > 0) {
+    finalSheet = { ...finalSheet, coins: { ...finalSheet.coins, gp: finalSheet.coins.gp + domainResult.collectedGp } };
+  }
+
+  return { narration, currentScene, notes, sheet: finalSheet };
 }

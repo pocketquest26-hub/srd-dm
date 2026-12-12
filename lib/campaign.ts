@@ -8,6 +8,7 @@
 import { CLASSES, type ClassId, type EquipmentItem } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
 import type { WorldClock } from "@/lib/world-clock";
+import type { Domain } from "@/lib/domain";
 
 /** One class and how many levels the character has in it. */
 export interface ClassLevel {
@@ -67,8 +68,12 @@ export interface CampaignNotes {
   npcs: NoteEntry[];
   items: NoteEntry[];
   events: NoteEntry[];
+  /** Other groups the player has met or heard of (a bandit gang, a thieves' guild, a rival house). */
+  groups?: NoteEntry[];
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
   recap?: string;
+  /** Groups the player runs (guild, farms, army...). Exact numbers are hidden from the player. Kept by the game. */
+  domain?: Domain;
   /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
   clock?: WorldClock;
   /** Characters travelling with the player. Their sheets are built by the game. */

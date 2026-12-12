@@ -107,6 +107,49 @@ const TOOLS: Anthropic.Tool[] = [
       properties: {
         narration: { type: "string", description: "Your narration and reply to the player." },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
+        domain_changes: {
+          type: "object",
+          description:
+            "Groups the player runs (see the ORGANIZATIONS rule). The game keeps the numbers and does the weekly math.",
+          properties: {
+            create: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  kind: { type: "string", enum: ["guild", "farm", "smithy", "army", "workshop", "court", "temple", "other"] },
+                  members: { type: "integer" },
+                  task: { type: "string" },
+                  income_gp_30: { type: "number" },
+                  upkeep_gp_30: { type: "number" },
+                  loyalty: { type: "integer" },
+                  secrets: { type: "string" },
+                },
+                required: ["name", "kind", "members"],
+              },
+            },
+            update: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  ref: { type: "string", description: "The group's id (such as o1) or name." },
+                  task: { type: "string" },
+                  members_change: { type: "integer" },
+                  income_gp_30: { type: "number" },
+                  upkeep_gp_30: { type: "number" },
+                  loyalty_change: { type: "integer" },
+                  secrets: { type: "string" },
+                },
+                required: ["ref"],
+              },
+            },
+            collect: { type: "array", items: { type: "string" }, description: "Ids or names of groups whose treasury the player collects." },
+            reveal_finances: { type: "array", items: { type: "string" }, description: "Ids or names of groups whose finances a steward just told the player." },
+            remove: { type: "array", items: { type: "string" } },
+          },
+        },
         story_recap: {
           type: "string",
           description:
@@ -322,6 +365,7 @@ const TOOLS: Anthropic.Tool[] = [
           },
         },
         npc_updates: { type: "array", items: noteItem },
+        group_updates: { type: "array", items: noteItem },
         npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },
         event_log: {

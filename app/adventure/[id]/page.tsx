@@ -11,6 +11,7 @@ import WeaponMasteryModal from "@/components/WeaponMasteryModal";
 import { masteryPickNeeded } from "@/lib/weapon-mastery";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
+import { looseCount } from "@/lib/domain";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
 import Spellbook from "@/components/Spellbook";
@@ -80,6 +81,7 @@ export default function AdventurePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("adventure");
+  const [noteFilter, setNoteFilter] = useState<"all" | "people" | "places" | "groups" | "items" | "events">("all");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showLevelPrompt, setShowLevelPrompt] = useState(false);
@@ -577,9 +579,56 @@ export default function AdventurePage() {
 
       {tab === "notes" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
-          <NoteList title="Key NPCs" empty="No key NPCs recorded yet." entries={campaign.notes.npcs} />
-          <NoteList title="Items" empty="No notable items recorded yet." entries={campaign.notes.items} />
-          <NoteList title="Events" empty="No events recorded yet." entries={campaign.notes.events} />
+          <div className="mb-4 flex flex-wrap gap-2">
+            {(["all", "people", "places", "groups", "items", "events"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setNoteFilter(f)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${
+                  noteFilter === f ? "border-amber-400 bg-amber-400/20 text-amber-100" : "border-neutral-700 text-neutral-400"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+          {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.domain?.orgs.length ?? 0) > 0 && (
+            <Panel title="Your groups">
+              <ul className="space-y-2 text-sm text-neutral-300">
+                {campaign.notes.domain?.orgs.map((o) => (
+                  <li key={o.id}>
+                    <span className="font-medium text-neutral-100">{o.name}</span>
+                    {`: ${looseCount(o.members)} members. ${o.task}.`}
+                    {o.known
+                      ? ` Steward's last report (day ${o.known.day}): income about ${Math.round(o.known.incomeGp30)} gp a month, upkeep about ${Math.round(o.known.upkeepGp30)} gp, ${o.known.treasury} gp in the coffers.`
+                      : ""}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+          {(noteFilter === "all" || noteFilter === "people") && (
+            <NoteList title="People" empty="No key NPCs recorded yet." entries={campaign.notes.npcs} />
+          )}
+          {(noteFilter === "all" || noteFilter === "places") && (
+            <NoteList
+              title="Places"
+              empty="No places recorded yet."
+              entries={(campaign.notes.world?.places ?? [])
+                .filter((p) => p.visited || p.id === campaign.notes.world?.current)
+                .map((p) => ({ title: p.name, details: [p.note, p.state].filter(Boolean).join(" ") }))}
+            />
+          )}
+          {(noteFilter === "all" || noteFilter === "groups") && (
+            <NoteList title="Other groups" empty="No other groups recorded yet." entries={campaign.notes.groups ?? []} />
+          )}
+          {(noteFilter === "all" || noteFilter === "items") && (
+            <NoteList title="Items" empty="No notable items recorded yet." entries={campaign.notes.items} />
+          )}
+          {(noteFilter === "all" || noteFilter === "events") && (
+            <NoteList title="Events" empty="No events recorded yet." entries={campaign.notes.events} />
+          )}
         </div>
       )}
 
