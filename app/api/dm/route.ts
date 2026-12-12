@@ -780,6 +780,9 @@ export async function POST(request: Request) {
         cacheRead: response.usage.cache_read_input_tokens ?? 0,
         cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
         output: response.usage.output_tokens ?? 0,
+        cacheWrite1h:
+          (response.usage as { cache_creation?: { ephemeral_1h_input_tokens?: number } }).cache_creation
+            ?.ephemeral_1h_input_tokens ?? 0,
       };
       turnCostCents += callCostCents(MODEL, usage);
       console.log(

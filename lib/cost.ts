@@ -19,6 +19,8 @@ export interface TokenUsage {
   cacheRead: number;
   cacheWrite: number;
   output: number;
+  /** Part of cacheWrite that went to the 1-hour cache (billed at 2x the input price instead of 1.25x). */
+  cacheWrite1h?: number;
 }
 
 export const EMPTY_USAGE: TokenUsage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
@@ -32,9 +34,11 @@ function ratesFor(model: string, promptTokens: number): Rates {
 export function callCostCents(model: string, usage: TokenUsage): number {
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
   const r = ratesFor(model, prompt);
+  const oneHour = Math.min(usage.cacheWrite1h ?? 0, usage.cacheWrite);
   const dollars =
     (usage.input * r.input +
-      usage.cacheWrite * r.cacheWrite +
+      (usage.cacheWrite - oneHour) * r.cacheWrite +
+      oneHour * r.input * 2 +
       usage.cacheRead * r.cacheRead +
       usage.output * r.output) /
     1_000_000;

@@ -146,7 +146,7 @@ export function buildSystemPrompt(campaign: Campaign, openingScene: string): str
 export interface SystemBlock {
   type: "text";
   text: string;
-  cache_control?: { type: "ephemeral" };
+  cache_control?: { type: "ephemeral"; ttl?: "5m" | "1h" };
 }
 
 function clipText(text: string | undefined, n: number): string {
@@ -183,7 +183,7 @@ function partyPromptLines(campaign: Campaign): string[] {
 export function buildSystemBlocks(campaign: Campaign, openingScene: string): SystemBlock[] {
   const situation = campaign.regional_situation;
   return [
-    { type: "text", text: DM_INSTRUCTIONS, cache_control: { type: "ephemeral" } },
+    { type: "text", text: DM_INSTRUCTIONS, cache_control: { type: "ephemeral", ttl: "1h" } },
     {
       type: "text",
       text: [
@@ -193,7 +193,7 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string): Sys
         "OPENING SCENE (how this adventure began)",
         openingScene,
       ].join("\n"),
-      cache_control: { type: "ephemeral" },
+      cache_control: { type: "ephemeral", ttl: "1h" },
     },
     {
       type: "text",
