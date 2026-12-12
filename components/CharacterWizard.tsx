@@ -302,7 +302,7 @@ function HybridPicker({ state, patch }: StepProps) {
             {t.rider ? " / Damage rider" : ""}
             {t.uses === "rest" ? " / Limited uses" : t.uses === "long" ? " / Once per Long Rest" : ""}
           </p>
-          {block && <p className="mt-1 text-[11px] text-red-300">{block}</p>}
+          {block && !block.startsWith("Needs") && <p className="mt-1 text-[11px] text-red-300">{block}</p>}
         </button>
 
         {!picked && (
@@ -465,7 +465,7 @@ function HybridPicker({ state, patch }: StepProps) {
           its full text, upgrades and choices). Tap it again to put it back.
         </p>
         <p className="mt-2 text-xs text-neutral-400">
-          Rules: only one defensive trait that costs 2 or more points, and only one damage rider
+          Rules: at most two defensive traits that cost 2 or more points, and only one damage rider
           applies to each hit.
         </p>
       </Panel>
