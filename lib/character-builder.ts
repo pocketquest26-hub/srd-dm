@@ -639,7 +639,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   const hy = new Set(isHybrid ? s.hybridTraits : []);
   const hybridBuild = { hybridTraits: s.hybridTraits, hybridChoices: s.hybridChoices };
   const hpMax = cls.hitDie + conMod + (species.id === "dwarf" || hy.has("toughness") ? 1 : 0);
-  const speed = (option?.speed ?? species.speed) + (hy.has("long-stride") ? 10 : 0);
+  const speed = (option?.speed ?? species.speed) + (hy.has("long-stride") ? 10 : 0) + (hy.has("towering-build") ? 5 : 0);
   const darkvision = hy.has("night-eyes") ? (hy.has("night-eyes+") ? 120 : 60) : (option?.darkvision ?? species.darkvision);
   const otherSpeeds: Record<string, number> = {};
   if (hy.has("wings")) otherSpeeds.fly = 50;

@@ -87,9 +87,21 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
       }
     }
     let capacity = strength * 15;
-    if (sheet.speciesId === "goliath") {
-      capacity *= 2;
-      notes.push("Powerful Build: counts as one size larger for carrying capacity.");
+    // Size multiplier for carrying: Large counts double. "One size larger" effects add a step (Medium to Large, Large to Huge).
+    const largeBody = sheet.size === "Large";
+    const biggerCarrier =
+      sheet.speciesId === "goliath" || (sheet.hybridTraits ?? []).includes("heavy-frame");
+    const steps = (largeBody ? 1 : 0) + (biggerCarrier ? 1 : 0);
+    if (steps > 0) {
+      capacity *= steps + 1;
+      if (largeBody) notes.push("Large size: carrying capacity is doubled.");
+      if (biggerCarrier) {
+        notes.push(
+          sheet.speciesId === "goliath"
+            ? "Powerful Build: counts as one size larger for carrying capacity."
+            : "Heavy Frame: counts as one size larger for carrying capacity.",
+        );
+      }
     }
 
     const coins = sheet.coins;

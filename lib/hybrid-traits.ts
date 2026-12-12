@@ -367,8 +367,8 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   },
   {
     id: "towering-build", name: "Towering Build", cat: "utility", cost: 1, src: "M",
-    blurb: "You are a Large creature all the time.",
-    text: "You are Large instead of Small or Medium. You need room for a 10-foot space, and you count as Large for Charge and for grapples, shoves and carrying. You can still use Giant's Might for its other benefits.",
+    blurb: "You are Large: +5 ft Speed, double carrying capacity, bigger grapples.",
+    text: "You are Large instead of Small or Medium. Large size brings: +5 feet of walking speed (longer legs), double carrying capacity and double the weight you can push, drag or lift (Heavy Frame stacks with this, counting you as Huge for carrying), the ability to grapple and shove creatures up to Huge, and your own space is 10 by 10 feet. You need room for that space: moving through gaps meant for smaller creatures is hard (each foot of movement in a space too narrow for you costs 1 extra foot, and some spaces are simply too small), you can't hide behind or through cover meant for smaller creatures, and Large-sized armor and clothes are your own sizing. Charge works for you. You can still use Giant's Might for its other benefits.",
   },
   {
     id: "flowing-limbs", name: "Flowing Limbs", cat: "utility", cost: 1, src: "M",
