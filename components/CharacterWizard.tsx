@@ -272,7 +272,7 @@ function SpeciesSpellBlurbs({ cantrips, granted }: { cantrips?: string[]; grante
       <div className="text-xs font-semibold uppercase tracking-wide text-amber-200">Spells that come with this choice</div>
       {items.map((it) => {
         const sp = findSpell(it.name);
-        const text = sp ? (sp.description.length > 320 ? `${sp.description.slice(0, 320).trim()}...` : sp.description) : "";
+        const text = sp ? sp.description : "";
         return (
           <div key={it.name} className="text-xs text-neutral-300">
             <div>
@@ -282,7 +282,7 @@ function SpeciesSpellBlurbs({ cantrips, granted }: { cantrips?: string[]; grante
                 {sp ? `, ${sp.school}, ${sp.castingTime}, ${sp.range}` : ""})
               </span>
             </div>
-            {text && <p className="mt-0.5 text-neutral-400">{text}</p>}
+            {text && <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-neutral-300">{text}</p>}
           </div>
         );
       })}
