@@ -570,11 +570,11 @@ function insertRolls(narration: string, rolls: string[], pool: DicePool): { text
   const used = new Set<number>();
   const taken: Record<number, Set<number>> = {};
   // Pool rolls: {{r|Label|d20:3|STR+3,Prof+2}}
-  const withPool = narration.replace(/\{\{\s*r\s*\|([^|}]*)\|([^|}]*)\|([^}]*)\}\}/gi, (_m, label: string, dice: string, mods: string) =>
-    renderPoolRoll(label, dice, mods, pool, taken),
+  const withPool = narration.replace(/\{\{\s*r\s*\|([^|}]*)\|([^|}]*)(?:\|([^}]*))?\}\}/gi, (_m, label: string, dice: string, mods?: string) =>
+    renderPoolRoll(label, dice, mods ?? "", pool, taken),
   );
   // Rolls made with the dice tool: {{roll:N}}
-  const text = withPool.replace(/\{\{\s*roll:(\d+)\s*\}\}/gi, (_m, n: string) => {
+  const withTool = withPool.replace(/\{\{\s*roll:(\d+)\s*\}\}/gi, (_m, n: string) => {
     const index = Number(n) - 1;
     if (index >= 0 && index < rolls.length) {
       used.add(index);
@@ -582,6 +582,8 @@ function insertRolls(narration: string, rolls: string[], pool: DicePool): { text
     }
     return "";
   });
+  // Never show a broken token to the player.
+  const text = withTool.replace(/\{\{[^}]*\}\}/g, "");
   return { text, unused: rolls.filter((_r, i) => !used.has(i)) };
 }
 
