@@ -186,8 +186,8 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   },
   {
     id: "bloodrush", name: "Bloodrush", cat: "offense", cost: 1, src: "M", uses: "rest",
-    blurb: "After a kill, move and make a natural attack.",
-    text: "When you reduce a creature to 0 Hit Points with a melee attack or an unarmed attack, you can use your Bonus Action to move up to half your Speed and make one Natural Weapon attack.",
+    blurb: "After a kill, move and make a natural or unarmed attack.",
+    text: "When you reduce a creature to 0 Hit Points with a melee attack or an unarmed attack, you can use your Bonus Action to move up to half your Speed and make one Natural Weapon attack or Unarmed Strike.",
   },
   {
     id: "quick-reflexes", name: "Quick Reflexes", cat: "offense", cost: 1, src: "M",
