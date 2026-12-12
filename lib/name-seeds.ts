@@ -46,11 +46,69 @@ function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function personName(): string {
-  return `${pick(GIVEN_START)}${pick(GIVEN_END)} ${pick(SURNAME_START)}${pick(SURNAME_END)}`;
+function build(starts: string[], ends: string[]): string {
+  return cap(`${pick(starts)}${pick(ends)}`);
 }
+
+/** Names by heritage, so an elf sounds like an elf and a dwarf like a dwarf. */
+const HERITAGES: { label: string; make: () => string }[] = [
+  { label: "Human", make: () => `${pick(GIVEN_START)}${pick(GIVEN_END)} ${pick(SURNAME_START)}${pick(SURNAME_END)}` },
+  {
+    label: "Elf (also use for Aasimar with a soft, bright name)",
+    make: () =>
+      `${build(["Ae", "Cae", "Eli", "Fae", "Ila", "Lia", "Mae", "Nae", "Sy", "Thae", "Vae", "Ara", "Qui", "Iri", "Ola"], ["lor", "ndel", "rith", "lian", "thir", "wyn", "riel", "anor", "ael", "shar", "vaen", "thil"])} ${pick(["Silver", "Star", "Dawn", "Leaf", "Moon", "Dusk", "Song", "Willow", "Amber", "Mist"])}${pick(["whisper", "bough", "song", "glade", "shade", "leaf", "dancer", "light", "weaver"])}`,
+  },
+  {
+    label: "Dwarf",
+    make: () =>
+      `${build(["Bor", "Dur", "Thor", "Gim", "Kaz", "Rur", "Bru", "Dag", "Har", "Mor", "Nor", "Tor", "Vor", "Gund", "Brom"], ["in", "ik", "grim", "din", "gar", "bek", "rum", "ur", "dok", "gan"])} ${pick(["Iron", "Stone", "Anvil", "Deep", "Coal", "Gold", "Battle", "Hammer", "Granite", "Ember"])}${pick(["beard", "forge", "hand", "helm", "delver", "shield", "fist", "brow"])}`,
+  },
+  {
+    label: "Halfling",
+    make: () =>
+      `${build(["Per", "Mil", "Ros", "Fin", "Cor", "Lyn", "Wil", "Pip", "Tob", "Mer", "Bar", "Dill", "Nell"], ["ro", "wise", "ina", "bo", "ric", "lo", "la", "ry", "dy", "wick", "ella"])} ${pick(["Green", "Good", "Tea", "Under", "Brush", "Tall", "Soft", "Hill", "Apple", "Thistle"])}${pick(["bottle", "hill", "foot", "barrel", "burrow", "apple", "gather", "wick", "pie"])}`,
+  },
+  {
+    label: "Gnome",
+    make: () =>
+      `${build(["Fib", "Nim", "Zook", "Bim", "Wren", "Orr", "Pock", "Gim", "Tink", "Fizz", "Dim", "Nack", "Zan"], ["bus", "ble", "wick", "kin", "let", "ix", "gle", "nock", "ip", "ery"])} ${pick(["Cog", "Spring", "Gear", "Whistle", "Bright", "Sprocket", "Tin", "Quick", "Glim", "Fiddle"])}${pick(["spring", "whistle", "wick", "gadget", "fiddle", "wobble", "spark", "twist"])}`,
+  },
+  {
+    label: "Orc or Half-Orc",
+    make: () =>
+      `${build(["Gor", "Mug", "Thok", "Ruk", "Dra", "Krag", "Ugr", "Zug", "Bru", "Hok", "Naz", "Gru", "Vorg", "Shag"], ["ak", "ash", "uk", "gul", "tar", "nak", "oth", "rag", "mog", "ug"])} ${pick(["Skull", "Bone", "Red", "Iron", "Black", "Grim", "Split", "Crow", "Ash", "Blood"])}${pick(["splitter", "gnaw", "tusk", "jaw", "fist", "eater", "howl", "scar", "breaker"])}`,
+  },
+  {
+    label: "Goblin, Hobgoblin, Bugbear (single names)",
+    make: () => build(["Nik", "Snag", "Rik", "Zit", "Grik", "Skab", "Nib", "Mog", "Krek", "Vex", "Gnash", "Brug"], ["it", "le", "lik", "nak", "ut", "zz", "ek", "ik", "og", "ub"]),
+  },
+  {
+    label: "Dragonborn",
+    make: () =>
+      `${build(["Kri", "Dhar", "Ghe", "Raz", "Sor", "Tor", "Medr", "Naj", "Bal", "Hesk", "Vak", "Zer", "Arj"], ["ax", "ash", "ixx", "orn", "ruk", "thar", "gar", "ysh", "rax", "ilan"])} ${build(["Dra", "Kes", "Myas", "Nem", "Shu", "Vaa", "Yar", "Clet", "Del", "Kern"], ["thyl", "ranth", "vaar", "loth", "kesh", "morn", "ethar", "ilon"])}`,
+  },
+  {
+    label: "Tiefling (an infernal name or a virtue name)",
+    make: () =>
+      Math.random() < 0.5
+        ? build(["Mal", "Zar", "Ver", "Kal", "Ria", "Mor", "Ame", "Nem", "Phae", "Dam", "Lev", "Xav"], ["ius", "ira", "akos", "ine", "aeth", "ezar", "ekh", "ikos", "ea", "ion"])
+        : pick(["Zeal", "Hope", "Ardent", "Torment", "Mourn", "Sorrow", "Carrion", "Ember", "Glory", "Ruin", "Vex", "Wrath", "Desire", "Reverie", "Haunt", "Solace"]),
+  },
+  {
+    label: "Goliath (a given name and a deed nickname)",
+    make: () =>
+      `${build(["Kav", "Mau", "Ogu", "Thu", "Vim", "Nal", "Eg", "Ola", "Gau", "Man", "Ura", "Aul"], ["kek", "thim", "alo", "rok", "ana", "amo", "luk", "nuk", "ethi", "ean"])} ${pick(["Bearkiller", "Skywatcher", "Lonetracker", "Threadcutter", "Stormcaller", "Rockthrower", "Windchaser", "Peakwalker", "Longstride", "Stonehand"])}`,
+  },
+];
+
 function placeName(): string {
   return cap(`${pick(PLACE_START).toLowerCase()}${pick(PLACE_END)}`);
+}
+function dwarvenPlace(): string {
+  return build(["Khaz", "Dur", "Bor", "Gund", "Kar", "Thrum", "Ozk", "Brun", "Mor"], ["hold", "delve", "forge", "kar", "mar", "heim", "drum", "dun"]);
+}
+function elvenPlace(): string {
+  return build(["Ael", "Silv", "Lor", "Thal", "Cael", "Elen", "Ith", "Vael", "Nim"], ["amar", "adriel", "orien", "anthel", "ithil", "wyn", "ondel", "arath"]);
 }
 function regionName(): string {
   return `the ${pick(REGION_ADJ)} ${pick(REGION_NOUN)}`;
@@ -58,7 +116,9 @@ function regionName(): string {
 
 /** One game-state line of fresh random names for the AI to use. */
 export function nameSeedLine(): string {
-  const people = Array.from({ length: 8 }, personName).join("; ");
-  const places = Array.from({ length: 8 }, placeName).join("; ");
-  return `NAME SEEDS (fresh and random each turn; for EVERY new named person, place, region, inn, or group, take the next unused name from these lists instead of inventing one, and change a name's form only when the story needs it, such as a title): People: ${people}. Places: ${places}. Region: ${regionName()}.`;
+  const people = HERITAGES.map((h) => `${h.label}: ${h.make()}; ${h.make()}; ${h.make()}`).join(" | ");
+  const places = Array.from({ length: 6 }, placeName).join("; ");
+  const dwarf = `${dwarvenPlace()}; ${dwarvenPlace()}`;
+  const elf = `${elvenPlace()}; ${elvenPlace()}`;
+  return `NAME SEEDS (fresh and random each turn; for EVERY new named person, place, region, inn, or group, take the next unused name from these lists instead of inventing one, matching the person's species, and change a name's form only when the story needs it, such as a title). People by species: ${people}. For any other species or mixed heritage (Half-Elf, Half-Orc), use the nearest line, choosing the heritage they were raised in. Human and general places: ${places}. Dwarven places: ${dwarf}. Elven places: ${elf}. Region: ${regionName()}.`;
 }
