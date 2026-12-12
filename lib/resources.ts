@@ -12,14 +12,16 @@
 import type { PlaySheet } from "@/lib/campaign";
 import { SPECIES, type AbilityKey } from "@/lib/srd-data";
 import { getClassLevels } from "@/lib/leveling";
+import { HYBRID_TRAITS } from "@/lib/hybrid-traits";
 
 /**
  * How a resource comes back:
  * - "long": all on a Long Rest.
  * - "short": all on a Short or Long Rest.
  * - "short-one": one use on a Short Rest, all on a Long Rest.
+ * - "short-pb": Monster Hybrid traits: one use on a Short Rest through level 9, two from level 10, all on a Long Rest.
  */
-export type Recharge = "long" | "short" | "short-one";
+export type Recharge = "long" | "short" | "short-one" | "short-pb";
 
 export interface ResourceDef {
   id: string;
@@ -84,6 +86,26 @@ const SPECIES_DEFS: ResourceDef[] = [
   { id: "adrenaline-rush", name: "Adrenaline Rush", recharge: "short", max: (s) => (isSpecies(s, "orc") ? pb(s) : 0) },
   { id: "relentless-endurance", name: "Relentless Endurance", recharge: "long", max: (s) => (isSpecies(s, "orc") ? 1 : 0) },
 ];
+
+/** Monster Hybrid traits with limited uses (Proficiency Bonus uses; Stubborn Life and Radiant Awakening once per Long Rest). */
+function hybridDefs(sheet: PlaySheet): ResourceDef[] {
+  const picked = sheet.hybridTraits ?? [];
+  if (picked.length === 0) return [];
+  const out: ResourceDef[] = [];
+  for (const t of HYBRID_TRAITS) {
+    if (!t.uses || !picked.includes(t.id)) continue;
+    const id = `hybrid-${t.id}`;
+    if (t.uses === "long") {
+      out.push({ id, name: t.name, recharge: "long", max: (s) => (t.id === "radiant-awakening" && s.level < 6 ? 0 : 1) });
+    } else if (t.id === "feed-to-heal") {
+      out.push({ id, name: "Feed to Heal (in combat)", recharge: "short-pb", max: (s) => pb(s) });
+      out.push({ id: `${id}-out`, name: "Feed to Heal (outside combat)", recharge: "short-pb", max: (s) => pb(s) * 2 });
+    } else {
+      out.push({ id, name: t.name, recharge: "short-pb", max: (s) => pb(s) });
+    }
+  }
+  return out;
+}
 
 const DEFS: ResourceDef[] = [
   // Barbarian
@@ -274,7 +296,7 @@ const DEFS: ResourceDef[] = [
 /** The character's resources that apply right now, with how many are used. */
 export function resourcesFor(sheet: PlaySheet): ResourceStatus[] {
   const out: ResourceStatus[] = [];
-  for (const d of [...DEFS, ...SPECIES_DEFS, ...lineageSpellDefs(sheet)]) {
+  for (const d of [...DEFS, ...SPECIES_DEFS, ...lineageSpellDefs(sheet), ...hybridDefs(sheet)]) {
     const max = d.max(sheet);
     if (max <= 0) continue;
     const used = Math.min(max, Math.max(0, sheet.resourceUsed?.[d.id] ?? 0));
@@ -306,6 +328,7 @@ export function findResource(sheet: PlaySheet, key: string): ResourceStatus | nu
 export function rechargeLabel(r: Recharge): string {
   if (r === "short") return "Short or Long Rest";
   if (r === "short-one") return "1 per Short Rest, all on a Long Rest";
+  if (r === "short-pb") return "1 per Short Rest (2 from level 10), all on a Long Rest";
   return "Long Rest";
 }
 

@@ -22,13 +22,26 @@ import {
   POINT_BUY,
   SKILLS,
   SPECIES,
-  SPECIES_IDS,
+  CLASSIC_SPECIES_IDS,
   abilityModifier,
   pointBuyCost,
   pointBuyTotal,
   type AbilityKey,
   type SkillKey,
 } from "@/lib/srd-data";
+import {
+  HYBRID_BUDGET,
+  HYBRID_CATEGORY_LABELS,
+  HYBRID_TRAITS,
+  hybridBlockReason,
+  hybridCost,
+  hybridProblems,
+  removeHybridTrait,
+  upgradeBlockReason,
+  upgradeId,
+  type HybridCategory,
+  type HybridTrait,
+} from "@/lib/hybrid-traits";
 import {
   ALIGNMENTS,
   ALIGNMENT_UNDECIDED,
@@ -177,16 +190,9 @@ function SpeciesStep({ state, patch, initialKind }: StepProps & { initialKind: "
   return (
     <div>
       <Bubble>Welcome, adventurer. Next, who are you? Choose your species.</Bubble>
-      {kind === "monster" && (
-        <Panel title="Monster Hybrid">
-          <p className="text-sm text-neutral-300">
-            Soon you will build a Small or Medium humanoid by picking three to five traits borrowed from
-            different monsters. This choice is not open yet. Go back to the home screen and choose Classic Species to keep going.
-          </p>
-        </Panel>
-      )}
+      {kind === "monster" && <HybridPicker state={state} patch={patch} />}
       <div className={kind === "monster" ? "hidden" : "grid gap-3"}>
-        {SPECIES_IDS.map((id) => {
+        {CLASSIC_SPECIES_IDS.map((id) => {
           const sp = SPECIES[id];
           const selected = state.speciesId === id;
           return (
@@ -233,6 +239,281 @@ function SpeciesStep({ state, patch, initialKind }: StepProps & { initialKind: "
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Monster Hybrid: pick traits with a 4-point budget                    */
+/* ------------------------------------------------------------------ */
+
+const SOURCE_LABEL: Record<HybridTrait["src"], string> = { M: "Monster", SRD: "Classic species", A: "Celestial" };
+
+function HybridPicker({ state, patch }: StepProps) {
+  const [open, setOpen] = useState<string[]>([]);
+  const ids = state.hybridTraits;
+  const spent = hybridCost(ids);
+  const left = HYBRID_BUDGET - spent;
+  const problems = hybridProblems(state);
+
+  const toggleOpen = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
+  const setChoice = (key: string, value: string[], drop?: string[]) => {
+    const next = { ...state.hybridChoices, [key]: value };
+    for (const d of drop ?? []) delete next[d];
+    patch({ hybridChoices: next });
+  };
+  const toggleTrait = (t: HybridTrait) => {
+    if (ids.includes(t.id)) {
+      patch({ hybridTraits: removeHybridTrait(ids, t.id) });
+      return;
+    }
+    if (hybridBlockReason(ids, t.id)) return;
+    patch({ hybridTraits: [...ids, t.id] });
+    setOpen((o) => (o.includes(t.id) ? o : [...o, t.id]));
+  };
+  const toggleUpgrade = (t: HybridTrait) => {
+    const up = upgradeId(t.id);
+    if (ids.includes(up)) patch({ hybridTraits: ids.filter((x) => x !== up) });
+    else if (!upgradeBlockReason(ids, t.id)) patch({ hybridTraits: [...ids, up] });
+  };
+
+  const renderTrait = (t: HybridTrait) => {
+    const picked = ids.includes(t.id);
+    const block = picked ? null : hybridBlockReason(ids, t.id);
+    const expanded = picked || open.includes(t.id);
+    return (
+      <div
+        key={t.id}
+        className={`rounded-xl border p-3 ${picked ? "border-amber-400 bg-amber-400/10" : "border-neutral-700 bg-neutral-900"} ${block ? "opacity-60" : ""}`}
+      >
+        <button type="button" disabled={Boolean(block)} onClick={() => toggleTrait(t)} className="w-full text-left disabled:cursor-not-allowed">
+          <div className="flex items-start justify-between gap-2">
+            <span className="font-semibold text-neutral-100">
+              {picked ? "\u2713 " : ""}
+              {t.name}
+            </span>
+            <span className="shrink-0 rounded-full border border-amber-400/50 px-2 py-0.5 text-xs text-amber-200">
+              {t.cost} {t.cost === 1 ? "point" : "points"}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-neutral-300">{t.blurb}</p>
+          <p className="mt-1 text-[11px] text-neutral-500">
+            {SOURCE_LABEL[t.src]}
+            {t.rider ? " / Damage rider" : ""}
+            {t.uses === "rest" ? " / Limited uses" : t.uses === "long" ? " / Once per Long Rest" : ""}
+          </p>
+          {block && <p className="mt-1 text-[11px] text-red-300">{block}</p>}
+        </button>
+
+        {!picked && (
+          <button type="button" onClick={() => toggleOpen(t.id)} className="mt-1 text-xs text-amber-200 underline">
+            {expanded ? "Hide details" : "Read the full text"}
+          </button>
+        )}
+
+        {expanded && (
+          <div className="mt-2 space-y-3 border-t border-neutral-700 pt-2 text-xs text-neutral-300">
+            <p>{t.text}</p>
+
+            {picked && t.upgrade && (
+              <div className="rounded-lg border border-neutral-700 p-2">
+                <Chip
+                  selected={ids.includes(upgradeId(t.id))}
+                  disabled={!ids.includes(upgradeId(t.id)) && Boolean(upgradeBlockReason(ids, t.id))}
+                  onClick={() => toggleUpgrade(t)}
+                >
+                  Upgrade: {t.upgrade.name} (+1 point)
+                </Chip>
+                <p className="mt-1">{t.upgrade.text}</p>
+              </div>
+            )}
+
+            {picked &&
+              (t.choices ?? []).map((c) => {
+                const key = `${t.id}:${c.key}`;
+                const current = state.hybridChoices[key] ?? [];
+                const count = c.count ?? 1;
+                const weaponType = state.hybridChoices["natural-weapon:type"]?.[0];
+                const options = c.options.filter((o) => !o.only || (weaponType && o.only.includes(weaponType)));
+                return (
+                  <div key={key}>
+                    <div className="mb-1 font-medium text-neutral-100">
+                      {c.label}
+                      {count > 1 ? ` (${current.length} of ${count})` : ""}
+                    </div>
+                    {t.id === "natural-weapon" && c.key === "mastery" && !weaponType ? (
+                      <p className="text-neutral-400">Pick the natural weapon first.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {options.map((o) => {
+                          const on = current.includes(o.id);
+                          return (
+                            <Chip
+                              key={o.id}
+                              selected={on}
+                              onClick={() => {
+                                if (count === 1) {
+                                  setChoice(key, [o.id], t.id === "natural-weapon" && c.key === "type" ? ["natural-weapon:mastery"] : undefined);
+                                } else if (on) {
+                                  setChoice(key, current.filter((x) => x !== o.id));
+                                } else if (current.length < count) {
+                                  setChoice(key, [...current, o.id]);
+                                }
+                              }}
+                            >
+                              {o.label}
+                            </Chip>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+            {picked && t.id === "versatile" && (
+              <div>
+                <div className="mb-1 font-medium text-neutral-100">Origin feat (choose one)</div>
+                <div className="grid gap-2">
+                  {ORIGIN_FEATS.map((f) => (
+                    <Choice
+                      key={f}
+                      selected={state.versatileFeat === f}
+                      onClick={() => patch({ versatileFeat: state.versatileFeat === f ? null : f })}
+                    >
+                      <div className="font-semibold">
+                        {f}
+                        {f === "Skilled" ? " (recommended)" : ""}
+                      </div>
+                      <p className="mt-1 text-xs text-neutral-300">{featDescription(f)}</p>
+                    </Choice>
+                  ))}
+                </div>
+                {state.versatileFeat === "Skilled" && (
+                  <div className="mt-2">
+                    <div className="mb-1 font-medium text-neutral-100">
+                      Skilled: choose any 3 skills or tools ({state.skilledSkills.length + state.skilledTools.length} of 3)
+                    </div>
+                    <div className="mb-2 flex flex-wrap gap-2">
+                      {SKILL_KEYS.map((k) => {
+                        const on = state.skilledSkills.includes(k);
+                        const full = !on && state.skilledSkills.length + state.skilledTools.length >= 3;
+                        return (
+                          <Chip
+                            key={k}
+                            selected={on}
+                            disabled={full}
+                            onClick={() =>
+                              patch({ skilledSkills: on ? state.skilledSkills.filter((x) => x !== k) : [...state.skilledSkills, k] })
+                            }
+                          >
+                            {skillLabel(k)}
+                          </Chip>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {SKILLED_TOOLS.map((tool) => {
+                        const on = state.skilledTools.includes(tool);
+                        const full = !on && state.skilledSkills.length + state.skilledTools.length >= 3;
+                        return (
+                          <Chip
+                            key={tool}
+                            selected={on}
+                            disabled={full}
+                            onClick={() =>
+                              patch({ skilledTools: on ? state.skilledTools.filter((x) => x !== tool) : [...state.skilledTools, tool] })
+                            }
+                          >
+                            {tool}
+                          </Chip>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const sections: { cat: HybridCategory; groups: { title?: string; items: HybridTrait[] }[] }[] = (
+    ["move", "offense", "defense", "utility"] as HybridCategory[]
+  ).map((cat) => {
+    const items = HYBRID_TRAITS.filter((t) => t.cat === cat);
+    if (cat === "offense") {
+      return {
+        cat,
+        groups: [
+          { items: items.filter((t) => !t.rider) },
+          { title: "Damage riders (you can take several, but only one rider can be added to each hit)", items: items.filter((t) => t.rider) },
+        ],
+      };
+    }
+    return { cat, groups: [{ items }] };
+  });
+
+  return (
+    <div>
+      <Panel title="Monster Hybrid">
+        <p className="text-sm text-neutral-300">
+          You are a Small or Medium humanoid built from traits borrowed from different monsters. You have {HYBRID_BUDGET} points to
+          spend. Weaker traits cost 1 point, stronger ones 2, and a few very strong ones 3. Tap a trait to take it (it opens to show
+          its full text, upgrades and choices). Tap it again to put it back.
+        </p>
+        <p className="mt-2 text-xs text-neutral-400">
+          Rules: only one defensive trait that costs 2 or more points, no Wings with Natural Plating, and only one damage rider
+          applies to each hit. Traits that need another trait say so.
+        </p>
+      </Panel>
+
+      <div className="sticky top-0 z-10 mb-4 rounded-xl border border-amber-400/40 bg-neutral-950/95 p-3">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-semibold text-amber-100">
+            Points: {spent} of {HYBRID_BUDGET} spent
+          </span>
+          <span className={left < 0 ? "text-red-300" : "text-neutral-300"}>{left} left</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutral-800">
+          <div className="h-full bg-amber-400 transition-all" style={{ width: `${Math.min(100, (spent / HYBRID_BUDGET) * 100)}%` }} />
+        </div>
+      </div>
+
+      <Panel title="Size">
+        <div className="flex flex-wrap gap-2">
+          {(["Medium", "Small"] as const).map((sz) => (
+            <Chip key={sz} selected={state.size === sz} onClick={() => patch({ size: sz })}>
+              {sz}
+            </Chip>
+          ))}
+        </div>
+      </Panel>
+
+      {sections.map(({ cat, groups }) => (
+        <section key={cat} className="mb-6">
+          <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-amber-200">{HYBRID_CATEGORY_LABELS[cat]}</h3>
+          {groups.map((g, i) => (
+            <div key={i} className="mb-3">
+              {g.title && <p className="mb-2 mt-4 text-xs font-semibold text-neutral-300">{g.title}</p>}
+              <div className="grid gap-2">{g.items.map(renderTrait)}</div>
+            </div>
+          ))}
+        </section>
+      ))}
+
+      {problems.length > 0 && (
+        <div className="mb-4 rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-xs text-neutral-300">
+          <div className="mb-1 font-semibold text-neutral-100">Still to do before you can continue:</div>
+          <ul className="list-disc space-y-1 pl-4">
+            {problems.map((p, i) => (
+              <li key={i}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -1008,7 +1289,9 @@ function AppearanceStep({ state, patch }: StepProps) {
 /* ------------------------------------------------------------------ */
 
 export default function CharacterWizard({ initialKind = "classic" }: { initialKind?: "classic" | "monster" }) {
-  const [state, setState] = useState<WizardState>(initialState);
+  const [state, setState] = useState<WizardState>(() =>
+    initialKind === "monster" ? { ...initialState, speciesId: "hybrid" } : initialState,
+  );
   const [stepIndex, setStepIndex] = useState(0);
 
   // Start each new step at the top of the page.

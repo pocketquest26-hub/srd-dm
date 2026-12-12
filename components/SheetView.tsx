@@ -75,7 +75,10 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
       <div className="mb-4 grid grid-cols-3 gap-2">
         <Stat label="Armor Class" value={sheet.armorClass} sub={sheet.shieldEquipped ? "Shield equipped" : "No shield"} />
         <Stat label="Initiative" value={fmt(sheet.initiative)} />
-        <Stat label="Speed" value={`${sheet.speed} ft`} />
+        <Stat
+          label="Speed"
+          value={`${sheet.speed} ft${Object.entries(sheet.otherSpeeds ?? {}).map(([k, v]) => `, ${k} ${v}`).join("")}`}
+        />
         <Stat label="Proficiency" value={fmt(sheet.proficiencyBonus)} />
         <Stat label="Hit Points" value={`${sheet.hitPoints.current}/${sheet.hitPoints.max}`} sub={`Temp ${sheet.hitPoints.temporary}`} />
         <Stat

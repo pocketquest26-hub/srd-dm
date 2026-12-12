@@ -266,6 +266,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     for (const r of resourcesFor(next)) {
       if (long || r.recharge === "short") used[r.id] = 0;
       else if (r.recharge === "short-one") used[r.id] = Math.max(0, r.used - 1);
+      else if (r.recharge === "short-pb") used[r.id] = Math.max(0, r.used - (next.level >= 10 ? 2 : 1));
     }
     next.resourceUsed = used;
 
@@ -284,7 +285,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
 
     if (long) {
       // Human Resourceful: Heroic Inspiration after every Long Rest
-      if (next.speciesId === "human") next.heroicInspiration = true;
+      if (next.speciesId === "human" || (next.hybridTraits ?? []).includes("resourceful")) next.heroicInspiration = true;
       next.hitPoints.current = next.hitPoints.max;
       next.hitPoints.temporary = 0;
       // Regain up to half of your total Hit Dice (at least one).

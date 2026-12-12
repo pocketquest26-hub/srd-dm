@@ -78,7 +78,10 @@ export const SPECIES_IDS = [
   "human",
   "orc",
   "tiefling",
+  "hybrid",
 ] as const;
+/** The species a player can pick from the classic list (the Monster Hybrid is built from traits instead). */
+export const CLASSIC_SPECIES_IDS = SPECIES_IDS.filter((id) => id !== "hybrid");
 export type SpeciesId = (typeof SPECIES_IDS)[number];
 
 export interface SpeciesTrait {
@@ -138,6 +141,16 @@ const DRAGON_ANCESTRY: [string, string][] = [
 ];
 
 export const SPECIES: Record<SpeciesId, Species> = {
+  hybrid: {
+    id: "hybrid",
+    name: "Monster Hybrid",
+    creatureType: "Humanoid",
+    sizes: ["Medium", "Small"],
+    heightNote: "Small or Medium humanoid, built from traits borrowed from different monsters",
+    speed: 30,
+    darkvision: null,
+    traits: [],
+  },
   dragonborn: {
     id: "dragonborn",
     name: "Dragonborn",
@@ -940,6 +953,9 @@ export interface CharacterSheet {
   speciesId: SpeciesId;
   /** Chosen lineage / ancestry / legacy option id, if the species has one. */
   speciesOptionId?: string;
+  /** Monster Hybrid only: the chosen trait ids (an id ending in "+" is that trait's upgrade) and their choices. */
+  hybridTraits?: string[];
+  hybridChoices?: Record<string, string[]>;
   size: Size;
   creatureType: "Humanoid";
   backgroundId: BackgroundId;

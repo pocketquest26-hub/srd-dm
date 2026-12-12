@@ -124,7 +124,7 @@ export function isClassId(v: unknown): v is ClassId {
   return typeof v === "string" && (CLASS_IDS as readonly string[]).includes(v);
 }
 export function isSpeciesId(v: unknown): v is SpeciesId {
-  return typeof v === "string" && (SPECIES_IDS as readonly string[]).includes(v);
+  return typeof v === "string" && v !== "hybrid" && (SPECIES_IDS as readonly string[]).includes(v);
 }
 export function isBackgroundId(v: unknown): v is BackgroundId {
   return typeof v === "string" && (BACKGROUND_IDS as readonly string[]).includes(v);

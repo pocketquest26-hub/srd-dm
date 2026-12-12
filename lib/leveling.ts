@@ -28,6 +28,7 @@ import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
+import { naturalWeaponDie } from "@/lib/hybrid-traits";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
 import {
   ASI_ORIGIN_FEATS,
@@ -593,10 +594,11 @@ export function applyLevelUp(
     base = fixedHp(cls.hitDie);
   }
   const gain = Math.max(1, base + oldMods.con);
-  next.hitPoints.max += gain;
-  next.hitPoints.current += gain;
+  const toughness = (next.hybridTraits ?? []).includes("toughness") ? 1 : 0;
+  next.hitPoints.max += gain + toughness;
+  next.hitPoints.current += gain + toughness;
   summary.push(
-    `Hit Points +${gain} (${choice.hpMethod === "roll" ? `rolled ${base}` : `fixed ${base}`} ${sign(oldMods.con)} Constitution).`,
+    `Hit Points +${gain + toughness} (${choice.hpMethod === "roll" ? `rolled ${base}` : `fixed ${base}`} ${sign(oldMods.con)} Constitution).`,
   );
   const pool = next.hitDice.find((h) => h.die === cls.hitDie);
   if (pool) pool.total += 1;
@@ -800,8 +802,16 @@ export function applyLevelUp(
   next.passivePerception = 10 + next.skills.perception.bonus;
   next.passiveInsight = 10 + next.skills.insight.bonus;
   next.passiveInvestigation = 10 + next.skills.investigation.bonus;
-  next.initiative = next.abilities.dex.modifier + (next.feats.some((f) => f.name === "Alert") ? pb : 0);
+  next.initiative =
+    next.abilities.dex.modifier +
+    (next.feats.some((f) => f.name === "Alert") ? pb : 0) +
+    ((next.hybridTraits ?? []).includes("quick-reflexes") ? pb : 0);
   for (const attack of next.attacks) {
+    if (attack.name.startsWith("Natural Weapon")) {
+      const m = Math.max(next.abilities.str.modifier, next.abilities.dex.modifier);
+      attack.attackBonusOrSaveDC = sign(m + pb);
+      attack.damage = `${naturalWeaponDie(next.level)}${m === 0 ? "" : sign(m)}`;
+    }
     if (attack.name === "Unarmed Strike") {
       attack.attackBonusOrSaveDC = sign(next.abilities.str.modifier + pb);
       attack.damage = `${Math.max(1, 1 + next.abilities.str.modifier)}`;

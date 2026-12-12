@@ -58,7 +58,7 @@ const SKILL_LABELS: Record<string, string> = {
 };
 
 /** Names of features whose full text the AI must see (the game's own original subclasses). */
-const CUSTOM_SOURCES = new Set(CUSTOM_SUBCLASSES.map((s) => s.name.toLowerCase()));
+const CUSTOM_SOURCES = new Set([...CUSTOM_SUBCLASSES.map((s) => s.name.toLowerCase()), "monster hybrid"]);
 
 function featureLines(list: unknown): string[] {
   const out: string[] = [];

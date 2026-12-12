@@ -37,6 +37,14 @@ import {
   type SpellLevel,
   type SpellcastingSection,
 } from "@/lib/srd-data";
+import {
+  choiceOf,
+  hybridProblems,
+  hybridSheetEntry,
+  hybridSkills,
+  naturalWeaponDie,
+  weaponDamageType,
+} from "@/lib/hybrid-traits";
 
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[];
 
@@ -93,6 +101,9 @@ export interface WizardState {
   keenSensesSkill: SkillKey | null;
   skillfulSkill: SkillKey | null;
   versatileFeat: OriginFeat | null;
+  /** Monster Hybrid only: chosen traits (an id ending in "+" is that trait's upgrade) and their choices, keyed "trait:choice". */
+  hybridTraits: string[];
+  hybridChoices: Record<string, string[]>;
   /** The three skills and tools picked for the Skilled feat (taken through Human Versatile). */
   skilledSkills: SkillKey[];
   skilledTools: string[];
@@ -130,6 +141,8 @@ export const initialState: WizardState = {
   keenSensesSkill: null,
   skillfulSkill: null,
   versatileFeat: null,
+  hybridTraits: [],
+  hybridChoices: {},
   skilledSkills: [],
   skilledTools: [],
   scores: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
@@ -155,6 +168,7 @@ export const initialState: WizardState = {
 
 export function speciesHasChoices(id: SpeciesId | null): boolean {
   if (!id) return true;
+  if (id === "hybrid") return false;
   const sp = SPECIES[id];
   return Boolean(sp.optionGroup) || sp.sizes.length > 1 || id === "elf" || id === "human";
 }
@@ -381,7 +395,8 @@ function isSkill(k: SkillKey | null): k is SkillKey {
 /** Skills chosen by the player (species and class), not yet counting the background. */
 export function chosenSkills(s: WizardState): SkillKey[] {
   const skilled = s.versatileFeat === "Skilled" ? s.skilledSkills : [];
-  return [s.keenSensesSkill, s.skillfulSkill, ...skilled, ...s.classSkills].filter(isSkill);
+  const hybrid = s.speciesId === "hybrid" ? hybridSkills(s) : [];
+  return [s.keenSensesSkill, s.skillfulSkill, ...hybrid, ...skilled, ...s.classSkills].filter(isSkill);
 }
 
 export function backgroundSkills(s: WizardState): SkillKey[] {
@@ -406,16 +421,25 @@ export function proficientSkills(s: WizardState): SkillKey[] {
 export function sanitize(s: WizardState): WizardState {
   const next: WizardState = { ...s };
   // Skilled feat picks: only with the Skilled feat, no repeats of the species skill, three picks in all
+  if (next.speciesId === "hybrid") {
+    // Keep only choices that belong to a picked trait, and drop Versatile's feat if the trait is gone
+    const ids = next.hybridTraits;
+    next.hybridChoices = Object.fromEntries(
+      Object.entries(next.hybridChoices).filter(([k]) => ids.includes(k.split(":")[0])),
+    );
+    if (!ids.includes("versatile")) next.versatileFeat = null;
+  }
   if (next.versatileFeat !== "Skilled") {
     next.skilledSkills = [];
     next.skilledTools = [];
   } else {
     next.skilledSkills = next.skilledSkills
-      .filter((k) => k !== next.skillfulSkill && k !== next.keenSensesSkill)
+      .filter((k) => k !== next.skillfulSkill && k !== next.keenSensesSkill && !(next.speciesId === "hybrid" && hybridSkills(next).includes(k)))
       .slice(0, 3);
     next.skilledTools = next.skilledTools.slice(0, 3 - next.skilledSkills.length);
   }
-  const speciesSkills = [next.keenSensesSkill, next.skillfulSkill, ...next.skilledSkills].filter(isSkill);
+  const hybridSk = next.speciesId === "hybrid" ? hybridSkills(next) : [];
+  const speciesSkills = [next.keenSensesSkill, next.skillfulSkill, ...hybridSk, ...next.skilledSkills].filter(isSkill);
 
   if (next.classId) {
     const extra = CLASS_EXTRA[next.classId];
@@ -486,6 +510,7 @@ export function isStepValid(step: StepId, s: WizardState): boolean {
       return s.gender !== null;
 
     case "species":
+      if (s.speciesId === "hybrid") return hybridProblems(s).length === 0;
       return s.speciesId !== null;
 
     case "options": {
@@ -597,7 +622,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
         s.versatileFeat === "Skilled" && picks.length > 0
           ? `${featDescription(s.versatileFeat)} Chosen: ${picks.join(", ")}.`
           : featDescription(s.versatileFeat),
-      source: "Human (Versatile)",
+      source: s.speciesId === "hybrid" ? "Monster Hybrid (Versatile)" : "Human (Versatile)",
     });
   }
   const style = s.classId === "fighter" ? FIGHTING_STYLES.find((f) => f.name === s.fightingStyle) : undefined;
@@ -610,13 +635,25 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   const dexMod = abilities.dex.modifier;
   const conMod = abilities.con.modifier;
   const strMod = abilities.str.modifier;
-  const hpMax = cls.hitDie + conMod + (species.id === "dwarf" ? 1 : 0);
-  const speed = option?.speed ?? species.speed;
-  const darkvision = option?.darkvision ?? species.darkvision;
+  const isHybrid = species.id === "hybrid";
+  const hy = new Set(isHybrid ? s.hybridTraits : []);
+  const hybridBuild = { hybridTraits: s.hybridTraits, hybridChoices: s.hybridChoices };
+  const hpMax = cls.hitDie + conMod + (species.id === "dwarf" || hy.has("toughness") ? 1 : 0);
+  const speed = (option?.speed ?? species.speed) + (hy.has("long-stride") ? 10 : 0);
+  const darkvision = hy.has("night-eyes") ? (hy.has("night-eyes+") ? 120 : 60) : (option?.darkvision ?? species.darkvision);
+  const otherSpeeds: Record<string, number> = {};
+  if (hy.has("wings")) otherSpeeds.fly = 50;
+  if (hy.has("wall-crawler")) otherSpeeds.climb = speed;
+  if (hy.has("swimmer")) otherSpeeds.swim = speed;
 
   const senses: string[] = darkvision ? [`Darkvision ${darkvision} ft`] : [];
   const resistances: string[] = [...(option?.resistances ?? [])];
   if (species.id === "dwarf") resistances.push("Poison");
+  if (hy.has("venom-blood")) resistances.push("Poison");
+  if (hy.has("elemental-skin")) {
+    for (const t of choiceOf(hybridBuild, "elemental-skin", "type")) resistances.push(t.charAt(0).toUpperCase() + t.slice(1));
+  }
+  if (hy.has("celestial-ward")) resistances.push("Necrotic", "Radiant");
 
   // Species traits (level 1 only), with the chosen option shown on its trait
   const speciesTraits: FeatureEntry[] = species.traits
@@ -629,6 +666,14 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
           : t.description,
       source: species.name,
     }));
+
+  if (isHybrid) {
+    for (const id of s.hybridTraits) {
+      if (id.endsWith("+")) continue;
+      const entry = hybridSheetEntry(hybridBuild, id);
+      if (entry) speciesTraits.push({ name: entry.name, description: entry.description, source: "Monster Hybrid" });
+    }
+  }
 
   // Class features
   const classFeatures: FeatureEntry[] = extra.features.map((f) => ({
@@ -652,16 +697,28 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   const classGear = gearOption(s.classId, s.classEquipment);
   const equipment: EquipmentItem[] = [...toEquipment(classGear.items), ...bgEquipment];
   const gp = (s.equipmentChoice === "A" ? bg.equipmentA.gp : bg.equipmentBGp) + classGear.gp;
-  const armorClass = computeArmorClass(
+  let armorClass = computeArmorClass(
     equipment,
     dexMod,
     extra.unarmoredDefense ? abilities[extra.unarmoredDefense].modifier : undefined,
   );
+  const bareAc =
+    10 +
+    dexMod +
+    (extra.unarmoredDefense ? abilities[extra.unarmoredDefense].modifier : 0) +
+    (hasShield(equipment) ? 2 : 0);
+  if (hy.has("natural-plating") && armorClass === bareAc) {
+    armorClass = Math.max(armorClass, 13 + dexMod + (hasShield(equipment) ? 2 : 0));
+  }
 
   // Tools
   const toolProficiencies = [s.backgroundId === "soldier" ? gamingLabel : bg.toolProficiency];
   for (const t of s.versatileFeat === "Skilled" ? s.skilledTools : []) {
     if (!toolProficiencies.some((x) => x.toLowerCase() === t.toLowerCase())) toolProficiencies.push(t);
+  }
+
+  for (const i of hy.has("merry-heart") ? choiceOf(hybridBuild, "merry-heart", "instrument") : []) {
+    if (!toolProficiencies.some((x) => x.toLowerCase() === i.toLowerCase())) toolProficiencies.push(i);
   }
 
   // Spells from the species
@@ -671,6 +728,11 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   }
   if (species.id === "tiefling") {
     speciesSpells.push({ level: 0, name: "Thaumaturgy", notes: "From Tiefling (Otherworldly Presence)" });
+  }
+  if (hy.has("inner-magic")) {
+    for (const c of choiceOf(hybridBuild, "inner-magic", "cantrip")) {
+      speciesSpells.push({ level: 0, name: c, notes: "From Inner Magic (Monster Hybrid)" });
+    }
   }
   if (option?.id === "forest-gnome") {
     speciesSpells.push({
@@ -691,7 +753,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   if (classCasts || speciesSpells.length > 0) {
     const ability: AbilityKey = classCasts
       ? (cls.spellcastingAbility ?? "int")
-      : (s.spellAbility ?? "int");
+      : ((hy.has("inner-magic") ? (choiceOf(hybridBuild, "inner-magic", "ability")[0] as AbilityKey | undefined) : undefined) ?? s.spellAbility ?? "int");
     const mod = abilities[ability].modifier;
     const slots = {} as SpellcastingSection["slots"];
     const levels: SpellLevel[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -716,6 +778,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     xp: 0,
     speciesId: s.speciesId,
     speciesOptionId: s.speciesOptionId ?? undefined,
+    ...(isHybrid ? { hybridTraits: s.hybridTraits, hybridChoices: s.hybridChoices } : {}),
     size: s.size ?? species.sizes[0],
     creatureType: "Humanoid",
     backgroundId: s.backgroundId,
@@ -725,7 +788,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
         : s.alignment.trim() || "Unaligned",
     languages: ["Common"],
 
-    heroicInspiration: species.id === "human",
+    heroicInspiration: species.id === "human" || hy.has("resourceful"),
     proficiencyBonus: pb,
     abilities,
     skills,
@@ -736,8 +799,9 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     armorClass,
     shieldEquipped: hasShield(equipment),
     startingGearGranted: true,
-    initiative: dexMod + (hasAlert ? pb : 0),
+    initiative: dexMod + (hasAlert ? pb : 0) + (hy.has("quick-reflexes") ? pb : 0),
     speed,
+    ...(Object.keys(otherSpeeds).length > 0 ? { otherSpeeds } : {}),
     senses,
     resistances,
     hitPoints: { max: hpMax, current: hpMax, temporary: 0 },
@@ -747,12 +811,23 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     conditions: [],
     attacks: [
       ...attacksFor(equipment, strMod, dexMod, pb),
-      {
-        name: "Unarmed Strike",
-        attackBonusOrSaveDC: `${strMod + pb >= 0 ? "+" : ""}${strMod + pb}`,
-        damage: `${Math.max(1, 1 + strMod)}`,
-        damageType: "Bludgeoning",
-      },
+      hy.has("natural-weapon")
+        ? (() => {
+            const type = choiceOf(hybridBuild, "natural-weapon", "type")[0] ?? "claws";
+            const m = Math.max(strMod, dexMod);
+            return {
+              name: `Natural Weapon (${type})`,
+              attackBonusOrSaveDC: `${m + pb >= 0 ? "+" : ""}${m + pb}`,
+              damage: `${naturalWeaponDie(level)}${m === 0 ? "" : m > 0 ? `+${m}` : `${m}`}`,
+              damageType: weaponDamageType(type),
+            };
+          })()
+        : {
+            name: "Unarmed Strike",
+            attackBonusOrSaveDC: `${strMod + pb >= 0 ? "+" : ""}${strMod + pb}`,
+            damage: `${Math.max(1, 1 + strMod)}`,
+            damageType: "Bludgeoning",
+          },
     ],
     weaponMasteries: [],
 
