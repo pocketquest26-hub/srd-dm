@@ -303,7 +303,25 @@ function HybridPicker({ state, patch }: StepProps) {
             {t.uses === "rest" ? " / Limited uses" : t.uses === "long" ? " / Once per Long Rest" : ""}
           </p>
           {block && !block.startsWith("Needs") && <p className="mt-1 text-[11px] text-red-300">{block}</p>}
+          {t.upgrade && !picked && (
+            <p className="mt-2 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-100">
+              Upgrade (+1 point): <span className="font-semibold">{t.upgrade.name}</span> - {t.upgrade.text}
+            </p>
+          )}
         </button>
+
+        {picked && t.upgrade && (
+          <div className="mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-neutral-200">
+            <Chip
+              selected={ids.includes(upgradeId(t.id))}
+              disabled={!ids.includes(upgradeId(t.id)) && Boolean(upgradeBlockReason(ids, t.id))}
+              onClick={() => toggleUpgrade(t)}
+            >
+              Upgrade: {t.upgrade.name} (+1 point)
+            </Chip>
+            <p className="mt-1">{t.upgrade.text}</p>
+          </div>
+        )}
 
         {!picked && (
           <button type="button" onClick={() => toggleOpen(t.id)} className="mt-1 text-xs text-amber-200 underline">
@@ -314,19 +332,6 @@ function HybridPicker({ state, patch }: StepProps) {
         {expanded && (
           <div className="mt-2 space-y-3 border-t border-neutral-700 pt-2 text-xs text-neutral-300">
             <p>{t.text}</p>
-
-            {picked && t.upgrade && (
-              <div className="rounded-lg border border-neutral-700 p-2">
-                <Chip
-                  selected={ids.includes(upgradeId(t.id))}
-                  disabled={!ids.includes(upgradeId(t.id)) && Boolean(upgradeBlockReason(ids, t.id))}
-                  onClick={() => toggleUpgrade(t)}
-                >
-                  Upgrade: {t.upgrade.name} (+1 point)
-                </Chip>
-                <p className="mt-1">{t.upgrade.text}</p>
-              </div>
-            )}
 
             {picked &&
               (t.choices ?? []).map((c) => {
