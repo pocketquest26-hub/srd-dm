@@ -158,7 +158,7 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   {
     id: "natural-weapon", name: "Natural Weapon", cat: "offense", cost: 2, src: "M",
     blurb: "Your Unarmed Strike gets a damage die that grows with level, plus a Weapon Mastery.",
-    text: "Pick one: bite or talons (piercing), claws (slashing), or hooves or horns (bludgeoning). Your Unarmed Strike deals that damage type, you are proficient with it, and you can use Strength or Dexterity for the attack and damage. Damage die: 1d8, then 1d10 at level 5, 1d12 at level 11, 2d6 at level 17 (the Monk's Martial Arts die, one step higher). Weapon Mastery: your natural weapon uses the mastery property you pick (the property of a like real weapon), and you can use that property with real weapons of the same kind. Swap the property on a Long Rest. Hooves or horns: Slow (Club), Sap (Mace) or Push (Warhammer). Bite, talons or claws: Nick (Dagger or Sickle), Vex (Rapier or Shortsword) or Sap (Spear). No Cleave and no Graze.",
+    text: "Pick one: bite or talons (piercing), claws (slashing), or hooves or horns (bludgeoning). Your Unarmed Strike deals that damage type, you are proficient with it, and you can use Strength or Dexterity for the attack and damage. Damage die: 1d8, then 1d10 at level 5, 1d12 at level 11, 2d8 at level 17 (the Monk's Martial Arts die, one step higher). Weapon Mastery: your natural weapon uses the mastery property you pick (the property of a like real weapon), and you can use that property with real weapons of the same kind. Swap the property on a Long Rest. Hooves or horns: Slow (Club), Sap (Mace) or Push (Warhammer). Bite, talons or claws: Nick (Dagger or Sickle), Vex (Rapier or Shortsword) or Sap (Spear). No Cleave and no Graze.",
     choices: [
       { key: "type", label: "Natural weapon", options: WEAPON_TYPES.map((w) => ({ id: w, label: w.charAt(0).toUpperCase() + w.slice(1) })) },
       {
@@ -599,7 +599,7 @@ export function weaponDamageType(type: string | undefined): string {
 
 /** The Natural Weapon die by character level (the Monk's Martial Arts die, one step higher). */
 export function naturalWeaponDie(level: number): string {
-  if (level >= 17) return "2d6";
+  if (level >= 17) return "2d8";
   if (level >= 11) return "1d12";
   if (level >= 5) return "1d10";
   return "1d8";
