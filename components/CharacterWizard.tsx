@@ -297,11 +297,6 @@ function HybridPicker({ state, patch }: StepProps) {
             </span>
           </div>
           <p className="mt-1 text-xs text-neutral-300">{t.blurb}</p>
-          <p className="mt-1 text-[11px] text-neutral-500">
-            {SOURCE_LABEL[t.src]}
-            {t.rider ? " / Damage rider" : ""}
-            {t.uses === "rest" ? " / Limited uses" : t.uses === "long" ? " / Once per Long Rest" : ""}
-          </p>
           {block && !block.startsWith("Needs") && <p className="mt-1 text-[11px] text-red-300">{block}</p>}
           {t.upgrade && !picked && (
             <p className="mt-2 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-100">
@@ -322,6 +317,27 @@ function HybridPicker({ state, patch }: StepProps) {
             <p className="mt-1">{t.upgrade.text}</p>
           </div>
         )}
+
+        <p className="mt-1 text-[11px] text-neutral-500">
+          {SOURCE_LABEL[t.src]}
+          {t.rider ? " / Damage rider" : ""}
+          {t.uses === "rest" && (
+            <>
+              {" / "}
+              <a href="#limited-uses" className="text-amber-200 underline">
+                Limited uses
+              </a>
+            </>
+          )}
+          {t.uses === "long" && (
+            <>
+              {" / "}
+              <a href="#limited-uses" className="text-amber-200 underline">
+                Once per Long Rest
+              </a>
+            </>
+          )}
+        </p>
 
         {!picked && (
           <button type="button" onClick={() => toggleOpen(t.id)} className="mt-1 text-xs text-amber-200 underline">
@@ -481,6 +497,17 @@ function HybridPicker({ state, patch }: StepProps) {
           people who see your mutations. Saves and spellcasting are not affected. Take Passable Looks (1 point) to remove it.
         </p>
       </Panel>
+
+      <div id="limited-uses" className="scroll-mt-24">
+        <Panel title="Limited uses: how they work">
+          <p className="text-sm text-neutral-300">
+            Some traits can only be used a set number of times. You get a number of uses equal to your Proficiency Bonus (2 at levels 1 to
+            4, 3 at levels 5 to 8, 4 at levels 9 to 12, 5 at levels 13 to 16, 6 at levels 17 to 20). A Long Rest gives all your uses
+            back. A Short Rest gives back 1 use through level 9, and 2 uses from level 10 on. Each trait counts its own uses. Stubborn
+            Life and Radiant Awakening work once per Long Rest. The game tracks your uses on the sheet.
+          </p>
+        </Panel>
+      </div>
 
       <div className="sticky top-0 z-10 mb-4 rounded-xl border border-amber-400/40 bg-neutral-950/95 p-3">
         <div className="flex items-center justify-between text-sm">
