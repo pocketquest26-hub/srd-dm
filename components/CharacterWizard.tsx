@@ -465,7 +465,7 @@ function HybridPicker({ state, patch }: StepProps) {
           its full text, upgrades and choices). Tap it again to put it back.
         </p>
         <p className="mt-2 text-xs text-neutral-400">
-          Rules: only one defensive trait that costs 2 or more points, no Wings with Natural Plating, and only one damage rider
+          Rules: only one defensive trait that costs 2 or more points, and only one damage rider
           applies to each hit. Traits that need another trait say so.
         </p>
       </Panel>

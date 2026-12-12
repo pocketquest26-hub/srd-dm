@@ -246,7 +246,7 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   {
     id: "natural-plating", name: "Natural Plating", cat: "defense", cost: 2, src: "M",
     blurb: "Without armor, AC is 13 + Dexterity modifier.",
-    text: "While you are not wearing armor, your Armor Class is 13 + your Dexterity modifier. You can still use a shield. Not allowed together with Wings at character creation.",
+    text: "While you are not wearing armor, your Armor Class is 13 + your Dexterity modifier. You can still use a shield.",
   },
   {
     id: "shell-retreat", name: "Shell Retreat", cat: "defense", cost: 2, src: "M",
@@ -502,8 +502,6 @@ export function hybridBlockReason(ids: string[], id: string): string | null {
     const other = ids.find((x) => !x.endsWith("+") && BY_ID[x]?.cat === "defense" && (BY_ID[x]?.cost ?? 0) >= 2);
     if (other) return `Only one defensive trait that costs 2 or more (you have ${BY_ID[other].name}).`;
   }
-  if (id === "wings" && has(ids, "natural-plating")) return "Wings can't be taken with Natural Plating at character creation.";
-  if (id === "natural-plating" && has(ids, "wings")) return "Natural Plating can't be taken with Wings at character creation.";
   return null;
 }
 
@@ -564,7 +562,6 @@ export function hybridProblems(b: HybridBuild): string[] {
   if (ids.filter((x) => !x.endsWith("+") && BY_ID[x]?.cat === "defense" && (BY_ID[x]?.cost ?? 0) >= 2).length > 1) {
     out.push("Only one defensive trait that costs 2 or more.");
   }
-  if (has(ids, "wings") && has(ids, "natural-plating")) out.push("Wings can't be taken with Natural Plating.");
   if (has(ids, "versatile")) {
     if (!b.versatileFeat) out.push("Versatile: choose an Origin feat.");
     if (b.versatileFeat === "Skilled" && b.skilledSkills.length + b.skilledTools.length !== 3) {
