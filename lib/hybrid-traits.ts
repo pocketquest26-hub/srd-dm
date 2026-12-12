@@ -227,9 +227,9 @@ export const HYBRID_TRAITS: HybridTrait[] = [
     text: "When you hit a creature larger than you, add extra damage equal to your character level.",
   },
   {
-    id: "charge", name: "Charge", cat: "offense", cost: 1, src: "M", rider: true, uses: "rest", requires: ["giants-might"],
+    id: "charge", name: "Charge", cat: "offense", cost: 1, src: "M", rider: true, uses: "rest", requires: ["giants-might", "towering-build"],
     blurb: "Needs Large size. Run-up hit adds 1d6 and may shove.",
-    text: "You must be Large (Giant's Might makes you Large while it lasts). If you move at least 20 feet in a straight line toward a creature and hit it with a melee attack in the same turn, it takes an extra 1d6 damage of the weapon's type (2d6 at level 11). If it is Large or smaller, it must also succeed on a Strength saving throw (DC 8 + PB + your Strength modifier) or be pushed 10 feet away from you. If you choose this rider, you get its push too.",
+    text: "You must be Large (from Towering Build, or while Giant's Might lasts). If you move at least 20 feet in a straight line toward a creature and hit it with a melee attack in the same turn, it takes an extra 1d6 damage of the weapon's type (2d6 at level 11). If it is Large or smaller, it must also succeed on a Strength saving throw (DC 8 + PB + your Strength modifier) or be pushed 10 feet away from you. If you choose this rider, you get its push too.",
   },
   {
     id: "fires-burn", name: "Fire's Burn", cat: "offense", cost: 2, src: "SRD", rider: true, uses: "rest",
@@ -364,6 +364,11 @@ export const HYBRID_TRAITS: HybridTrait[] = [
     id: "extra-arms", name: "Extra Arms", cat: "utility", cost: 1, src: "M",
     blurb: "A second pair of small arms for objects and Light weapons.",
     text: "You have a second pair of small arms. They can handle objects and can hold Light weapons, but not shields. Once on each of your turns, you can interact with one object for free using them. They give you no extra attacks. A Light weapon held in them can be used as the second weapon for Two-Weapon Fighting as normal.",
+  },
+  {
+    id: "towering-build", name: "Towering Build", cat: "utility", cost: 1, src: "M",
+    blurb: "You are a Large creature all the time.",
+    text: "You are Large instead of Small or Medium. You need room for a 10-foot space, and you count as Large for Charge and for grapples, shoves and carrying. You can still use Giant's Might for its other benefits.",
   },
   {
     id: "flowing-limbs", name: "Flowing Limbs", cat: "utility", cost: 1, src: "M",

@@ -779,7 +779,7 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     speciesId: s.speciesId,
     speciesOptionId: s.speciesOptionId ?? undefined,
     ...(isHybrid ? { hybridTraits: s.hybridTraits, hybridChoices: s.hybridChoices } : {}),
-    size: s.size ?? species.sizes[0],
+    size: hy.has("towering-build") ? "Large" : (s.size ?? species.sizes[0]),
     creatureType: "Humanoid",
     backgroundId: s.backgroundId,
     alignment:

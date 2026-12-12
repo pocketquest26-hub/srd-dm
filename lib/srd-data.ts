@@ -54,7 +54,7 @@ export const SKILLS = {
 } as const satisfies Record<string, { name: string; ability: AbilityKey }>;
 export type SkillKey = keyof typeof SKILLS;
 
-export type Size = "Small" | "Medium";
+export type Size = "Small" | "Medium" | "Large";
 
 export function abilityModifier(score: number): number {
   return Math.floor((score - 10) / 2);
