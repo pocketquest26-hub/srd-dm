@@ -207,8 +207,8 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   },
   {
     id: "hills-tumble", name: "Hill's Tumble", cat: "offense", cost: 1, src: "SRD", uses: "rest",
-    blurb: "When you hit a Large or smaller creature, knock it Prone.",
-    text: "When you hit a Large or smaller creature with an attack roll, you give it the Prone condition. (This deals no damage, so it can be used on the same hit as a damage rider.)",
+    blurb: "When you hit a creature up to one size larger than you, knock it Prone.",
+    text: "When you hit a creature up to one size larger than you (or smaller) with an attack roll, you give it the Prone condition. (This deals no damage, so it can be used on the same hit as a damage rider.)",
   },
   {
     id: "spore-burst", name: "Spore Burst", cat: "offense", cost: 2, src: "M", uses: "rest",
@@ -229,7 +229,7 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   {
     id: "charge", name: "Charge", cat: "offense", cost: 1, src: "M", rider: true, uses: "rest", requires: ["giants-might", "towering-build"],
     blurb: "Needs Large size. Run-up hit adds 1d6 and may shove.",
-    text: "You must be Large (from Towering Build, or while Giant's Might lasts). If you move at least 20 feet in a straight line toward a creature and hit it with a melee attack in the same turn, it takes an extra 1d6 damage of the weapon's type (2d6 at level 11). If it is Large or smaller, it must also succeed on a Strength saving throw (DC 8 + PB + your Strength modifier) or be pushed 10 feet away from you. If you choose this rider, you get its push too.",
+    text: "You must be Large (from Towering Build, or while Giant's Might lasts). If you move at least 20 feet in a straight line toward a creature and hit it with a melee attack in the same turn, it takes an extra 1d6 damage of the weapon's type (2d6 at level 11). If it is up to one size larger than you (or smaller), it must also succeed on a Strength saving throw (DC 8 + PB + your Strength modifier) or be pushed 10 feet away from you. If you choose this rider, you get its push too.",
   },
   {
     id: "fires-burn", name: "Fire's Burn", cat: "offense", cost: 2, src: "SRD", rider: true, uses: "rest",
@@ -341,7 +341,7 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   {
     id: "feed-to-heal", name: "Feed to Heal", cat: "utility", cost: 2, src: "M", uses: "rest",
     blurb: "Bite to heal. Swallow Tiny creatures whole.",
-    text: "As a Bonus Action, you make one bite Natural Weapon attack. If it hits, you regain Hit Points equal to your Constitution modifier (minimum 1). This is real healing, not Temporary Hit Points. In combat it follows the Rest Uses rule (PB uses). Outside combat you get double that number of uses. If the bite reduces a Tiny creature to 0 Hit Points, you swallow it whole.",
+    text: "As a Bonus Action, you make one bite Natural Weapon attack. If it hits, you regain Hit Points equal to your Constitution modifier (minimum 1). This is real healing, not Temporary Hit Points. In combat it follows the Rest Uses rule (PB uses). Outside combat you get double that number of uses. If the bite reduces a creature two or more sizes smaller than you to 0 Hit Points (Tiny for most characters), you swallow it whole.",
   },
   {
     id: "fearsome-roar", name: "Fearsome Roar", cat: "utility", cost: 1, src: "M", uses: "rest",
@@ -449,6 +449,10 @@ export const HYBRID_TRAITS: HybridTrait[] = [
     text: "Unlocks at level 6. As a Bonus Action, once per Long Rest, for 1 minute, you take on a spirit form. At level 6 you choose 2 of the 3 forms each time you use it; at level 12 you gain all 3 at once. Spirit Wings: a flying speed equal to your Speed. Inner Radiance: you shed bright light in a 10-foot radius, and at the end of each of your turns, creatures of your choice within 10 feet take radiant damage equal to your Proficiency Bonus. Gloom Shroud: creatures of your choice within 10 feet that can see you must succeed on a Charisma saving throw (DC 8 + PB + your Charisma modifier) or have the Frightened condition until the end of your next turn. Once on each of your turns while it lasts, you add damage equal to your Proficiency Bonus to one hit (a damage rider).",
   },
 ];
+
+/** How size-based wording in the traits scales with the character's own size. */
+export const SIZE_SCALING_TEXT =
+  "Traits that work on larger or smaller creatures scale with your own size. 'Large or smaller' means up to one size larger than you: Medium or smaller if you are Small, Large or smaller if you are Medium, Huge or smaller if you are Large. 'Larger than you' means any creature bigger than your size. A creature 'two or more sizes smaller than you' is Tiny if you are Small or Medium, and Small or Tiny if you are Large. The DM applies these sizes to your actual size, which is shown on your sheet.";
 
 /** Every Monster Hybrid has the Mutant Look drawback unless it takes Passable Looks. */
 export const MUTANT_PENALTY = 2;

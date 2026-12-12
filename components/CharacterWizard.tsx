@@ -37,6 +37,7 @@ import {
   hybridCost,
   hybridProblems,
   removeHybridTrait,
+  SIZE_SCALING_TEXT,
   upgradeBlockReason,
   upgradeId,
   type HybridCategory,
@@ -488,6 +489,10 @@ function HybridPicker({ state, patch }: StepProps) {
         <p className="mt-2 text-xs text-neutral-400">
           Rule: only one damage rider applies to each hit.
         </p>
+      </Panel>
+
+      <Panel title="Size and your traits">
+        <p className="text-sm text-neutral-300">{SIZE_SCALING_TEXT}</p>
       </Panel>
 
       <Panel title="Mutant Look (free drawback)">
