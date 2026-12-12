@@ -39,6 +39,8 @@ export interface WorldClock {
   calmUntilDay?: number;
   /** A new development the game has decided will happen; the AI is told once, then it is cleared. */
   pendingEvent?: string;
+  /** Minutes of story time that have not yet added up to a full four-hour block. */
+  carryMinutes?: number;
 }
 
 export const DEFAULT_CLOCK: WorldClock = { day: 1, time: "morning", status: "active" };

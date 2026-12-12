@@ -112,6 +112,11 @@ const TOOLS: Anthropic.Tool[] = [
           description:
             "Your private memory of the story so far, rewritten every turn (never shown to the player). Terse fragments, no prose, under 150 words. See the STORY RECAP rule.",
         },
+        time_passed_minutes: {
+          type: "integer",
+          description:
+            "How many minutes of story time really passed during this turn, realistically (see the TIME rule). 0 or leave out when it was seconds. The game adds minutes up across turns and moves the calendar itself. Use this instead of time_passed_periods.",
+        },
         time_passed_periods: {
           type: "integer",
           description:

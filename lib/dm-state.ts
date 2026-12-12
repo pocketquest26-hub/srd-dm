@@ -393,8 +393,13 @@ export function applyTurn(
     ? (report.main_threat_resolved as ThreatSize)
     : null;
   if (size) clock = resolveThreat(clock, size, rand);
-  const periods = int(report.time_passed_periods);
-  if (periods !== null && periods > 0) clock = advanceClock(clock, periods, rand);
+  // Story time is reported in minutes and added up, so short scenes no longer jump a whole four-hour block.
+  const minutes = Math.max(0, Math.min(2880, int(report.time_passed_minutes) ?? 0));
+  const carried = (clock.carryMinutes ?? 0) + minutes;
+  const periodsFromMinutes = Math.floor(carried / 240);
+  clock = { ...clock, carryMinutes: carried % 240 };
+  const periods = (int(report.time_passed_periods) ?? 0) + periodsFromMinutes;
+  if (periods > 0) clock = advanceClock(clock, periods, rand);
 
   const notes: CampaignNotes = {
     npcs: upsertNotes(campaign.notes.npcs ?? [], report.npc_updates),
