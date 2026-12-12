@@ -15,8 +15,6 @@
 import type { SkillKey } from "@/lib/srd-data";
 
 export const HYBRID_BUDGET = 4;
-/** How many defensive traits that cost 2 or more a build may have. */
-export const MAX_HEAVY_DEFENSE = 2;
 export const HYBRID_SPECIES_ID = "hybrid";
 
 export type HybridCategory = "move" | "offense" | "defense" | "utility";
@@ -500,12 +498,6 @@ export function hybridBlockReason(ids: string[], id: string): string | null {
   if (t.requires && !t.requires.some((r) => has(ids, r))) {
     return `Needs ${t.requires.map((r) => BY_ID[r]?.name ?? r).join(" or ")} first.`;
   }
-  if (t.cat === "defense" && t.cost >= 2) {
-    const heavy = ids.filter((x) => !x.endsWith("+") && BY_ID[x]?.cat === "defense" && (BY_ID[x]?.cost ?? 0) >= 2);
-    if (heavy.length >= MAX_HEAVY_DEFENSE) {
-      return `Only ${MAX_HEAVY_DEFENSE} defensive traits that cost 2 or more (you have ${heavy.map((x) => BY_ID[x].name).join(" and ")}).`;
-    }
-  }
   return null;
 }
 
@@ -562,9 +554,6 @@ export function hybridProblems(b: HybridBuild): string[] {
       const opt2 = BY_ID[id].choices?.[1].options.find((o) => o.id === mastery);
       if (type && opt2?.only && !opt2.only.includes(type)) out.push("Natural Weapon: the mastery property doesn't match the weapon.");
     }
-  }
-  if (ids.filter((x) => !x.endsWith("+") && BY_ID[x]?.cat === "defense" && (BY_ID[x]?.cost ?? 0) >= 2).length > MAX_HEAVY_DEFENSE) {
-    out.push(`Only ${MAX_HEAVY_DEFENSE} defensive traits that cost 2 or more.`);
   }
   if (has(ids, "versatile")) {
     if (!b.versatileFeat) out.push("Versatile: choose an Origin feat.");
