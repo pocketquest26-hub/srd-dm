@@ -4,6 +4,7 @@ import {
   ABILITY_NAMES,
   BACKGROUNDS,
   CLASSES,
+  HEROIC_INSPIRATION_TEXT,
   SKILLS,
   SPECIES,
   type AbilityKey,
@@ -69,6 +70,10 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
         <p className="mt-1 text-xs text-neutral-500">
           Experience points: {sheet.xp} / Heroic Inspiration: {sheet.heroicInspiration ? "Yes" : "No"}
         </p>
+        <details className="mt-1 text-xs text-neutral-400">
+          <summary className="cursor-pointer text-amber-200 underline">What is Heroic Inspiration?</summary>
+          <p className="mt-1">{HEROIC_INSPIRATION_TEXT}</p>
+        </details>
       </div>
 
       {/* Core combat numbers */}

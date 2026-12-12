@@ -12,7 +12,7 @@
  * An upgrade (id ends with "+") costs 1 more and needs its base trait.
  */
 
-import type { SkillKey } from "@/lib/srd-data";
+import { HEROIC_INSPIRATION_TEXT, type SkillKey } from "@/lib/srd-data";
 
 export const HYBRID_BUDGET = 4;
 export const HYBRID_SPECIES_ID = "hybrid";
@@ -431,7 +431,7 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   {
     id: "resourceful", name: "Resourceful", cat: "utility", cost: 1, src: "SRD",
     blurb: "Heroic Inspiration after every Long Rest.",
-    text: "You gain Heroic Inspiration whenever you finish a Long Rest.",
+    text: `You gain Heroic Inspiration whenever you finish a Long Rest. ${HEROIC_INSPIRATION_TEXT}`,
   },
   {
     id: "versatile", name: "Versatile", cat: "utility", cost: 2, src: "SRD",

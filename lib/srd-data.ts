@@ -68,6 +68,10 @@ export function proficiencyBonus(level: number): number {
 /* Species                                                             */
 /* ------------------------------------------------------------------ */
 
+/** Plain explanation of Heroic Inspiration, shown on the Resourceful trait and the character sheet. */
+export const HEROIC_INSPIRATION_TEXT =
+  "Heroic Inspiration is a reward for acting heroically. While you have it, you can spend it right after you roll any die to reroll that die, and you must use the new roll. You can have only one at a time, so you can't gain another until you spend it. The DM can give it to you for brave deeds or great roleplaying.";
+
 export const SPECIES_IDS = [
   "dragonborn",
   "dwarf",
@@ -450,7 +454,7 @@ export const SPECIES: Record<SpeciesId, Species> = {
     traits: [
       {
         name: "Resourceful",
-        description: "You gain Heroic Inspiration whenever you finish a Long Rest.",
+        description: `You gain Heroic Inspiration whenever you finish a Long Rest. ${HEROIC_INSPIRATION_TEXT}`,
       },
       { name: "Skillful", description: "Proficiency in one skill of your choice." },
       {
