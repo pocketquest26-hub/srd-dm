@@ -42,6 +42,10 @@ import {
   hybridProblems,
   hybridSheetEntry,
   hybridSkills,
+  hasMutantLook,
+  MUTANT_PENALTY,
+  MUTANT_SKILLS,
+  MUTANT_LOOK_TEXT,
   naturalWeaponDie,
   weaponDamageType,
 } from "@/lib/hybrid-traits";
@@ -601,12 +605,16 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
   // Skills
   const proficient = new Set<SkillKey>(proficientSkills(s));
   const skills = {} as Record<SkillKey, SkillEntry>;
+  const mutantPenalty = s.speciesId === "hybrid" && hasMutantLook(s.hybridTraits) ? MUTANT_PENALTY : 0;
   for (const k of SKILL_KEYS) {
     const isProf = proficient.has(k);
     skills[k] = {
       proficient: isProf,
       expertise: false,
-      bonus: abilityModifier(scores[SKILLS[k].ability]) + (isProf ? pb : 0),
+      bonus:
+        abilityModifier(scores[SKILLS[k].ability]) +
+        (isProf ? pb : 0) -
+        (MUTANT_SKILLS.includes(k) ? mutantPenalty : 0),
     };
   }
 
@@ -668,6 +676,9 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     }));
 
   if (isHybrid) {
+    if (hasMutantLook(s.hybridTraits)) {
+      speciesTraits.push({ name: "Mutant Look (drawback)", description: MUTANT_LOOK_TEXT, source: "Monster Hybrid" });
+    }
     for (const id of s.hybridTraits) {
       if (id.endsWith("+")) continue;
       const entry = hybridSheetEntry(hybridBuild, id);

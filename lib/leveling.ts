@@ -28,7 +28,7 @@ import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
-import { naturalWeaponDie } from "@/lib/hybrid-traits";
+import { MUTANT_PENALTY, MUTANT_SKILLS, naturalWeaponDie } from "@/lib/hybrid-traits";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
 import {
   ASI_ORIGIN_FEATS,
@@ -797,7 +797,12 @@ export function applyLevelUp(
   for (const k of SKILL_KEYS) {
     const s = next.skills[k];
     s.bonus =
-      next.abilities[SKILLS[k].ability].modifier + (s.proficient ? pb : 0) + (s.expertise ? pb : 0);
+      next.abilities[SKILLS[k].ability].modifier +
+      (s.proficient ? pb : 0) +
+      (s.expertise ? pb : 0) -
+      (next.speciesId === "hybrid" && !(next.hybridTraits ?? []).includes("passable-looks") && MUTANT_SKILLS.includes(k)
+        ? MUTANT_PENALTY
+        : 0);
   }
   next.passivePerception = 10 + next.skills.perception.bonus;
   next.passiveInsight = 10 + next.skills.insight.bonus;

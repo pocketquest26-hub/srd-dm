@@ -469,6 +469,14 @@ function HybridPicker({ state, patch }: StepProps) {
         </p>
       </Panel>
 
+      <Panel title="Mutant Look (free drawback)">
+        <p className="text-sm text-neutral-300">
+          You are a kind of being no one has ever seen before. People stare, whisper and don't know what to make of you, and that makes
+          it harder to charm, trick or impress them. You start with -2 to Charisma checks (Persuasion, Deception and Performance) with
+          people who see your mutations. Saves and spellcasting are not affected. Take Passable Looks (1 point) to remove it.
+        </p>
+      </Panel>
+
       <div className="sticky top-0 z-10 mb-4 rounded-xl border border-amber-400/40 bg-neutral-950/95 p-3">
         <div className="flex items-center justify-between text-sm">
           <span className="font-semibold text-amber-100">

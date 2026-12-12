@@ -366,6 +366,11 @@ export const HYBRID_TRAITS: HybridTrait[] = [
     text: "You have a second pair of small arms. They can handle objects and can hold Light weapons, but not shields. Once on each of your turns, you can interact with one object for free using them. They give you no extra attacks. A Light weapon held in them can be used as the second weapon for Two-Weapon Fighting as normal.",
   },
   {
+    id: "passable-looks", name: "Passable Looks", cat: "utility", cost: 1, src: "M",
+    blurb: "Removes the Mutant Look penalty to Charisma checks.",
+    text: "Your mutations are subtle, or you hide them well. You don't take the Mutant Look penalty (-2 to Charisma checks, such as Persuasion, Deception and Performance, with people who see your mutations).",
+  },
+  {
     id: "towering-build", name: "Towering Build", cat: "utility", cost: 1, src: "M",
     blurb: "You are Large: +5 ft Speed, double carrying capacity, bigger grapples.",
     text: "You are Large instead of Small or Medium. Large size brings: +5 feet of walking speed (longer legs), double carrying capacity and double the weight you can push, drag or lift (Heavy Frame stacks with this, counting you as Huge for carrying), the ability to grapple and shove creatures up to Huge, and your own space is 10 by 10 feet. You need room for that space: moving through gaps meant for smaller creatures is hard (each foot of movement in a space too narrow for you costs 1 extra foot, and some spaces are simply too small), you can't hide behind or through cover meant for smaller creatures, and Large-sized armor and clothes are your own sizing. Charge works for you. You can still use Giant's Might for its other benefits.",
@@ -444,6 +449,15 @@ export const HYBRID_TRAITS: HybridTrait[] = [
     text: "Unlocks at level 6. As a Bonus Action, once per Long Rest, for 1 minute, you take on a spirit form. At level 6 you choose 2 of the 3 forms each time you use it; at level 12 you gain all 3 at once. Spirit Wings: a flying speed equal to your Speed. Inner Radiance: you shed bright light in a 10-foot radius, and at the end of each of your turns, creatures of your choice within 10 feet take radiant damage equal to your Proficiency Bonus. Gloom Shroud: creatures of your choice within 10 feet that can see you must succeed on a Charisma saving throw (DC 8 + PB + your Charisma modifier) or have the Frightened condition until the end of your next turn. Once on each of your turns while it lasts, you add damage equal to your Proficiency Bonus to one hit (a damage rider).",
   },
 ];
+
+/** Every Monster Hybrid has the Mutant Look drawback unless it takes Passable Looks. */
+export const MUTANT_PENALTY = 2;
+export const MUTANT_SKILLS: SkillKey[] = ["persuasion", "deception", "performance"];
+export const MUTANT_LOOK_TEXT =
+  "You are a kind of being no one has ever seen before, and people don't know what to make of you, which makes it harder to charm, trick or impress them. You take a -2 penalty to Charisma checks (already included in your Persuasion, Deception and Performance bonuses) with people who can see your mutations. It does not affect saving throws or spellcasting. The Passable Looks trait removes it.";
+export function hasMutantLook(ids: string[]): boolean {
+  return !ids.includes("passable-looks");
+}
 
 const BY_ID: Record<string, HybridTrait> = Object.fromEntries(HYBRID_TRAITS.map((t) => [t.id, t]));
 
