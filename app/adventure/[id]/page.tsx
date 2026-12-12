@@ -347,6 +347,11 @@ export default function AdventurePage() {
   const lastPlayerId = [...story].reverse().find((m) => m.role === "player")?.id;
   const lastDmId = [...story].reverse().find((m) => m.role === "dm")?.id;
 
+  const coinParts = (["pp", "gp", "ep", "sp", "cp"] as const)
+    .filter((k) => (sheet.coins?.[k] ?? 0) > 0)
+    .map((k) => `${sheet.coins[k].toLocaleString()} ${k}`);
+  const coinLabel = coinParts.length > 0 ? coinParts.join(", ") : "0 gp";
+
   return (
     <main className="mx-auto flex h-dvh max-w-xl flex-col text-neutral-100">
       <header className="shrink-0 border-b border-neutral-800 bg-neutral-950 px-4 pt-3">
@@ -369,6 +374,9 @@ export default function AdventurePage() {
             </button>
           </div>
         </div>
+        <p className="mt-1 text-xs font-semibold text-amber-200">
+          Gold: {coinLabel}
+        </p>
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-neutral-400">
           <span>
             Level {sheet.level} ({describeClassLevels(getClassLevels(sheet))}) / XP {sheet.xp}
