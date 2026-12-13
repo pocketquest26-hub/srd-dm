@@ -35,6 +35,7 @@ import {
   HYBRID_TRAITS,
   hybridBlockReason,
   hybridCost,
+  hybridLookSuggestion,
   hybridProblems,
   removeHybridTrait,
   SIZE_SCALING_TEXT,
@@ -1310,9 +1311,34 @@ function BackstoryStep({ state, patch }: StepProps) {
 }
 
 function AppearanceStep({ state, patch }: StepProps) {
+  const suggestion = state.speciesId === "hybrid" ? hybridLookSuggestion(state) : "";
   return (
     <div>
       <Bubble>One last detail. How do you look to the people you meet?</Bubble>
+      {suggestion && (
+        <div className="mb-3 rounded-xl border border-amber-400/40 bg-amber-400/5 p-3">
+          <div className="mb-1 text-xs uppercase tracking-wide text-amber-300">Suggested look, from your traits</div>
+          <p className="text-sm text-neutral-200">{suggestion}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => patch({ appearance: suggestion })}
+              className="rounded-lg border border-amber-400 px-3 py-1.5 text-sm text-amber-200"
+            >
+              Use this description
+            </button>
+            {state.appearance.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => patch({ appearance: `${state.appearance.trim()} ${suggestion}`.slice(0, 1000) })}
+                className="rounded-lg border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200"
+              >
+                Add it to mine
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <label className="mb-1 block text-xs uppercase tracking-wide text-neutral-400">
         Physical description
       </label>
