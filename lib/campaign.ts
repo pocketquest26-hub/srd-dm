@@ -71,6 +71,8 @@ export interface CampaignNotes {
   recap?: string;
   /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
   clock?: WorldClock;
+  /** Default attacks the player set, by character name: the attack, bonus attack, masteries and targeting, in words. */
+  defaultAttacks?: Record<string, string>;
   /** Characters travelling with the player. Their sheets are built by the game. */
   companions?: Companion[];
   /** A home, camp, or other base with a Storage section. Kept by the game. */

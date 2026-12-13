@@ -154,6 +154,25 @@ const TOOLS: Anthropic.Tool[] = [
             dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
           },
         },
+        default_attacks: {
+          type: "object",
+          description:
+            "Use ONLY when the player agrees to make a character's repeated attacks their Default Attack, asks to set or change one, or asks to clear one. Never set one the player did not agree to.",
+          properties: {
+            set: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  character: { type: "string", description: "The exact name of the player's character or a companion." },
+                  attack: { type: "string", description: "The full sequence in a short sentence: the attack with weapon and Weapon Mastery property, any bonus action attack with its mastery, hiding, and who or what it targets by default. No spells that use a slot, and nothing with limited uses." },
+                },
+                required: ["character", "attack"],
+              },
+            },
+            clear: { type: "array", items: { type: "string" }, description: "Names of characters whose Default Attack is removed." },
+          },
+        },
         base_changes: {
           type: "object",
           description:

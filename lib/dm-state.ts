@@ -376,6 +376,30 @@ export interface TurnResult {
   sheet: PlaySheet;
 }
 
+/** The player's Default Attacks, by character name. Kept between turns; changed only when the AI reports it. */
+function applyDefaultAttacks(
+  before: Record<string, string> | undefined,
+  change: unknown,
+): Record<string, string> | undefined {
+  const out: Record<string, string> = { ...(before ?? {}) };
+  if (isRecord(change)) {
+    for (const name of stringList(change.clear, 60)) {
+      for (const key of Object.keys(out)) if (key.toLowerCase() === name.toLowerCase()) delete out[key];
+    }
+    for (const entry of list(change.set)) {
+      if (!isRecord(entry)) continue;
+      const who = text(entry.character, 60);
+      const what = text(entry.attack, 500);
+      if (!who || !what) continue;
+      for (const key of Object.keys(out)) if (key.toLowerCase() === who.toLowerCase()) delete out[key];
+      out[who] = what;
+    }
+  }
+  const keys = Object.keys(out).slice(-12);
+  if (keys.length === 0) return undefined;
+  return Object.fromEntries(keys.map((k) => [k, out[k]]));
+}
+
 /** Returns null if the report is unusable (for example, it has no narration). */
 export function applyTurn(
   campaign: Campaign,
@@ -411,6 +435,8 @@ export function applyTurn(
   // The AI's private memory of the story so far (keeps the old one when it sends none).
   const recap = text(report.story_recap, 1600) || campaign.notes.recap;
   if (recap) notes.recap = recap;
+  const defaults = applyDefaultAttacks(campaign.notes.defaultAttacks, report.default_attacks);
+  if (defaults) notes.defaultAttacks = defaults;
   const party = applyParty(
     campaign.notes.companions ?? [],
     report.party_changes,
