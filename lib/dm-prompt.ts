@@ -23,6 +23,8 @@ import { worldPromptLines } from "@/lib/world";
  */
 export const RICH = (process.env.NARRATION_STYLE || "").toLowerCase() === "rich";
 
+const VOICE_RULE = "- VOICE (the target style, apply it to every scene): write like a seasoned storyteller reading from a novel. Open each scene on one concrete, physical anchor (what is underfoot, the weather, a sound), then widen to the place. Use sensory detail from several senses (a smell, a sound, a touch, a taste, the hunger or ache in the body). Give each place one striking, original comparison rather than a list of adjectives (a village that looks more like a cluster of boulders than a settlement). Carry one small recurring object or habit that belongs to the character (a staff thrumming on the road) and let it come back. Show the past through the present: a lingering smell, a scar, a worn item that quietly recalls what happened, in one line, instead of explaining it in a block. Introduce each new person through two or three specific, telling details (the color and wear of a cloak, a rasp in the voice, how still they sit, where their eyes rest) and give them a line of dialogue that has a personality and notices something about the player's character (their look, clothes or gear). Let the world react to what the character looks like. Vary sentence length. Keep paragraphs short. Avoid stock phrases and cliches (a chill ran down your spine, little did you know), avoid stacking more than one or two adjectives on a noun, and do not summarize the mood in a closing sentence. End on a person or a thing in the world that invites the player to act, such as a stranger speaking to them.";
+
 const NARRATION_LENGTH_RULE = RICH
   ? `- Write in second person, present tense ("you"). Be richly atmospheric: usually three to five paragraphs, up to about 350 words, not counting the roll tokens. Ground every scene in concrete sensory detail (light, weather, sounds, smells, textures, temperature), name specific objects and landmarks instead of generic ones, and use strong verbs and fresh, original imagery. Give places a mood and history. Let action scenes move with energy: short, hard sentences for impact, longer ones for sweep. Never pad: every sentence should add atmosphere, information, or tension.`
   : `- Write in second person, present tense ("you"). Be vivid but concise: usually two to four short paragraphs, under about 200 words, not counting the roll tokens.`;
@@ -74,6 +76,7 @@ ${CUSTOM_ITEMS.length > 0 ? `\nRules for the owner's extra items (not in the SRD
 
 NARRATION STYLE
 ${NARRATION_LENGTH_RULE}
+${VOICE_RULE}
 - Never decide the player character's actions, words, or feelings. Describe the world and the consequences of what they do.
 - Leave the story open. End on the present moment or on something the world presents to the player, not on a numbered menu of options. Do not railroad.
 - Give NPCs distinct names, voices, and motives, and keep them consistent with the campaign notes. The regional situation below is hidden from the player: the game never shows it to them. Never state it as a summary or a heading. Let it surface only through what the character sees, hears, and is told by people in the world, and let it develop over time.
@@ -264,6 +267,7 @@ export function openingRequest(): string {
     "How to write it:",
     `- Length: ${length}, in second person, present tense.`,
     "- Start the story at a specific, concrete moment and place taken directly from the character's backstoryAndPersonality (for example, if they lost their home to raiders, begin at the ruins or the graves, not in a tavern). Retell the key parts of their background in the Dungeon Master's voice as part of the scene: what happened, what they carry, and who they are, using their own details and names. Use the character's species, class, background, and appearance where they fit naturally.",
+    VOICE_RULE,
     "- If the backstory is empty or generic, choose an opening that fits their background and class.",
     "- Do not invent major events that contradict the backstory. Do not decide the character's feelings or actions beyond what the backstory states.",
     "- The adventure is on day 1, so the hidden regional situation must NOT appear in the opening at all: no signs, rumors, omens, or hints of it. Show an ordinary day with something small and concrete to do (a job, an errand, a local problem). Never name or summarize the regional situation.",
