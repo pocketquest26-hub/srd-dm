@@ -350,10 +350,10 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   },
   {
     id: "trackers-instinct", name: "Tracker's Instinct", cat: "utility", cost: 1, src: "M",
-    blurb: "Proficiency in Perception, Survival or Intimidation.",
-    text: "You have proficiency in one skill of your choice: Perception, Survival or Intimidation.",
-    upgrade: { name: "Hunter's Edge", text: "You have Advantage on checks with that skill." },
-    choices: [{ key: "skill", label: "Skill", options: [{ id: "perception", label: "Perception" }, { id: "survival", label: "Survival" }, { id: "intimidation", label: "Intimidation" }] }],
+    blurb: "Proficiency in two of Perception, Survival or Intimidation.",
+    text: "You have proficiency in two of these skills: Perception, Survival, Intimidation.",
+    upgrade: { name: "Hunter's Edge", text: "You have Advantage on checks with those two skills." },
+    choices: [{ key: "skill", label: "Pick two skills", count: 2, options: [{ id: "perception", label: "Perception" }, { id: "survival", label: "Survival" }, { id: "intimidation", label: "Intimidation" }] }],
   },
   {
     id: "grasping-trunk", name: "Grasping Trunk", cat: "utility", cost: 1, src: "M",
