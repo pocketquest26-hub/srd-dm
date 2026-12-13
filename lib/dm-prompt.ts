@@ -270,7 +270,8 @@ export function openingRequest(): string {
     VOICE_RULE,
     "- If the backstory is empty or generic, choose an opening that fits their background and class.",
     "- Do not invent major events that contradict the backstory. Do not decide the character's feelings or actions beyond what the backstory states.",
-    "- The adventure is on day 1, so the hidden regional situation must NOT appear in the opening at all: no signs, rumors, omens, or hints of it. Show an ordinary day with something small and concrete to do (a job, an errand, a local problem). Never name or summarize the regional situation.",
-    "- End on the present moment, with something the world presents to the player, not a list of options. Do not roll dice.",
+    "- STAY INSIDE THE BACKSTORY. The scene is the moment the backstory ends, told in the place where it happens (for example, arriving at the burned monastery and seeing what the bandits left behind). Use the backstory's own events and details, and finish where the backstory finishes. Do NOT move the character to a new place, do NOT skip ahead in time, and do NOT bring in a new person, a stranger who speaks, an errand, a job or a rumor. Nothing new arrives. The player's first move starts the adventure.",
+    "- The adventure is on day 1, so the hidden regional situation must NOT appear in the opening at all: no signs, rumors, omens, or hints of it. Never name or summarize the regional situation.",
+    "- End on the last quiet moment of the backstory, with the character standing in that place and the world still around them. Do not end on a list of options, and do not decide what the character does or feels next. Do not roll dice. (This ending rule replaces the VOICE guide's advice to end on a person who speaks to the player.)",
   ].join("\n");
 }
