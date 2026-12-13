@@ -497,7 +497,7 @@ function HybridPicker({ state, patch }: StepProps) {
 
       <Panel title="Mutant Look (free drawback)">
         <p className="text-sm text-neutral-300">
-          You are a kind of being no one has ever seen before. People stare, whisper and don't know what to make of you, and that makes
+          You are a kind of being no one has ever seen before. People stare, whisper and don&apos;t know what to make of you, and that makes
           it harder to charm, trick or impress them. You start with -2 to Charisma checks (Persuasion, Deception and Performance) with
           people who see your mutations. Saves and spellcasting are not affected. Take Passable Looks (1 point) to remove it.
         </p>
