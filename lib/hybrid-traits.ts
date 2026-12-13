@@ -356,6 +356,12 @@ export const HYBRID_TRAITS: HybridTrait[] = [
     choices: [{ key: "skill", label: "Pick two skills", count: 2, options: [{ id: "perception", label: "Perception" }, { id: "survival", label: "Survival" }, { id: "intimidation", label: "Intimidation" }] }],
   },
   {
+    id: "thought-speech", name: "Thought-speech", cat: "utility", cost: 1, src: "M",
+    blurb: "Speak mind to mind, as often as you like.",
+    text: "You can speak mind to mind with one creature you can see within 60 feet, as often as you like (no limit on uses). It hears your thoughts as words and, if it knows a language you know, it can answer you the same way. It can be the way your kind talks to each other. It doesn't read minds, and a creature can ignore it or refuse to answer.",
+    upgrade: { name: "Far Thought", text: "You can use Thought-speech on any creature you have met, out to 1 mile, even if you can't see it. It must be on the same plane of existence." },
+  },
+  {
     id: "grasping-trunk", name: "Grasping Trunk", cat: "utility", cost: 1, src: "M",
     blurb: "A trunk for simple tasks, carrying and snorkeling.",
     text: "You have a flexible trunk. You can use it for simple object interactions, carry up to 10 pounds with it, and breathe through it as a snorkel while underwater. It can't wield weapons or use tools that need fine work.",
