@@ -154,6 +154,26 @@ const TOOLS: Anthropic.Tool[] = [
             dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
           },
         },
+        loyalty_changes: {
+          type: "object",
+          description:
+            "Use for a group the player leads (a gang, guild, crew, army, order). Set or adjust its hidden Loyalty when the player's deeds change it. The player never sees the number.",
+          properties: {
+            set: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  group: { type: "string", description: "The group's name." },
+                  value: { type: "integer", description: "Loyalty from 0 (ready to betray) to 10 (would die for you). 5 is neutral. Start new groups near 5, or 3 to 4 if the player has barely earned them." },
+                  basis: { type: "string", enum: ["devotion", "fear", "mixed"] },
+                  note: { type: "string", description: "A few words on why, for your own memory." },
+                },
+                required: ["group", "value", "basis"],
+              },
+            },
+          },
+        },
         default_attacks: {
           type: "object",
           description:

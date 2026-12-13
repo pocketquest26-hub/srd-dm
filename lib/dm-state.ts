@@ -400,6 +400,28 @@ function applyDefaultAttacks(
   return Object.fromEntries(keys.map((k) => [k, out[k]]));
 }
 
+/** Hidden loyalty ratings for groups the player leads. Kept between turns; changed only when the AI reports it. */
+function applyLoyalty(
+  before: CampaignNotes["loyalty"],
+  change: unknown,
+): CampaignNotes["loyalty"] {
+  const out: NonNullable<CampaignNotes["loyalty"]> = { ...(before ?? {}) };
+  if (isRecord(change)) {
+    for (const entry of list(change.set)) {
+      if (!isRecord(entry)) continue;
+      const group = text(entry.group, 60);
+      const value = int(entry.value);
+      if (!group || value === null) continue;
+      const basis = entry.basis === "fear" || entry.basis === "mixed" ? entry.basis : "devotion";
+      for (const key of Object.keys(out)) if (key.toLowerCase() === group.toLowerCase()) delete out[key];
+      out[group] = { value: Math.max(0, Math.min(10, value)), basis, note: text(entry.note, 200) };
+    }
+  }
+  const keys = Object.keys(out).slice(-8);
+  if (keys.length === 0) return undefined;
+  return Object.fromEntries(keys.map((k) => [k, out[k]]));
+}
+
 /** Returns null if the report is unusable (for example, it has no narration). */
 export function applyTurn(
   campaign: Campaign,
@@ -437,6 +459,8 @@ export function applyTurn(
   if (recap) notes.recap = recap;
   const defaults = applyDefaultAttacks(campaign.notes.defaultAttacks, report.default_attacks);
   if (defaults) notes.defaultAttacks = defaults;
+  const loyalty = applyLoyalty(campaign.notes.loyalty, report.loyalty_changes);
+  if (loyalty) notes.loyalty = loyalty;
   const party = applyParty(
     campaign.notes.companions ?? [],
     report.party_changes,
