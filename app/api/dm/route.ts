@@ -174,6 +174,15 @@ const TOOLS: Anthropic.Tool[] = [
             },
           },
         },
+        regional_threat_emerged: {
+          type: "object",
+          description:
+            "Use ONLY while the WORLD CLOCK says the regional threat is DORMANT, and only when the player deliberately went looking for what could become the regional situation and entered or provoked it (or the backstory itself holds a regional-scale threat on the first turn). Never use it for ordinary side quests, dungeons or caves.",
+          properties: {
+            reason: { type: "string", description: "A few words: what the player found or woke." },
+          },
+          required: ["reason"],
+        },
         default_attacks: {
           type: "object",
           description:

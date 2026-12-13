@@ -41,9 +41,22 @@ export interface WorldClock {
   pendingEvent?: string;
   /** Minutes of story time that have not yet added up to a full four-hour block. */
   carryMinutes?: number;
+  /**
+   * The hidden regional threat. "dormant": it has not emerged yet (new campaigns start this way).
+   * "emerged" (or missing, for older saves): it is part of the story.
+   */
+  regionalThreat?: "dormant" | "emerged";
 }
 
 export const DEFAULT_CLOCK: WorldClock = { day: 1, time: "morning", status: "active" };
+
+/** A brand new campaign: the regional threat sleeps for three in-game weeks, then wakes only by a low daily chance or by the player's choices. */
+export const NEW_CAMPAIGN_CLOCK: WorldClock = { day: 1, time: "morning", status: "active", regionalThreat: "dormant" };
+
+/** Days of guaranteed quiet before any daily chance of the regional threat emerging is rolled (three weeks). */
+export const DORMANT_DAYS = 21;
+/** The flat daily chance after that. It does not rise over time. */
+const EMERGENCE_CHANCE = 0.01;
 
 /** Guaranteed peace after a threat, in days, by how big it was (inclusive range). */
 const CALM_DAYS: Record<ThreatSize, [number, number]> = {
@@ -87,6 +100,9 @@ export function getClock(notes: { clock?: unknown } | null | undefined): WorldCl
   if (typeof c.resolvedDay === "number") out.resolvedDay = c.resolvedDay;
   if (typeof c.calmUntilDay === "number") out.calmUntilDay = c.calmUntilDay;
   if (typeof c.pendingEvent === "string" && c.pendingEvent) out.pendingEvent = c.pendingEvent.slice(0, 400);
+  if (c.regionalThreat === "dormant") out.regionalThreat = "dormant";
+  if (c.regionalThreat === "emerged") out.regionalThreat = "emerged";
+  if (typeof c.carryMinutes === "number" && Number.isFinite(c.carryMinutes)) out.carryMinutes = c.carryMinutes;
   return out;
 }
 
@@ -97,7 +113,7 @@ export function formatClock(clock: WorldClock): string {
 
 /** The main threat has been dealt with: start the calm period. Does nothing if no threat is active. */
 export function resolveThreat(clock: WorldClock, size: ThreatSize, rand: (maxExclusive: number) => number): WorldClock {
-  if (clock.status !== "active") return clock;
+  if (clock.status !== "active" || clock.regionalThreat === "dormant") return clock;
   const [lo, hi] = CALM_DAYS[size];
   const days = lo + rand(hi - lo + 1);
   return {
@@ -110,7 +126,26 @@ export function resolveThreat(clock: WorldClock, size: ThreatSize, rand: (maxExc
   };
 }
 
+/** The regional threat wakes (the player went looking for it, the backstory holds it, or the dice said so). */
+export function emergeRegionalThreat(clock: WorldClock, seed?: string): WorldClock {
+  if (clock.regionalThreat !== "dormant") return clock;
+  return {
+    ...clock,
+    status: "active",
+    regionalThreat: "emerged",
+    pendingEvent:
+      seed ??
+      "The hidden regional situation (described above) now begins to emerge: bring in the first rumors, signs or an incident connected to it, and let it build gradually from there.",
+  };
+}
+
 function rollDailyEvent(clock: WorldClock, rand: (maxExclusive: number) => number): WorldClock {
+  if (clock.regionalThreat === "dormant") {
+    // Three quiet weeks first, then a flat, low chance each new day.
+    if (clock.day <= DORMANT_DAYS) return clock;
+    if (rand(10000) >= EMERGENCE_CHANCE * 10000) return clock;
+    return emergeRegionalThreat(clock);
+  }
   if (clock.status !== "calm" || clock.pendingEvent || clock.calmUntilDay === undefined) return clock;
   const daysPastCalm = clock.day - clock.calmUntilDay;
   if (daysPastCalm <= 0) return clock;
@@ -143,7 +178,11 @@ export function advanceClock(clock: WorldClock, periods: number, rand: (maxExclu
 /** The part of the AI's prompt that states the clock and what the AI may or may not do. */
 export function clockPromptLines(clock: WorldClock): string[] {
   const lines = [`WORLD CLOCK (kept by the game; do not change it yourself): ${formatClock(clock)}.`];
-  if (clock.pendingEvent) {
+  if (clock.regionalThreat === "dormant") {
+    lines.push(
+      `REGIONAL THREAT: DORMANT. It is day ${clock.day}; the hidden regional situation has NOT emerged and, by the game's rules, cannot be rolled for until after day ${DORMANT_DAYS} (three in-game weeks), after which the game rolls a small, flat chance each day (it does not rise over time) and will tell you when it begins. Until then show no sign of it: no rumors, omens, raiders, undead, cults, dragon sightings, or mentions by anyone. The player is free to take jobs, do side quests, explore dungeons and caves, hunt ordinary monsters, travel and build their character; these are local, small-scale adventures, not the regional situation. If the character's backstory holds an enemy or wrong of its own, that story is allowed to run. EMERGENCE BY CHOICE: if the player knowingly goes looking for the sort of thing that could become the hidden regional situation and enters it or stirs it up (for example, seeking out a dragon and entering its den, waking the dragon, opening a cursed castle, finding the cult's temple), it emerges NOW: report regional_threat_emerged with a short reason, and make what they found the real start of the regional situation. Do the same on the first turn if the character's backstory itself holds a regional-scale threat (for example bandit armies, an invading horde or a rising undead force) that the story starts in the middle of.`,
+    );
+  } else if (clock.pendingEvent) {
     lines.push(
       "NEW DEVELOPMENT: the peace is ending. Within this turn or the next, introduce the following into the story naturally, building on what has already happened in the campaign (do not announce it as a game event):",
       clock.pendingEvent,

@@ -7,7 +7,7 @@
 
 import { CLASSES, type ClassId, type EquipmentItem } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
-import type { WorldClock } from "@/lib/world-clock";
+import { NEW_CAMPAIGN_CLOCK, type WorldClock } from "@/lib/world-clock";
 
 /** One class and how many levels the character has in it. */
 export interface ClassLevel {
@@ -176,7 +176,7 @@ export interface Companion {
   inParty: boolean;
 }
 
-export const EMPTY_NOTES: CampaignNotes = { npcs: [], items: [], events: [] };
+export const EMPTY_NOTES: CampaignNotes = { npcs: [], items: [], events: [], clock: NEW_CAMPAIGN_CLOCK };
 
 /** A row in the Supabase "campaigns" table. */
 export interface Campaign {

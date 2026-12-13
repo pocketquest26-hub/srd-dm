@@ -18,7 +18,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import type { Companion } from "@/lib/campaign";
-import { advanceClock, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
+import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
@@ -440,6 +440,12 @@ export function applyTurn(
     ? (report.main_threat_resolved as ThreatSize)
     : null;
   if (size) clock = resolveThreat(clock, size, rand);
+  // The AI says the regional threat has emerged (the player went looking for it, or the backstory holds it).
+  // The AI already wove it into this turn's narration, so there is nothing left to announce next turn.
+  if (report.regional_threat_emerged) {
+    const woke = emergeRegionalThreat(clock);
+    if (woke.regionalThreat === "emerged") clock = { ...woke, pendingEvent: undefined };
+  }
   // Story time is reported in minutes and added up, so short scenes no longer jump a whole four-hour block.
   const minutes = Math.max(0, Math.min(2880, int(report.time_passed_minutes) ?? 0));
   const carried = (clock.carryMinutes ?? 0) + minutes;
