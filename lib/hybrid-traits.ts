@@ -358,7 +358,7 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   {
     id: "thought-speech", name: "Thought-speech", cat: "utility", cost: 1, src: "M",
     blurb: "Speak mind to mind, as often as you like.",
-    text: "You can speak mind to mind with one creature you can see within 60 feet, as often as you like (no limit on uses). It hears your thoughts as words and, if it knows a language you know, it can answer you the same way. It can be the way your kind talks to each other. It doesn't read minds, and a creature can ignore it or refuse to answer.",
+    text: "You can speak mind to mind with one creature you can see within 60 feet, as often as you like (no limit on uses). It hears your thoughts as words and, if it knows a language you know, it can answer you the same way. It doesn't read minds, and a creature can ignore it or refuse to answer.",
     upgrade: { name: "Far Thought", text: "You can use Thought-speech on any creature you have met, out to 1 mile, even if you can't see it. It must be on the same plane of existence." },
   },
   {
