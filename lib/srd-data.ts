@@ -1011,6 +1011,10 @@ export interface CharacterSheet {
   /* Story */
   appearance: string;
   backstoryAndPersonality: string;
+  /** Imported heroes only: what the character has already accomplished, written by the player. */
+  deeds?: string;
+  /** Imported heroes only: things the game could not turn into rules (for example items or spells outside the SRD). */
+  importNotes?: string[];
 
   /* Spellcasting: omit entirely for non-casters */
   spellcasting?: SpellcastingSection;

@@ -8,6 +8,12 @@ export default function Home() {
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-neutral-950 p-8 pb-28">
       <h1 className="text-center text-5xl font-bold text-amber-100">PocketQuest</h1>
       <ContinueQuest />
+      <Link
+        href="/import"
+        className="-mt-3 w-full max-w-[200px] rounded-xl border border-amber-900 bg-stone-900 px-4 py-2 text-center text-sm font-semibold text-amber-100 hover:border-amber-400"
+      >
+        Import A Hero
+      </Link>
       <section className="flex w-full max-w-sm flex-col gap-3" aria-label="Start a new hero">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-amber-200">Start a new hero</h2>
         <Link
