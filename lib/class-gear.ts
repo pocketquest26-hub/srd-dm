@@ -251,7 +251,27 @@ const WEAPON_ATTACKS: Record<string, [string, string, boolean, boolean]> = {
   scimitar: ["1d6", "Slashing", true, false],
   shortsword: ["1d6", "Piercing", true, false],
   longbow: ["1d8", "Piercing", false, true],
+  club: ["1d4", "Bludgeoning", false, false],
+  rapier: ["1d8", "Piercing", true, false],
+  warhammer: ["1d8", "Bludgeoning", false, false],
+  battleaxe: ["1d8", "Slashing", false, false],
+  "light crossbow": ["1d8", "Piercing", false, true],
+  "heavy crossbow": ["1d10", "Piercing", false, true],
 };
+
+const SIMPLE_WEAPONS = new Set(["club", "dagger", "handaxe", "javelin", "mace", "quarterstaff", "sickle", "spear", "shortbow", "light crossbow"]);
+
+/** True when the item is a weapon the game can build an attack line for. */
+export function isKnownWeapon(name: string): boolean {
+  return Boolean(WEAPON_ATTACKS[weaponKey(name)]);
+}
+
+/** "simple" or "martial" for a known weapon, null otherwise. */
+export function weaponCategory(name: string): "simple" | "martial" | null {
+  const k = weaponKey(name);
+  if (!WEAPON_ATTACKS[k]) return null;
+  return SIMPLE_WEAPONS.has(k) ? "simple" : "martial";
+}
 
 function weaponKey(name: string): string {
   return key(name.replace(/\s*\(.*\)\s*$/, ""));

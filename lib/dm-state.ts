@@ -13,6 +13,7 @@ import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { offerMasterySwap } from "@/lib/weapon-mastery";
 import { buildCompanion, isBackgroundId, isClassId, isSpeciesId, returnGear } from "@/lib/companions";
+import { attacksFor, computeArmorClass, hasShield, isKnownWeapon, weaponCategory } from "@/lib/class-gear";
 import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
@@ -309,6 +310,36 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   return next;
 }
 
+
+/** Re-works a companion's Armor Class and weapon attacks after their gear changed. Spell and unarmed attacks stay. */
+function refitCompanion(sheet: PlaySheet, oldEquipment: EquipmentItem[]): PlaySheet {
+  const dex = sheet.abilities.dex.modifier;
+  const unarmored =
+    sheet.classId === "barbarian" ? sheet.abilities.con.modifier : sheet.classId === "monk" ? sheet.abilities.wis.modifier : undefined;
+  const oldAc = computeArmorClass(oldEquipment, dex, unarmored);
+  const newAc = computeArmorClass(sheet.equipment, dex, unarmored);
+  const profs = (sheet.weaponProficiencies ?? []).join(" ").toLowerCase();
+  const keep = sheet.attacks.filter((a) => !isKnownWeapon(a.name));
+  const weaponLines: PlaySheet["attacks"] = [];
+  for (const item of sheet.equipment) {
+    if (!item.equipped || !isKnownWeapon(item.name)) continue;
+    const cat = weaponCategory(item.name);
+    const proficient = (cat !== null && profs.includes(cat)) || profs.includes(item.name.toLowerCase());
+    weaponLines.push(
+      ...attacksFor([item], sheet.abilities.str.modifier, dex, proficient ? sheet.proficiencyBonus : 0).map((a) => ({
+        ...a,
+        notes: proficient ? a.notes : [a.notes, "Not proficient"].filter(Boolean).join(". "),
+      })),
+    );
+  }
+  return {
+    ...sheet,
+    armorClass: Math.max(1, sheet.armorClass + (newAc - oldAc)),
+    shieldEquipped: hasShield(sheet.equipment),
+    attacks: [...keep, ...weaponLines],
+  };
+}
+
 const MAX_PARTY = 4;
 
 /** Recruits and dismisses party members from the AI's report. Sheets are built by the game, never by the AI. */
@@ -327,6 +358,23 @@ function applyParty(
     const name = text(raw, 60).toLowerCase();
     if (!name) continue;
     companions = companions.map((c) => (c.sheet.name.toLowerCase() === name ? { ...c, inParty: false } : c));
+  }
+
+  // Items companions pick up, are handed, or lose (taken from defeated enemies, given by the player, and so on).
+  const gearBy = new Map<string, unknown[]>();
+  for (const raw of list(change.gear).slice(0, 24)) {
+    if (!isRecord(raw)) continue;
+    const who = text(raw.companion, 60).toLowerCase();
+    if (!who) continue;
+    gearBy.set(who, [...(gearBy.get(who) ?? []), raw]);
+  }
+  if (gearBy.size > 0) {
+    companions = companions.map((c) => {
+      const changes = gearBy.get(c.sheet.name.toLowerCase());
+      if (!changes) return c;
+      const equipment = applyEquipment(c.sheet.equipment, changes);
+      return { ...c, sheet: refitCompanion({ ...c.sheet, equipment }, c.sheet.equipment) };
+    });
   }
 
   // Gear the player has recovered goes back to its owner.

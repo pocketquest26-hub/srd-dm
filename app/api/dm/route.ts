@@ -154,6 +154,26 @@ const TOOLS: Anthropic.Tool[] = [
               },
             },
             dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
+            gear: {
+              type: "array",
+              description:
+                "Item changes for a COMPANION (never for the player, who uses character_changes.equipment_changes): something they took from a defeated enemy, were handed, picked up, bought, equipped, put away or lost. Add and equip are separate: to arm or armor them use add, then equip. Armor Class and weapon attacks update automatically.",
+              items: {
+                type: "object",
+                properties: {
+                  companion: { type: "string", description: "The companion's name." },
+                  action: { type: "string", enum: ["add", "remove", "equip", "unequip", "update"] },
+                  name: { type: "string", description: "Use the SRD item name, for example Shortsword, Dagger, Light Crossbow, Crossbow Bolts, Leather Armor, Shield." },
+                  quantity: { type: "integer" },
+                  weight_lb: { type: "number" },
+                  category: { type: "string", enum: ["Weapon", "Armor", "Jewelry", "Clothing", "Food", "Potion", "Scroll", "Tool", "Container", "Gear", "Quest Item", "Other"] },
+                  details: { type: "string" },
+                  slot: { type: "string" },
+                  notes: { type: "string" },
+                },
+                required: ["companion", "action", "name"],
+              },
+            },
             restore_gear: { type: "array", items: { type: "string" }, description: "Names of companions whose taken gear the player has now actually recovered and handed back." },
           },
         },
