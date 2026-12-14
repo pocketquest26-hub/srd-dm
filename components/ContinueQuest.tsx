@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { CLASSES, type ClassId } from "@/lib/srd-data";
 
 interface QuestSummary {
   id: string;
@@ -10,6 +11,13 @@ interface QuestSummary {
   updated_at: string;
   character_id: string | null;
   portrait_url?: string | null;
+  lvl?: string | null;
+  cls?: string | null;
+}
+
+function heroLine(q: QuestSummary): string {
+  const cls = q.cls && q.cls in CLASSES ? CLASSES[q.cls as ClassId].name : "";
+  return [q.lvl ? `Level ${q.lvl}` : "", cls].filter(Boolean).join(" ");
 }
 
 export default function ContinueQuest() {
@@ -53,7 +61,7 @@ export default function ContinueQuest() {
         }
         const { data, error } = await supabase
           .from("campaigns")
-          .select("id, title, updated_at, character_id, portrait_url")
+          .select("id, title, updated_at, character_id, portrait_url, lvl:character_sheet->>level, cls:character_sheet->>classId")
           .order("updated_at", { ascending: false })
           .limit(50);
         if (cancelled) return;
@@ -107,6 +115,7 @@ export default function ContinueQuest() {
                   )}
                   <div>
                     <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
+                    {heroLine(q) && <div className="text-xs text-amber-200">{heroLine(q)}</div>}
                     <div className="text-xs text-neutral-500">
                       Last played {new Date(q.updated_at).toLocaleDateString()}
                     </div>
