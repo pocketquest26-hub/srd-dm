@@ -71,9 +71,20 @@ async function call(apiKey: string, url: string, body: Record<string, unknown>):
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(POST_TIMEOUT_MS),
     });
-    if (!res.ok) return { bytes: null, status: res.status };
-    return { bytes: await bytesFromReply(res), status: res.status };
-  } catch {
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      console.error("portrait: service refused", url, res.status, text.slice(0, 300));
+      return { bytes: null, status: res.status };
+    }
+    const copy = res.clone();
+    const bytes = await bytesFromReply(res);
+    if (!bytes) {
+      const text = await copy.text().catch(() => "");
+      console.error("portrait: no picture in reply", url, res.status, res.headers.get("content-type"), text.slice(0, 400).replace(/data:image\/[^"]{50,}/g, "data:image..."));
+    }
+    return { bytes, status: res.status };
+  } catch (e) {
+    console.error("portrait: call failed", url, e instanceof Error ? e.message : e);
     return { bytes: null, status: 0 };
   }
 }
@@ -106,6 +117,7 @@ type Row = Pick<Campaign, "id" | "user_id" | "character_sheet"> & {
 
 export async function POST(req: Request) {
   const apiKey = process.env.FREE_AI_API_KEY;
+  if (!apiKey) console.error("portrait: FREE_AI_API_KEY is not set on this build");
   if (!apiKey) return NextResponse.json({ url: null, reason: "not_configured" });
 
   let campaignId = "";
@@ -167,7 +179,10 @@ export async function POST(req: Request) {
       bytes = await paint(apiKey, portraitPrompt(row.character_sheet, kind === "recreate" ? request : undefined));
     }
     const type = bytes && bytes.length <= MAX_BYTES ? imageType(bytes) : null;
-    if (!bytes || !type) return NextResponse.json({ ...unchanged, failed: true });
+    if (!bytes || !type) {
+      console.error("portrait: gave up", kind, bytes ? `unreadable picture (${bytes.length} bytes)` : "no picture");
+      return NextResponse.json({ ...unchanged, failed: true });
+    }
 
     const path = `${user.id}/${campaignId}-${hash}-${Date.now().toString(36)}.${type.ext}`;
     const { error: upErr } = await supabase.storage.from("portraits").upload(path, bytes, { contentType: type.type, upsert: true });
