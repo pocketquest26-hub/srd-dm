@@ -189,6 +189,9 @@ export interface Campaign {
   notes: CampaignNotes;
   current_scene: string;
   last_narration: string;
+  /** Public address of the painted portrait, and the fingerprint of the look it was painted from. */
+  portrait_url?: string | null;
+  portrait_hash?: string | null;
   created_at: string;
   updated_at: string;
 }

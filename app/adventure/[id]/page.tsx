@@ -13,6 +13,7 @@ import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
+import { portraitHash } from "@/lib/portrait";
 import Spellbook from "@/components/Spellbook";
 import { partyLoad } from "@/lib/encumbrance";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
@@ -170,6 +171,24 @@ export default function AdventurePage() {
       cancelled = true;
     };
   }, [id]);
+
+  // Paint (or repaint) the portrait when this adventure is opened and the look has changed since the last one.
+  const portraitAsked = useRef(false);
+  useEffect(() => {
+    if (!campaign || portraitAsked.current) return;
+    portraitAsked.current = true;
+    if (campaign.portrait_url && campaign.portrait_hash === portraitHash(campaign.character_sheet)) return;
+    fetch("/api/portrait", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ campaignId: campaign.id }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { url?: string | null; hash?: string | null } | null) => {
+        if (d?.url) setCampaign((c) => (c ? { ...c, portrait_url: d.url, portrait_hash: d.hash ?? c.portrait_hash } : c));
+      })
+      .catch(() => {});
+  }, [campaign]);
 
   // A brand-new adventure has no story yet: ask the Dungeon Master to open it from the backstory.
   useEffect(() => {

@@ -30,6 +30,17 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels }: Pro
           </button>
         </div>
 
+        {!selected && campaign.portrait_url && (
+          <div className="mb-4 flex justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={campaign.portrait_url}
+              alt={`Portrait of ${campaign.character_sheet.name}`}
+              className="max-h-80 w-auto rounded-2xl border border-amber-900 object-cover"
+            />
+          </div>
+        )}
+
         {(
           <>
             {companions.length > 0 && (

@@ -1,0 +1,66 @@
+/**
+ * lib/portrait.ts
+ *
+ * Builds the text prompt for a character's portrait (stomach up, with the armor they wear), and a short
+ * fingerprint of the look. When the fingerprint changes, the portrait is painted again.
+ * Pure functions, safe to use in the browser and on the server.
+ */
+
+import { CLASSES, SPECIES } from "@/lib/srd-data";
+import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
+import type { PlaySheet } from "@/lib/campaign";
+
+const ARMOR_WORDS = /(armor|mail|plate|leather|hide|shirt|breastplate|splint|scale|padded|robe)/i;
+
+/** The armor, shield and main weapon the character visibly carries. */
+function visibleGear(sheet: PlaySheet): string[] {
+  const out: string[] = [];
+  for (const e of sheet.equipment ?? []) {
+    if (!e.equipped) continue;
+    if (/^shield$/i.test(e.name.trim()) || ARMOR_WORDS.test(e.name)) out.push(e.name.trim());
+  }
+  const weapon = sheet.attacks?.[0]?.name;
+  if (weapon) out.push(weapon.trim());
+  return out.slice(0, 4);
+}
+
+function lookText(sheet: PlaySheet): string {
+  const notes = (sheet.appearanceNotes ?? []).join(" ");
+  return `${sheet.appearance ?? ""} ${notes}`.replace(/\s+/g, " ").trim().slice(0, 900);
+}
+
+/** A short fingerprint of everything that shows in the portrait. */
+export function portraitHash(sheet: PlaySheet): string {
+  const raw = [
+    (sheet as SavedSheet).gender,
+    sheet.speciesId,
+    sheet.speciesOptionId,
+    (sheet.hybridTraits ?? []).join(","),
+    lookText(sheet),
+    visibleGear(sheet).join("|"),
+  ].join("~");
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function portraitPrompt(sheet: PlaySheet): string {
+  const gender = ((sheet as SavedSheet).gender ?? "").toLowerCase();
+  const isHybrid = sheet.speciesId === "hybrid";
+  const species = isHybrid
+    ? "a monstrous hybrid humanoid made of several different creatures"
+    : speciesLabel(sheet.speciesId, sheet.speciesOptionId) || SPECIES[sheet.speciesId]?.name || "humanoid";
+  const cls = CLASSES[sheet.classId]?.name ?? "adventurer";
+  const gear = visibleGear(sheet);
+  const parts = [
+    "Digital art fantasy character portrait, from the stomach up, facing the viewer, painterly style, soft dramatic lighting, plain dark background, highly detailed face.",
+    `A ${gender ? gender + " " : ""}${species} ${cls.toLowerCase()}.`,
+    lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
+    gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
+    "Fully clothed, tasteful, no text, no watermark.",
+  ];
+  return parts.filter(Boolean).join(" ").slice(0, 1800);
+}

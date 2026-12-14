@@ -9,6 +9,7 @@ interface QuestSummary {
   title: string;
   updated_at: string;
   character_id: string | null;
+  portrait_url?: string | null;
 }
 
 export default function ContinueQuest() {
@@ -52,7 +53,7 @@ export default function ContinueQuest() {
         }
         const { data, error } = await supabase
           .from("campaigns")
-          .select("id, title, updated_at, character_id")
+          .select("id, title, updated_at, character_id, portrait_url")
           .order("updated_at", { ascending: false })
           .limit(50);
         if (cancelled) return;
@@ -95,9 +96,21 @@ export default function ContinueQuest() {
                 href={`/adventure/${q.id}`}
                 className="block flex-1 rounded-lg border border-neutral-700 bg-neutral-900 p-3 hover:border-amber-400"
               >
-                <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
-                <div className="text-xs text-neutral-500">
-                  Last played {new Date(q.updated_at).toLocaleDateString()}
+                <div className="flex items-center gap-3">
+                  {q.portrait_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={q.portrait_url}
+                      alt=""
+                      className="h-14 w-14 shrink-0 rounded-lg border border-amber-900 object-cover object-top"
+                    />
+                  )}
+                  <div>
+                    <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
+                    <div className="text-xs text-neutral-500">
+                      Last played {new Date(q.updated_at).toLocaleDateString()}
+                    </div>
+                  </div>
                 </div>
               </Link>
               <button
