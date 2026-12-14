@@ -184,8 +184,20 @@ export default function AdventurePage() {
       body: JSON.stringify({ campaignId: campaign.id }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { url?: string | null; hash?: string | null } | null) => {
-        if (d?.url) setCampaign((c) => (c ? { ...c, portrait_url: d.url, portrait_hash: d.hash ?? c.portrait_hash } : c));
+      .then((d: Partial<Campaign> & { url?: string | null; hash?: string | null } | null) => {
+        if (d?.url) {
+          setCampaign((c) =>
+            c
+              ? {
+                  ...c,
+                  portrait_url: d.url,
+                  portrait_hash: d.hash ?? c.portrait_hash,
+                  portrait_changed_on: d.portrait_changed_on ?? c.portrait_changed_on,
+                  portrait_changes_today: d.portrait_changes_today ?? c.portrait_changes_today,
+                }
+              : c,
+          );
+        }
       })
       .catch(() => {});
   }, [campaign]);
@@ -610,6 +622,7 @@ export default function AdventurePage() {
             setShowSheet(false);
             setShowCompanionLevels(true);
           }}
+          onPortrait={(u) => setCampaign((c) => (c ? { ...c, ...u } : c))}
         />
       )}
       {showMastery && (sheet.masterySwap || masteryPickNeeded(sheet)) && (

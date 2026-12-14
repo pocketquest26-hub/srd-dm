@@ -192,6 +192,10 @@ export interface Campaign {
   /** Public address of the painted portrait, and the fingerprint of the look it was painted from. */
   portrait_url?: string | null;
   portrait_hash?: string | null;
+  /** UTC day of the last player-requested recreate, and how many look-change repaints were done on a day. */
+  portrait_recreated_on?: string | null;
+  portrait_changed_on?: string | null;
+  portrait_changes_today?: number;
   created_at: string;
   updated_at: string;
 }

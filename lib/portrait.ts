@@ -47,7 +47,16 @@ export function portraitHash(sheet: PlaySheet): string {
   return (h >>> 0).toString(36);
 }
 
-export function portraitPrompt(sheet: PlaySheet): string {
+/** Limits per UTC day (the same moment Free.ai refreshes its own daily allowance). */
+export const MAX_LOOK_CHANGES_PER_DAY = 2;
+export const MAX_RECREATES_PER_DAY = 1;
+export const REQUEST_MAX_CHARS = 300;
+
+export function utcDay(d: Date = new Date()): string {
+  return d.toISOString().slice(0, 10);
+}
+
+export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): string {
   const gender = ((sheet as SavedSheet).gender ?? "").toLowerCase();
   const isHybrid = sheet.speciesId === "hybrid";
   const species = isHybrid
@@ -60,6 +69,7 @@ export function portraitPrompt(sheet: PlaySheet): string {
     `A ${gender ? gender + " " : ""}${species} ${cls.toLowerCase()}.`,
     lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
     gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
+    requestedChanges ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
     "Fully clothed, tasteful, no text, no watermark.",
   ];
   return parts.filter(Boolean).join(" ").slice(0, 1800);

@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Campaign } from "@/lib/campaign";
-import { portraitHash, portraitPrompt } from "@/lib/portrait";
+import {
+  MAX_LOOK_CHANGES_PER_DAY,
+  REQUEST_MAX_CHARS,
+  portraitHash,
+  portraitPrompt,
+  utcDay,
+} from "@/lib/portrait";
 
 export const maxDuration = 60;
 
 const ENDPOINT = "https://api.free.ai/v1/image/generate/";
+const EDIT_ENDPOINT = "https://api.free.ai/v1/image/edit/";
 const MODEL = "flux-1-schnell";
 const MAX_BYTES = 3 * 1024 * 1024;
 
@@ -33,6 +40,11 @@ async function bytesFromReply(res: Response): Promise<Uint8Array | null> {
   if (ctype.startsWith("image/")) return new Uint8Array(await res.arrayBuffer());
   const json = await res.json().catch(() => null);
   if (!json) return null;
+  const direct = (json as { image_url?: unknown }).image_url;
+  if (typeof direct === "string" && /^https?:\/\//i.test(direct)) {
+    const r = await fetch(direct);
+    if (r.ok) return new Uint8Array(await r.arrayBuffer());
+  }
   const strings = collectStrings(json);
   for (const s of strings) {
     if (s.startsWith("data:image/")) return Uint8Array.from(Buffer.from(s.split(",")[1] ?? "", "base64"));
@@ -49,36 +61,61 @@ async function bytesFromReply(res: Response): Promise<Uint8Array | null> {
   return null;
 }
 
-async function paint(apiKey: string, prompt: string): Promise<Uint8Array | null> {
-  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
-  // First try with a tall picture size. If the service does not accept those fields, try again with just the prompt.
-  const bodies = [
-    { prompt, model: MODEL, width: 768, height: 1024 },
-    { prompt, model: MODEL },
-  ];
-  for (const body of bodies) {
-    const res = await fetch(ENDPOINT, { method: "POST", headers, body: JSON.stringify(body) });
-    if (res.ok) {
-      const bytes = await bytesFromReply(res);
-      if (bytes) return bytes;
-      return null;
-    }
-    if (res.status !== 400 && res.status !== 422) {
-      console.error("portrait: image service said", res.status);
-      return null;
-    }
+const POST_TIMEOUT_MS = 18000;
+
+async function call(apiKey: string, url: string, body: Record<string, unknown>): Promise<{ bytes: Uint8Array | null; status: number }> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(POST_TIMEOUT_MS),
+    });
+    if (!res.ok) return { bytes: null, status: res.status };
+    return { bytes: await bytesFromReply(res), status: res.status };
+  } catch {
+    return { bytes: null, status: 0 };
   }
-  return null;
 }
+
+/** Paints a new picture from words alone. */
+async function paint(apiKey: string, prompt: string): Promise<Uint8Array | null> {
+  // First try with a tall picture shape. If the service does not accept that field, try again with just the prompt.
+  const first = await call(apiKey, ENDPOINT, { prompt, model: MODEL, aspect_ratio: "3:4" });
+  if (first.bytes) return first.bytes;
+  if (first.status !== 400 && first.status !== 422) return null;
+  return (await call(apiKey, ENDPOINT, { prompt, model: MODEL })).bytes;
+}
+
+/**
+ * Changes the existing portrait so it stays the same person. The service lists an edit tool but does not say
+ * what it expects, so this is a best guess. If it does not work, the caller paints from words instead.
+ */
+async function editPicture(apiKey: string, imageUrl: string, prompt: string): Promise<Uint8Array | null> {
+  const instruction = `Keep the same person, face, pose and art style. Change only what differs from this description: ${prompt}`.slice(0, 1800);
+  return (await call(apiKey, EDIT_ENDPOINT, { image_url: imageUrl, prompt: instruction, model: MODEL })).bytes;
+}
+
+type Row = Pick<Campaign, "id" | "user_id" | "character_sheet"> & {
+  portrait_url: string | null;
+  portrait_hash: string | null;
+  portrait_recreated_on: string | null;
+  portrait_changed_on: string | null;
+  portrait_changes_today: number | null;
+};
 
 export async function POST(req: Request) {
   const apiKey = process.env.FREE_AI_API_KEY;
   if (!apiKey) return NextResponse.json({ url: null, reason: "not_configured" });
 
   let campaignId = "";
+  let mode: "auto" | "recreate" = "auto";
+  let request = "";
   try {
-    const body = (await req.json()) as { campaignId?: string };
+    const body = (await req.json()) as { campaignId?: string; mode?: string; request?: string };
     campaignId = String(body.campaignId ?? "");
+    mode = body.mode === "recreate" ? "recreate" : "auto";
+    request = String(body.request ?? "").slice(0, REQUEST_MAX_CHARS);
   } catch {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
@@ -92,36 +129,63 @@ export async function POST(req: Request) {
   // Row level security means this only finds the player's own adventure.
   const { data, error } = await supabase
     .from("campaigns")
-    .select("id, user_id, character_sheet, portrait_url, portrait_hash")
+    .select("id, user_id, character_sheet, portrait_url, portrait_hash, portrait_recreated_on, portrait_changed_on, portrait_changes_today")
     .eq("id", campaignId)
     .single();
   if (error || !data) return NextResponse.json({ error: "Adventure not found" }, { status: 404 });
-  const row = data as Pick<Campaign, "id" | "user_id" | "character_sheet"> & { portrait_url: string | null; portrait_hash: string | null };
+  const row = data as Row;
 
+  const today = utcDay();
   const hash = portraitHash(row.character_sheet);
-  if (row.portrait_url && row.portrait_hash === hash) {
-    return NextResponse.json({ url: row.portrait_url, hash });
+  const unchanged = { url: row.portrait_url, hash: row.portrait_hash };
+
+  // Work out what kind of painting this is, and whether today's limits allow it.
+  let kind: "first" | "change" | "recreate";
+  if (mode === "recreate") {
+    if (row.portrait_recreated_on === today) return NextResponse.json({ ...unchanged, limited: "recreate" });
+    kind = "recreate";
+  } else {
+    if (row.portrait_url && row.portrait_hash === hash) return NextResponse.json({ url: row.portrait_url, hash });
+    if (!row.portrait_url) {
+      kind = "first";
+    } else {
+      const usedToday = row.portrait_changed_on === today ? (row.portrait_changes_today ?? 0) : 0;
+      if (usedToday >= MAX_LOOK_CHANGES_PER_DAY) return NextResponse.json({ ...unchanged, limited: "changes" });
+      kind = "change";
+    }
   }
-  if (inFlight.has(campaignId)) return NextResponse.json({ url: row.portrait_url, hash: row.portrait_hash, busy: true });
+  if (inFlight.has(campaignId)) return NextResponse.json({ ...unchanged, busy: true });
 
   inFlight.add(campaignId);
   try {
-    const bytes = await paint(apiKey, portraitPrompt(row.character_sheet));
-    const kind = bytes && bytes.length <= MAX_BYTES ? imageType(bytes) : null;
-    if (!bytes || !kind) {
-      return NextResponse.json({ url: row.portrait_url, hash: row.portrait_hash, failed: true });
+    let bytes: Uint8Array | null = null;
+    if (kind === "change" && row.portrait_url) {
+      // A look change keeps the same person: edit the current picture, and only paint anew if that fails.
+      bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(row.character_sheet));
     }
-    const path = `${user.id}/${campaignId}-${hash}.${kind.ext}`;
-    const { error: upErr } = await supabase.storage.from("portraits").upload(path, bytes, { contentType: kind.type, upsert: true });
+    if (!bytes) {
+      bytes = await paint(apiKey, portraitPrompt(row.character_sheet, kind === "recreate" ? request : undefined));
+    }
+    const type = bytes && bytes.length <= MAX_BYTES ? imageType(bytes) : null;
+    if (!bytes || !type) return NextResponse.json({ ...unchanged, failed: true });
+
+    const path = `${user.id}/${campaignId}-${hash}-${Date.now().toString(36)}.${type.ext}`;
+    const { error: upErr } = await supabase.storage.from("portraits").upload(path, bytes, { contentType: type.type, upsert: true });
     if (upErr) {
       console.error("portrait: upload failed", upErr.message);
-      return NextResponse.json({ url: row.portrait_url, hash: row.portrait_hash, failed: true });
+      return NextResponse.json({ ...unchanged, failed: true });
     }
     const { data: pub } = supabase.storage.from("portraits").getPublicUrl(path);
-    const { error: saveErr } = await supabase
-      .from("campaigns")
-      .update({ portrait_url: pub.publicUrl, portrait_hash: hash })
-      .eq("id", campaignId);
+
+    // Only a paint that worked is counted against the day's limits.
+    const update: Record<string, unknown> = { portrait_url: pub.publicUrl, portrait_hash: hash };
+    if (kind === "recreate") update.portrait_recreated_on = today;
+    if (kind === "change") {
+      const usedToday = row.portrait_changed_on === today ? (row.portrait_changes_today ?? 0) : 0;
+      update.portrait_changed_on = today;
+      update.portrait_changes_today = usedToday + 1;
+    }
+    const { error: saveErr } = await supabase.from("campaigns").update(update).eq("id", campaignId);
     if (saveErr) console.error("portrait: save failed", saveErr.message);
 
     // Tidy up the old picture so storage does not pile up.
@@ -133,10 +197,16 @@ export async function POST(req: Request) {
         await supabase.storage.from("portraits").remove([oldPath]);
       }
     }
-    return NextResponse.json({ url: pub.publicUrl, hash });
+    return NextResponse.json({
+      url: pub.publicUrl,
+      hash,
+      portrait_recreated_on: update.portrait_recreated_on,
+      portrait_changed_on: update.portrait_changed_on,
+      portrait_changes_today: update.portrait_changes_today,
+    });
   } catch (e) {
     console.error("portrait: error", e instanceof Error ? e.message : e);
-    return NextResponse.json({ url: row.portrait_url, hash: row.portrait_hash, failed: true });
+    return NextResponse.json({ ...unchanged, failed: true });
   } finally {
     inFlight.delete(campaignId);
   }
