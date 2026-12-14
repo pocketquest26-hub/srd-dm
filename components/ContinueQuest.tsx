@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { CLASSES, SPECIES, type ClassId, type SpeciesId } from "@/lib/srd-data";
 
 interface QuestSummary {
   id: string;
@@ -11,16 +10,6 @@ interface QuestSummary {
   updated_at: string;
   character_id: string | null;
   portrait_url?: string | null;
-  current_scene?: string | null;
-  lvl?: string | null;
-  cls?: string | null;
-  sp?: string | null;
-}
-
-function heroLine(q: QuestSummary): string {
-  const species = q.sp && q.sp in SPECIES ? SPECIES[q.sp as SpeciesId].name : "";
-  const cls = q.cls && q.cls in CLASSES ? CLASSES[q.cls as ClassId].name : "";
-  return [q.lvl ? `Level ${q.lvl}` : "", species, cls].filter(Boolean).join(" ");
 }
 
 export default function ContinueQuest() {
@@ -64,7 +53,7 @@ export default function ContinueQuest() {
         }
         const { data, error } = await supabase
           .from("campaigns")
-          .select("id, title, updated_at, character_id, portrait_url, current_scene, lvl:character_sheet->>level, cls:character_sheet->>classId, sp:character_sheet->>speciesId")
+          .select("id, title, updated_at, character_id, portrait_url")
           .order("updated_at", { ascending: false })
           .limit(50);
         if (cancelled) return;
@@ -118,8 +107,6 @@ export default function ContinueQuest() {
                   )}
                   <div>
                     <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
-                    {heroLine(q) && <div className="text-xs text-amber-200">{heroLine(q)}</div>}
-                    {q.current_scene && <div className="line-clamp-1 text-xs text-neutral-400">{q.current_scene}</div>}
                     <div className="text-xs text-neutral-500">
                       Last played {new Date(q.updated_at).toLocaleDateString()}
                     </div>
