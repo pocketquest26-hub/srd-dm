@@ -502,6 +502,28 @@ function poolText(pool: DicePool): string {
   return `${POOL_MARKER} for this turn. Never quote or mention it to the player. Use each numbered die at most once.]\n${lines.join("\n")}`;
 }
 
+/** Angles for the flourish before an attack. A few are picked at random each fight turn so the wording does not repeat. */
+const FLOURISH_SEEDS = [
+  "a predator's movement", "a sound the weapon or body makes", "a held breath or a word muttered", "the character's temper",
+  "speed, nearly too fast to follow", "weight and momentum", "a memory of training", "a small animal's quickness",
+  "the weather or light", "the ground underfoot", "stillness before the strike", "a snarl or a laugh",
+  "a dancer's footwork", "a craftsman's care", "reckless abandon", "cold calm",
+  "the weapon's own character", "a prayer or curse", "a heartbeat", "wind or breath through the teeth",
+  "a snake or a bird of prey", "a bull's rush", "a mason or a smith at work", "a gambler's throw",
+  "silence", "a flash of metal or bone", "a stumble turned into a lunge", "dust or ash kicked up",
+  "a sideways step", "a pivot on the heel", "a shout swallowed", "a rope snapping taut",
+  "water or ice", "a drumbeat", "something the character cares about", "a feint that is not quite a feint",
+  "a low crouch", "a leap", "fury held in check", "a grin",
+  "an old scar aching", "the slow turn of a wheel", "a lightning flash", "the crack of a whip",
+  "a sprint's last stride", "shoulders rolling", "fingers tightening on the grip", "a step that eats the distance",
+];
+
+function flourishSeedText(): string {
+  const picks = new Set<string>();
+  while (picks.size < 5) picks.add(FLOURISH_SEEDS[randomInt(0, FLOURISH_SEEDS.length)]);
+  return `[STYLE SEEDS for this turn's attack flourishes. Never quote them: ${[...picks].join(" | ")}]`;
+}
+
 /** True when the turn looks like it may involve a fight, so a bigger pool is rolled. */
 function looksLikeCombat(...texts: string[]): boolean {
   const text = texts.join(" ").slice(-2500);
@@ -818,7 +840,8 @@ export async function POST(request: Request) {
 
   // Roll the dice for this turn up front (a bigger batch when a fight is likely)
   const partySize = 1 + (campaign.notes.companions?.length ?? 0);
-  const pool = buildPool(partySize, looksLikeCombat(playerText, campaign.last_narration ?? ""));
+  const inFight = looksLikeCombat(playerText, campaign.last_narration ?? "");
+  const pool = buildPool(partySize, inFight);
 
   const conversation: Anthropic.MessageParam[] = [
     ...history.map<Anthropic.MessageParam>((m) => ({
@@ -830,7 +853,7 @@ export async function POST(request: Request) {
       content: [
         { type: "text", text: playerText + redoNote },
         { type: "text", text: buildStateText(campaign) },
-        { type: "text", text: poolText(pool) },
+        { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}` : "") },
       ],
     },
   ];
