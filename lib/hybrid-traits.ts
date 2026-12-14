@@ -245,8 +245,8 @@ export const HYBRID_TRAITS: HybridTrait[] = [
   /* ---------------- Defense ---------------- */
   {
     id: "natural-plating", name: "Natural Plating", cat: "defense", cost: 2, src: "M",
-    blurb: "Without armor, AC is 13 + Dexterity modifier.",
-    text: "While you are not wearing armor, your Armor Class is 13 + your Dexterity modifier. You can still use a shield.",
+    blurb: "Your Armor Class starts at 13 instead of 10.",
+    text: "Your Armor Class starts at 13 instead of 10, and everything else adds on top as normal: armor, a shield, your Dexterity modifier, Wisdom (Monk), magic items and so on.",
   },
   {
     id: "shell-retreat", name: "Shell Retreat", cat: "defense", cost: 2, src: "M",

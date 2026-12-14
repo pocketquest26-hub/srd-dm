@@ -713,14 +713,9 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     dexMod,
     extra.unarmoredDefense ? abilities[extra.unarmoredDefense].modifier : undefined,
   );
-  const bareAc =
-    10 +
-    dexMod +
-    (extra.unarmoredDefense ? abilities[extra.unarmoredDefense].modifier : 0) +
-    (hasShield(equipment) ? 2 : 0);
-  if (hy.has("natural-plating") && armorClass === bareAc) {
-    armorClass = Math.max(armorClass, 13 + dexMod + (hasShield(equipment) ? 2 : 0));
-  }
+  // Natural Plating: Armor Class starts at 13 instead of 10, and everything else (armor, shield, Dexterity,
+  // Wisdom for monks, rings) adds on as normal, which comes to +3 on top of the usual number.
+  if (hy.has("natural-plating")) armorClass += 3;
 
   // Tools
   const toolProficiencies = [s.backgroundId === "soldier" ? gamingLabel : bg.toolProficiency];
