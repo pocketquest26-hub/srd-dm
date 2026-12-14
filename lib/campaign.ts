@@ -336,6 +336,11 @@ export const REGIONAL_SITUATIONS: RegionalSituation[] = [
   },
 ];
 
+/** The situation the player chose, or a random one when they chose "random" (or the id is unknown). */
+export function situationFor(id: string | null | undefined): RegionalSituation {
+  return REGIONAL_SITUATIONS.find((r) => r.id === id) ?? pickRandomSituation();
+}
+
 export function pickRandomSituation(): RegionalSituation {
   return REGIONAL_SITUATIONS[Math.floor(Math.random() * REGIONAL_SITUATIONS.length)];
 }

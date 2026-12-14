@@ -29,6 +29,13 @@ function lookText(sheet: PlaySheet): string {
   return `${sheet.appearance ?? ""} ${notes}`.replace(/\s+/g, " ").trim().slice(0, 900);
 }
 
+/** Bumped when the way portraits are framed or painted changes, so every older portrait is painted again. */
+export const PORTRAIT_VERSION = "v2";
+
+export function isCurrentPortraitVersion(hash: string | null | undefined): boolean {
+  return typeof hash === "string" && hash.startsWith(`${PORTRAIT_VERSION}-`);
+}
+
 /** A short fingerprint of everything that shows in the portrait. */
 export function portraitHash(sheet: PlaySheet): string {
   const raw = [
@@ -44,7 +51,7 @@ export function portraitHash(sheet: PlaySheet): string {
     h ^= raw.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return (h >>> 0).toString(36);
+  return `${PORTRAIT_VERSION}-${(h >>> 0).toString(36)}`;
 }
 
 /** Limits per UTC day (the same moment Free.ai refreshes its own daily allowance). */
@@ -65,7 +72,7 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
   const cls = CLASSES[sheet.classId]?.name ?? "adventurer";
   const gear = visibleGear(sheet);
   const parts = [
-    "Digital art fantasy character portrait, from the stomach up, facing the viewer, painterly style, soft dramatic lighting, plain dark background, highly detailed face.",
+    "Digital art fantasy character portrait, painterly style, soft dramatic lighting, plain dark background. WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the whole torso, both shoulders, the chest, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
     `A ${gender ? gender + " " : ""}${species} ${cls.toLowerCase()}.`,
     lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
     gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",

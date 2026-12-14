@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Campaign } from "@/lib/campaign";
 import {
   MAX_LOOK_CHANGES_PER_DAY,
+  isCurrentPortraitVersion,
   REQUEST_MAX_CHARS,
   portraitHash,
   portraitPrompt,
@@ -158,7 +159,8 @@ export async function POST(req: Request) {
     kind = "recreate";
   } else {
     if (row.portrait_url && row.portrait_hash === hash) return NextResponse.json({ url: row.portrait_url, hash });
-    if (!row.portrait_url) {
+    if (!row.portrait_url || !isCurrentPortraitVersion(row.portrait_hash)) {
+      // No picture yet, or one painted under the older framing: paint it fresh. This does not use up a daily change.
       kind = "first";
     } else {
       const usedToday = row.portrait_changed_on === today ? (row.portrait_changes_today ?? 0) : 0;

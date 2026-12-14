@@ -9,7 +9,8 @@ import SpellPicker from "@/components/SpellPicker";
 import { ALL_SPELLS, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { spellPlan } from "@/lib/spellcasting";
 import { FIGHTING_STYLES } from "@/lib/feats";
-import { buildOpeningScene, EMPTY_NOTES, pickRandomSituation } from "@/lib/campaign";
+import { buildOpeningScene, EMPTY_NOTES, situationFor } from "@/lib/campaign";
+import SituationPicker from "@/components/SituationPicker";
 import { createClient } from "@/lib/supabase/client";
 import {
   ABILITY_KEYS,
@@ -1378,6 +1379,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [characterId, setCharacterId] = useState<string | null>(null);
+  const [situationId, setSituationId] = useState<string>("random");
   const router = useRouter();
 
   const steps = useMemo(() => stepsFor(state.speciesId, state.classId), [state.speciesId, state.classId]);
@@ -1423,7 +1425,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
 
       // 2. Create the campaign with a random regional situation
       const finalSheet = { ...sheet, id: charId };
-      const situation = pickRandomSituation();
+      const situation = situationFor(situationId);
       const scene = buildOpeningScene(finalSheet, situation);
       const campaignId = crypto.randomUUID();
       const { error: campaignError } = await supabase.from("campaigns").insert({
@@ -1498,6 +1500,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
               <Bubble>
                 Ready? Once you confirm, {sheet?.name ?? "your character"} is saved and a new adventure begins.
               </Bubble>
+              <SituationPicker value={situationId} onChange={setSituationId} />
               {saveError && (
                 <div className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">
                   {saveError}

@@ -4,7 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
-import { buildOpeningScene, EMPTY_NOTES, pickRandomSituation } from "@/lib/campaign";
+import { buildOpeningScene, EMPTY_NOTES, situationFor } from "@/lib/campaign";
+import SituationPicker from "@/components/SituationPicker";
 import { ALIGNMENTS, SKILL_KEYS } from "@/lib/character-builder";
 import {
   EMPTY_IMPORT,
@@ -61,6 +62,7 @@ export default function HeroImport() {
   const [kept, setKept] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [situationId, setSituationId] = useState("random");
 
   const set = (patch: Partial<ImportInput>) => setInput((cur) => ({ ...cur, ...patch }));
   const level = whole(input.level) ?? 0;
@@ -114,7 +116,7 @@ export default function HeroImport() {
       });
       if (charError) throw new Error(charError.message);
       const finalSheet = { ...sheet, id: charId };
-      const situation = pickRandomSituation();
+      const situation = situationFor(situationId);
       const scene = buildOpeningScene(finalSheet, situation);
       const campaignId = crypto.randomUUID();
       const { error: campaignError } = await supabase.from("campaigns").insert({
@@ -201,6 +203,9 @@ export default function HeroImport() {
             <SheetView sheet={built.sheet} />
           </div>
         )}
+        <div className="mt-6">
+          <SituationPicker value={situationId} onChange={setSituationId} />
+        </div>
         {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
 
         <div className="fixed inset-x-0 bottom-0 border-t border-neutral-800 bg-neutral-950/95 p-3">
