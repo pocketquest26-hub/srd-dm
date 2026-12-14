@@ -23,12 +23,7 @@ export default function Home() {
           href="/create?kind=monster"
           className="flex min-h-[104px] flex-col gap-1.5 rounded-2xl border border-amber-900 bg-stone-900 px-5 py-4 hover:border-amber-400"
         >
-          <span className="flex items-center justify-between gap-2">
-            <span className="text-xl font-bold text-amber-100">Monster Hybrid</span>
-            <span className="rounded-full border border-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-amber-400">
-              IN DEVELOPMENT
-            </span>
-          </span>
+          <span className="text-xl font-bold text-amber-100">Monster Hybrid</span>
           <span className="text-sm leading-snug text-stone-300">
             Mix and match monstrous traits to build a hero that is all your own.
           </span>
