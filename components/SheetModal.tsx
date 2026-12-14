@@ -12,10 +12,12 @@ interface Props {
   onCompanionLevels: () => void;
   /** Called with the new portrait fields after a successful recreate. */
   onPortrait: (update: Partial<Campaign>) => void;
+  /** A companion's Cast button: puts "<Name> casts <Spell>." in the message box and returns to the story. */
+  onCompanionCast: (companionName: string, spell: string) => void;
 }
 
 /** The character sheet window: your sheet and your companions' sheets. */
-export default function SheetModal({ campaign, onClose, onCompanionLevels, onPortrait }: Props) {
+export default function SheetModal({ campaign, onClose, onCompanionLevels, onPortrait, onCompanionCast }: Props) {
   const [who, setWho] = useState<string>("me");
   const [recreating, setRecreating] = useState(false);
   const [request, setRequest] = useState("");
@@ -166,7 +168,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
                 Companions can level up
               </button>
             )}
-            <SheetView sheet={sheet} />
+            <SheetView sheet={sheet} onCast={selected ? (spell) => onCompanionCast(selected.sheet.name, spell) : undefined} />
           </>
         )}
       </div>

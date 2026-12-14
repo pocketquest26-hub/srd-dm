@@ -5,7 +5,7 @@ import { findSpell } from "@/lib/srd-spells";
 import type { SpellEntry } from "@/lib/srd-data";
 
 /** The spells on a character sheet. Touch a spell to open or close its description. */
-export default function SheetSpellList({ spells }: { spells: SpellEntry[] }) {
+export default function SheetSpellList({ spells, onCast }: { spells: SpellEntry[]; onCast?: (spell: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
@@ -16,22 +16,33 @@ export default function SheetSpellList({ spells }: { spells: SpellEntry[] }) {
         const info = isOpen ? findSpell(sp.name) : undefined;
         return (
           <li key={key}>
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              onClick={() => setOpen(isOpen ? null : key)}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left ${
-                isOpen ? "border-amber-400/70 bg-amber-400/10" : "border-neutral-700 hover:border-amber-400/70"
-              }`}
-            >
-              <span>
-                {sp.level === 0 ? "Cantrip" : `Level ${sp.level}`}: {sp.name}
-                {sp.level > 0 && sp.prepared === false ? " (in spellbook, not prepared)" : ""}
-                {sp.level > 0 && sp.prepared ? " (prepared)" : ""}
-                {sp.notes ? ` (${sp.notes})` : ""}
-              </span>
-              <span className="shrink-0 text-xs text-neutral-500">{isOpen ? "▲" : "▼"}</span>
-            </button>
+            <div className="flex items-stretch gap-2">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpen(isOpen ? null : key)}
+                className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left ${
+                  isOpen ? "border-amber-400/70 bg-amber-400/10" : "border-neutral-700 hover:border-amber-400/70"
+                }`}
+              >
+                <span>
+                  {sp.level === 0 ? "Cantrip" : `Level ${sp.level}`}: {sp.name}
+                  {sp.level > 0 && sp.prepared === false ? " (in spellbook, not prepared)" : ""}
+                  {sp.level > 0 && sp.prepared ? " (prepared)" : ""}
+                  {sp.notes ? ` (${sp.notes})` : ""}
+                </span>
+                <span className="shrink-0 text-xs text-neutral-500">{isOpen ? "▲" : "▼"}</span>
+              </button>
+              {onCast && !(sp.level > 0 && sp.prepared === false) && (
+                <button
+                  type="button"
+                  onClick={() => onCast(sp.name)}
+                  className="shrink-0 rounded-lg bg-amber-600 px-3 text-sm font-semibold text-neutral-950"
+                >
+                  Cast
+                </button>
+              )}
+            </div>
             {isOpen && (
               <div className="mt-1 rounded-lg border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-300">
                 {info ? (

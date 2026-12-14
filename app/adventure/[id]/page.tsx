@@ -623,6 +623,11 @@ export default function AdventurePage() {
             setShowCompanionLevels(true);
           }}
           onPortrait={(u) => setCampaign((c) => (c ? { ...c, ...u } : c))}
+          onCompanionCast={(who, spell) => {
+            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${who} casts ${spell}.`);
+            setShowSheet(false);
+            setTab("adventure");
+          }}
         />
       )}
       {showMastery && (sheet.masterySwap || masteryPickNeeded(sheet)) && (

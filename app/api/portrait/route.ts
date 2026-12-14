@@ -13,7 +13,7 @@ export const maxDuration = 60;
 
 const ENDPOINT = "https://api.free.ai/v1/image/generate/";
 const EDIT_ENDPOINT = "https://api.free.ai/v1/image/edit/";
-const MODEL = "flux-1-schnell";
+const MODEL = "flux-schnell";
 const MAX_BYTES = 3 * 1024 * 1024;
 
 /** Campaigns being painted right now on this server, so a double tap cannot pay for two pictures. */

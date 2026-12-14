@@ -50,7 +50,7 @@ function FeatureList({ items }: { items: { name: string; description: string; so
   );
 }
 
-export default function SheetView({ sheet }: { sheet: PlaySheet }) {
+export default function SheetView({ sheet, onCast }: { sheet: PlaySheet; onCast?: (spell: string) => void }) {
   const cls = CLASSES[sheet.classId];
   const bg = BACKGROUNDS[sheet.backgroundId];
   const species = SPECIES[sheet.speciesId];
@@ -266,7 +266,7 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
                 </li>
               ))}
           </ul>
-          {sc.spells.length > 0 && <SheetSpellList spells={sc.spells} />}
+          {sc.spells.length > 0 && <SheetSpellList spells={sc.spells} onCast={onCast} />}
         </Panel>
       )}
 
