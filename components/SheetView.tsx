@@ -110,6 +110,7 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         {ABILITY_KEYS.map((k: AbilityKey) => {
           const a = sheet.abilities[k];
+          const mutant = sheet.speciesTraits.some((t) => t.name.startsWith("Mutant Look"));
           const skills = SKILL_KEYS.filter((s) => SKILLS[s].ability === k);
           return (
             <div key={k} className="rounded-xl border border-neutral-800 bg-neutral-900 p-3">
@@ -118,6 +119,11 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
                 <span className="text-2xl font-bold">{a.score}</span>
               </div>
               <div className="text-xs text-neutral-400">Modifier {fmt(a.modifier)}</div>
+              {mutant && k === "cha" && (
+                <div className="mt-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-200">
+                  Mutant Look: -2 to Charisma checks with people who see your mutations (already included in Persuasion, Deception and Performance below).
+                </div>
+              )}
               <ul className="mt-2 space-y-1 text-sm">
                 <li className={`flex justify-between ${a.saveProficient ? "text-amber-100" : "text-neutral-400"}`}>
                   <span>
@@ -135,6 +141,9 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
                       <span>
                         {sk.expertise ? "◆ " : sk.proficient ? "● " : "○ "}
                         {SKILLS[s].name}
+                        {mutant && (s === "persuasion" || s === "deception" || s === "performance") ? (
+                          <span className="ml-1 text-xs text-amber-300">(Mutant Look -2)</span>
+                        ) : null}
                       </span>
                       <span>{fmt(sk.bonus)}</span>
                     </li>

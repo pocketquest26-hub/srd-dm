@@ -34,6 +34,7 @@ import {
   HYBRID_CATEGORY_LABELS,
   HYBRID_TRAITS,
   hybridBlockReason,
+  hasMutantLook,
   hybridCost,
   hybridLookSuggestion,
   hybridProblems,
@@ -840,6 +841,11 @@ function AbilitiesStep({ state, patch }: StepProps) {
                   Modifier {fmt(abilityModifier(score))}
                   {stepCost !== null ? ` / next point costs ${stepCost}` : " / maximum"}
                 </div>
+                {k === "cha" && state.speciesId === "hybrid" && hasMutantLook(state.hybridTraits) && (
+                  <div className="mt-1 text-xs text-amber-300">
+                    Mutant Look: -2 to Charisma checks (Persuasion, Deception, Performance), applied on your sheet.
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-3">
                 <button
