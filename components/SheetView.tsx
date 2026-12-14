@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import SheetSpellList from "@/components/SheetSpellList";
 import {
   ABILITY_KEYS,
   ABILITY_NAMES,
@@ -265,18 +266,7 @@ export default function SheetView({ sheet }: { sheet: PlaySheet }) {
                 </li>
               ))}
           </ul>
-          {sc.spells.length > 0 && (
-            <ul className="mt-2 space-y-1 text-sm text-neutral-300">
-              {sc.spells.map((sp) => (
-                <li key={`${sp.level}-${sp.name}`}>
-                  {sp.level === 0 ? "Cantrip" : `Level ${sp.level}`}: {sp.name}
-                  {sp.level > 0 && sp.prepared === false ? " (in spellbook, not prepared)" : ""}
-                  {sp.level > 0 && sp.prepared ? " (prepared)" : ""}
-                  {sp.notes ? ` (${sp.notes})` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
+          {sc.spells.length > 0 && <SheetSpellList spells={sc.spells} />}
         </Panel>
       )}
 
