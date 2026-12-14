@@ -174,6 +174,18 @@ export interface Companion {
   /** Temperament and outlook, used when the DM chooses how this companion grows. */
   temperament: string;
   inParty: boolean;
+  /** Gear taken from this companion before they joined (for example in captivity), kept until the player recovers it. */
+  heldGear?: HeldGear;
+}
+
+/** What a companion owned before it was taken away, and where the story says it is. */
+export interface HeldGear {
+  equipment: EquipmentItem[];
+  attacks: PlaySheet["attacks"];
+  armorClass: number;
+  shieldEquipped: boolean;
+  coins: PlaySheet["coins"];
+  where: string;
 }
 
 export const EMPTY_NOTES: CampaignNotes = { npcs: [], items: [], events: [], clock: NEW_CAMPAIGN_CLOCK };

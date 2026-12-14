@@ -12,7 +12,7 @@ import { findResource, resourcesFor } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { offerMasterySwap } from "@/lib/weapon-mastery";
-import { buildCompanion, isBackgroundId, isClassId, isSpeciesId } from "@/lib/companions";
+import { buildCompanion, isBackgroundId, isClassId, isSpeciesId, returnGear } from "@/lib/companions";
 import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
@@ -317,15 +317,27 @@ function applyParty(
   change: unknown,
   playerLevel: number,
   makeId: () => string,
-): { companions: Companion[]; notices: string[] } {
+): { companions: Companion[]; notices: string[]; gearNotes: { title: string; details: string }[] } {
   let companions = existing.map((c) => ({ ...c }));
   const notices: string[] = [];
-  if (!isRecord(change)) return { companions, notices };
+  const gearNotes: { title: string; details: string }[] = [];
+  if (!isRecord(change)) return { companions, notices, gearNotes };
 
   for (const raw of list(change.dismiss).slice(0, 8)) {
     const name = text(raw, 60).toLowerCase();
     if (!name) continue;
     companions = companions.map((c) => (c.sheet.name.toLowerCase() === name ? { ...c, inParty: false } : c));
+  }
+
+  // Gear the player has recovered goes back to its owner.
+  for (const raw of list(change.restore_gear).slice(0, 4)) {
+    const name = text(raw, 60).toLowerCase();
+    if (!name) continue;
+    companions = companions.map((c) => {
+      if (c.sheet.name.toLowerCase() !== name || !c.heldGear) return c;
+      const { heldGear, ...rest } = c;
+      return { ...rest, sheet: returnGear(c.sheet, heldGear) };
+    });
   }
 
   for (const raw of list(change.recruit).slice(0, 2)) {
@@ -357,6 +369,8 @@ function applyParty(
         backstory: text(raw.backstory, 1200),
         appearance: text(raw.appearance, 600),
         temperament: text(raw.temperament, 300),
+        gearTaken: raw.gear_taken === true,
+        gearWhere: text(raw.gear_location, 200) || undefined,
       },
       makeId(),
     );
@@ -365,8 +379,15 @@ function applyParty(
       continue;
     }
     companions.push(built);
+    if (built.heldGear) {
+      const kit = built.heldGear.equipment.map((e) => e.name).slice(0, 12).join(", ");
+      gearNotes.push({
+        title: `${built.sheet.name}'s gear`,
+        details: `Taken from ${built.sheet.name} before they joined you. It is ${built.heldGear.where}. Their kit: ${kit}. They fight unarmed and unarmored until it is recovered.`.slice(0, 600),
+      });
+    }
   }
-  return { companions: companions.slice(-12), notices };
+  return { companions: companions.slice(-12), notices, gearNotes };
 }
 
 export interface TurnResult {
@@ -474,6 +495,7 @@ export function applyTurn(
     () => Math.random().toString(36).slice(2, 10),
   );
   if (party.companions.length > 0) notes.companions = party.companions;
+  if (party.gearNotes.length > 0) notes.items = [...notes.items, ...party.gearNotes].slice(-MAX_NOTES);
 
   // Key NPCs: drop people who removed themselves from the story, nameless extras, and anyone now in the party.
   const removeNames = stringList(report.npc_remove, 80).map((n) => n.toLowerCase());

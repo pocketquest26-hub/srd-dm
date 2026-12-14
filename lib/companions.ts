@@ -35,7 +35,8 @@ import {
   type Gender,
   type WizardState,
 } from "@/lib/character-builder";
-import type { Companion, PlaySheet } from "@/lib/campaign";
+import type { Companion, HeldGear, PlaySheet } from "@/lib/campaign";
+import { computeArmorClass } from "@/lib/class-gear";
 import { FIGHTING_STYLES } from "@/lib/feats";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import {
@@ -118,6 +119,10 @@ export interface CompanionSpec {
   backstory: string;
   appearance: string;
   temperament: string;
+  /** True for someone recruited out of captivity: they arrive without their gear. */
+  gearTaken?: boolean;
+  /** Where the story says their gear is (shown to the player and kept for when they recover it). */
+  gearWhere?: string;
 }
 
 export function isClassId(v: unknown): v is ClassId {
@@ -349,5 +354,54 @@ export function buildCompanion(spec: CompanionSpec, id: string): Companion | nul
     return null;
   }
   sheet.xp = xpForLevel(sheet.level) ?? 0;
+  if (spec.gearTaken) {
+    const stripped = takeGear(sheet, spec.gearWhere ?? "somewhere nearby");
+    return { id, sheet: stripped.sheet, temperament: spec.temperament, inParty: true, heldGear: stripped.held };
+  }
   return { id, sheet, temperament: spec.temperament, inParty: true };
+}
+
+const KEEP_CLOTHES = /^(robe|clothes|common clothes|traveler's clothes|fine clothes|costume)/i;
+
+/** Removes a companion's weapons, armor, shield, coins and kit, leaving only their clothes. Returns what was taken. */
+export function takeGear(sheet: PlaySheet, where: string): { sheet: PlaySheet; held: HeldGear } {
+  const held: HeldGear = {
+    equipment: sheet.equipment,
+    attacks: sheet.attacks,
+    armorClass: sheet.armorClass,
+    shieldEquipped: sheet.shieldEquipped,
+    coins: sheet.coins,
+    where,
+  };
+  const clothes = sheet.equipment.filter((e) => KEEP_CLOTHES.test(e.name.trim()));
+  const unarmored =
+    sheet.classId === "barbarian" ? sheet.abilities.con.modifier : sheet.classId === "monk" ? sheet.abilities.wis.modifier : undefined;
+  return {
+    held,
+    sheet: {
+      ...sheet,
+      equipment: clothes.length > 0 ? clothes : [{ name: "Clothes", quantity: 1 }],
+      attacks: sheet.attacks.filter((a) => a.name === "Unarmed Strike"),
+      armorClass: computeArmorClass([], sheet.abilities.dex.modifier, unarmored),
+      shieldEquipped: false,
+      coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+      startingGearGranted: true,
+    },
+  };
+}
+
+/** Gives a companion back what was taken from them. */
+export function returnGear(sheet: PlaySheet, held: HeldGear): PlaySheet {
+  const have = new Set(sheet.equipment.map((e) => e.name.toLowerCase()));
+  const back = held.equipment.filter((e) => !have.has(e.name.toLowerCase()));
+  const coins = { ...sheet.coins };
+  for (const k of ["cp", "sp", "ep", "gp", "pp"] as const) coins[k] = (coins[k] ?? 0) + (held.coins?.[k] ?? 0);
+  return {
+    ...sheet,
+    equipment: [...sheet.equipment, ...back],
+    attacks: [...sheet.attacks.filter((a) => a.name === "Unarmed Strike"), ...held.attacks.filter((a) => a.name !== "Unarmed Strike")],
+    armorClass: Math.max(sheet.armorClass, held.armorClass),
+    shieldEquipped: held.shieldEquipped,
+    coins,
+  };
 }
