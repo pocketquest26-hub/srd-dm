@@ -13,6 +13,8 @@ import {
 import { SKILL_KEYS, speciesLabel } from "@/lib/character-builder";
 import type { PlaySheet } from "@/lib/campaign";
 import { rechargeLabel, resourcesFor } from "@/lib/resources";
+import DragonPanel from "@/components/DragonPanel";
+import { AGES, COLORS } from "@/lib/dragon";
 
 const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 const pips = (filled: number, total: number) => "●".repeat(filled) + "○".repeat(Math.max(0, total - filled));
@@ -63,10 +65,14 @@ export default function SheetView({ sheet, onCast }: { sheet: PlaySheet; onCast?
       <div className="mb-4 rounded-xl border border-amber-400/40 bg-neutral-900 p-4">
         <h2 className="text-2xl font-bold text-amber-100">{sheet.name}</h2>
         <p className="text-sm text-neutral-300">
-          Level {sheet.level} {sheet.gender} {speciesLabel(sheet.speciesId, sheet.speciesOptionId)} {cls.name}
+          {sheet.dragon
+            ? `Level ${sheet.level} ${sheet.gender} ${AGES[sheet.dragon.age].name} ${COLORS[sheet.dragon.color].name} Dragon`
+            : `Level ${sheet.level} ${sheet.gender} ${speciesLabel(sheet.speciesId, sheet.speciesOptionId)} ${cls.name}`}
         </p>
         <p className="text-xs text-neutral-400">
-          {bg.name} background / {sheet.size} {species.creatureType} / {sheet.alignment}
+          {sheet.dragon
+            ? `${sheet.size} Dragon / ${sheet.alignment}`
+            : `${bg.name} background / ${sheet.size} ${species.creatureType} / ${sheet.alignment}`}
         </p>
         <p className="mt-1 text-xs text-neutral-500">
           Experience points: {sheet.xp} / Heroic Inspiration: {sheet.heroicInspiration ? "Yes" : "No"}
@@ -76,6 +82,8 @@ export default function SheetView({ sheet, onCast }: { sheet: PlaySheet; onCast?
           <p className="mt-1">{HEROIC_INSPIRATION_TEXT}</p>
         </details>
       </div>
+
+      {sheet.dragon && <DragonPanel sheet={sheet} />}
 
       {/* Core combat numbers */}
       <div className="mb-4 grid grid-cols-3 gap-2">

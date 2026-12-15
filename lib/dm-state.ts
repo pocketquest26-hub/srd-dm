@@ -19,6 +19,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
+import { applyDragon, applyDragonChanges } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -199,7 +200,14 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   // Experience points (the player levels up themselves with the Level Up button)
   const xp = int(changes.xp_gained);
   if (xp !== null && xp > 0) {
-    next.xp = Math.min(355000, (next.xp ?? 0) + Math.min(xp, 10000));
+    if (next.dragon) {
+      // A dragon's XP counts inside its age; its level and perks are recomputed at the end of the turn.
+      const gain = Math.min(xp, 10000);
+      next.dragon = { ...next.dragon, xpInAge: next.dragon.xpInAge + gain };
+      next.xp = (next.xp ?? 0) + gain;
+    } else {
+      next.xp = Math.min(355000, (next.xp ?? 0) + Math.min(xp, 10000));
+    }
   }
 
   // Conditions
@@ -593,6 +601,11 @@ export function applyTurn(
   let finalSheet = baseResult.sheet;
   if (domainResult.collectedGp > 0) {
     finalSheet = { ...finalSheet, coins: { ...finalSheet.coins, gp: finalSheet.coins.gp + domainResult.collectedGp } };
+  }
+
+  if (finalSheet.dragon) {
+    // The dragon's hoard ledger and brumation, then every number rebuilt from age, perks and hoard.
+    finalSheet = applyDragon(applyDragonChanges(finalSheet, report.dragon_changes));
   }
 
   return { narration, currentScene, notes, sheet: finalSheet };

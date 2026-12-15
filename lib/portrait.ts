@@ -1,3 +1,4 @@
+import { AGES } from "@/lib/dragon";
 /**
  * lib/portrait.ts
  *
@@ -64,6 +65,19 @@ export function utcDay(d: Date = new Date()): string {
 }
 
 export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): string {
+  if (sheet.dragon) {
+    const dr = sheet.dragon;
+    const age = AGES[dr.age].name.toLowerCase();
+    return [
+      `Digital art fantasy portrait of ${/^[aeiou]/.test(age) ? "an" : "a"} ${age} ${dr.color} dragon, painterly style, soft dramatic lighting, plain dark background. Show the whole upper body, head, neck, wings and claws, facing the viewer. ${AGES[dr.age].size} size.`,
+      lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
+      requestedChanges ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
+      "No people, no text, no watermark.",
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .slice(0, 1800);
+  }
   const gender = ((sheet as SavedSheet).gender ?? "").toLowerCase();
   const isHybrid = sheet.speciesId === "hybrid";
   const species = isHybrid

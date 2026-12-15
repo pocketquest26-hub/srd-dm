@@ -150,6 +150,30 @@ const TOOLS: Anthropic.Tool[] = [
             remove: { type: "array", items: { type: "string" } },
           },
         },
+        dragon_changes: {
+          type: "object",
+          description:
+            "True Dragon heroes only (see the HOARD LEDGER and BRUMATION rules). The game keeps the numbers.",
+          properties: {
+            hoard: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  action: { type: "string", enum: ["add", "update", "remove"] },
+                  name: { type: "string" },
+                  value_gp: { type: "number", description: "Value in gold pieces (add only, set once)." },
+                  where: { type: "string", description: "main, carried, or the name of a cache." },
+                  status: { type: "string", enum: ["in hoard", "attuned", "stolen", "recovered"] },
+                  magic_permanent: { type: "boolean" },
+                  note: { type: "string" },
+                },
+                required: ["action", "name"],
+              },
+            },
+            brumated_days: { type: "integer", description: "Days the dragon slept this turn (heals it fully)." },
+          },
+        },
         story_recap: {
           type: "string",
           description:
@@ -916,7 +940,7 @@ export async function POST(request: Request) {
       role: "user",
       content: [
         { type: "text", text: playerText + redoNote },
-        { type: "text", text: buildStateText(campaign) },
+        { type: "text", text: buildStateText(campaign, playerText) },
         { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}` : "") },
       ],
     },

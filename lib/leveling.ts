@@ -65,6 +65,7 @@ export function levelForXp(xp: number): number {
 }
 
 export function canLevelUp(sheet: PlaySheet): boolean {
+  if (sheet.dragon) return false;
   return sheet.level < MAX_LEVEL && levelForXp(sheet.xp) > sheet.level;
 }
 

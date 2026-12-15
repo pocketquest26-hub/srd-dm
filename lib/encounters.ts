@@ -22,8 +22,11 @@ const TIER_INDEX: Record<Tier, number> = { Low: 0, Moderate: 1, High: 2 };
 
 /** Total XP budget for a party of the given size at the given difficulty. */
 export function partyBudget(level: number, partySize: number, tier: Tier): number {
-  const row = BUDGET[Math.min(20, Math.max(1, Math.trunc(level))) - 1];
-  return row[TIER_INDEX[tier]] * Math.max(1, Math.trunc(partySize));
+  const lvl = Math.max(1, Math.trunc(level));
+  const row = BUDGET[Math.min(20, lvl) - 1];
+  // Above 20 (True Dragons): the level 20 budget plus 25% for every point above 20
+  const over = lvl > 20 ? 1 + 0.25 * (lvl - 20) : 1;
+  return Math.round(row[TIER_INDEX[tier]] * over) * Math.max(1, Math.trunc(partySize));
 }
 
 function randomBelow(max: number): number {

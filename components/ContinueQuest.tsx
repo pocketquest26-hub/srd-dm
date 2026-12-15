@@ -1,5 +1,6 @@
 "use client";
 
+import { AGES } from "@/lib/dragon";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -13,9 +14,14 @@ interface QuestSummary {
   portrait_url?: string | null;
   lvl?: string | null;
   cls?: string | null;
+  dragon_age?: string | null;
+  dragon_color?: string | null;
 }
 
 function heroLine(q: QuestSummary): string {
+  if (q.dragon_color && q.dragon_age !== null && q.dragon_age !== undefined && AGES[Number(q.dragon_age)]) {
+    return `Level ${q.lvl ?? 1} ${AGES[Number(q.dragon_age)].name} ${q.dragon_color.charAt(0).toUpperCase()}${q.dragon_color.slice(1)} Dragon`;
+  }
   const cls = q.cls && q.cls in CLASSES ? CLASSES[q.cls as ClassId].name : "";
   return [q.lvl ? `Level ${q.lvl}` : "", cls].filter(Boolean).join(" ");
 }
@@ -61,7 +67,7 @@ export default function ContinueQuest() {
         }
         const { data, error } = await supabase
           .from("campaigns")
-          .select("id, title, updated_at, character_id, portrait_url, lvl:character_sheet->>level, cls:character_sheet->>classId")
+          .select("id, title, updated_at, character_id, portrait_url, lvl:character_sheet->>level, cls:character_sheet->>classId, dragon_age:character_sheet->dragon->>age, dragon_color:character_sheet->dragon->>color")
           .order("updated_at", { ascending: false })
           .limit(50);
         if (cancelled) return;

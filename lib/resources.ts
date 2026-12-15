@@ -296,6 +296,7 @@ const DEFS: ResourceDef[] = [
 /** The character's resources that apply right now, with how many are used. */
 export function resourcesFor(sheet: PlaySheet): ResourceStatus[] {
   const out: ResourceStatus[] = [];
+  if (sheet.dragon) return out;
   for (const d of [...DEFS, ...SPECIES_DEFS, ...lineageSpellDefs(sheet), ...hybridDefs(sheet)]) {
     const max = d.max(sheet);
     if (max <= 0) continue;

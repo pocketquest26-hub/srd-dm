@@ -9,6 +9,7 @@ import { CLASSES, type ClassId, type EquipmentItem } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
 import { NEW_CAMPAIGN_CLOCK, type WorldClock } from "@/lib/world-clock";
 import type { Domain } from "@/lib/domain";
+import { AGES, COLORS } from "@/lib/dragon";
 
 /** One class and how many levels the character has in it. */
 export interface ClassLevel {
@@ -40,6 +41,8 @@ export type PlaySheet = SavedSheet & {
   loadouts?: Loadout[];
   /** Name of the set currently in use. */
   activeLoadout?: string;
+  /** True Dragon heroes only: the dragon's age, color, perks and hoard. */
+  dragon?: import("@/lib/dragon").DragonState;
 };
 
 export interface Loadout {
@@ -355,6 +358,14 @@ export function buildOpeningScene(
   sheet: SavedSheet,
   situation: RegionalSituation,
 ): { currentScene: string; lastNarration: string } {
+  const dr = (sheet as PlaySheet).dragon;
+  if (dr) {
+    const label = `${AGES[dr.age].name} ${COLORS[dr.color].name} Dragon`;
+    return {
+      currentScene: situation.sceneTitle,
+      lastNarration: `${sheet.name}, you are a ${label}, newly hatched and hungry, and you have just come into a region that is in trouble.\n\n${situation.narration}`,
+    };
+  }
   const cls = CLASSES[sheet.classId];
   const identity = `${speciesLabel(sheet.speciesId, sheet.speciesOptionId)} ${cls.name}`;
   const article = /^[AEIOU]/i.test(identity) ? "an" : "a";

@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import LevelUpModal from "@/components/LevelUpModal";
+import DragonGrowthModal from "@/components/DragonGrowthModal";
+import { AGES as DRAGON_AGES, COLORS as DRAGON_COLORS, nextStep as dragonNextStep, perkPointsLeft, ageUpCheck } from "@/lib/dragon";
 import SpellPrepModal from "@/components/SpellPrepModal";
 import WeaponMasteryModal from "@/components/WeaponMasteryModal";
 import { masteryPickNeeded } from "@/lib/weapon-mastery";
@@ -85,6 +87,7 @@ export default function AdventurePage() {
   const [noteFilter, setNoteFilter] = useState<"all" | "people" | "places" | "groups" | "items" | "events">("all");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
+  const [showGrowth, setShowGrowth] = useState(false);
   const [showLevelPrompt, setShowLevelPrompt] = useState(false);
   const [laterAtLevel, setLaterAtLevel] = useState<number | null>(null);
   const [showInventory, setShowInventory] = useState(false);
@@ -344,7 +347,8 @@ export default function AdventurePage() {
     ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, sheet: c.sheet })),
   ]);
   const carriedLabel = `${Math.round(load.carried)}/${Math.round(load.capacity)} lb`;
-  const nextXp = xpForLevel(sheet.level + 1);
+  const nextXp = sheet.dragon ? null : xpForLevel(sheet.level + 1);
+  const growthReady = sheet.dragon ? perkPointsLeft(sheet.dragon) > 0 || ageUpCheck(sheet.dragon).ok : false;
 
   // Item names typed or tapped into the prompt show in their rarity color
   const itemColors = new Map<string, string>();
@@ -412,7 +416,9 @@ export default function AdventurePage() {
         </p>
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-neutral-400">
           <span>
-            Level {sheet.level} ({describeClassLevels(getClassLevels(sheet))}) / XP {sheet.xp}
+            {sheet.dragon
+              ? `Level ${sheet.level} (${DRAGON_AGES[sheet.dragon.age].name} ${DRAGON_COLORS[sheet.dragon.color].name} Dragon) / XP this age ${sheet.dragon.xpInAge} (next level in ${dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge).cost - dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge).have})`
+              : `Level ${sheet.level} (${describeClassLevels(getClassLevels(sheet))}) / XP ${sheet.xp}`}
             {nextXp !== null ? ` of ${nextXp}` : ""}
           </span>
           {(sheet.masterySwap || masteryPickNeeded(sheet)) && (
@@ -431,6 +437,15 @@ export default function AdventurePage() {
               className="shrink-0 animate-pulse rounded-lg border border-amber-400 px-3 py-1 text-xs font-bold text-amber-100"
             >
               Prepare Spells
+            </button>
+          )}
+          {sheet.dragon && (
+            <button
+              type="button"
+              onClick={() => setShowGrowth(true)}
+              className={`shrink-0 rounded-lg px-3 py-1 text-xs font-bold ${growthReady ? "animate-pulse bg-amber-400 text-neutral-950" : "border border-amber-400 text-amber-100"}`}
+            >
+              Growth
             </button>
           )}
           {levelReady && (
@@ -723,6 +738,18 @@ export default function AdventurePage() {
             </button>
           </div>
         </div>
+      )}
+
+      {showGrowth && (
+        <DragonGrowthModal
+          campaign={campaign}
+          onClose={() => setShowGrowth(false)}
+          onDone={({ campaign: updated, message }) => {
+            setCampaign(updated);
+            if (message) setMessages((m) => [...m, message]);
+            setShowGrowth(false);
+          }}
+        />
       )}
 
       {showLevelUp && (
