@@ -126,6 +126,30 @@ export default function DragonWizard() {
                   </span>
                   <span className="mt-1 block text-xs text-neutral-300">{def.blurb}</span>
                   <span className="mt-1 block text-xs text-neutral-500">{def.special}</span>
+                  {color === c && (
+                    <span className="mt-2 block space-y-1 rounded-lg border border-amber-900/60 bg-neutral-950 p-2 text-xs text-neutral-300">
+                      <span className="block">
+                        <span className="font-semibold text-amber-100">Breath weapon: </span>
+                        {def.breath}, a {def.shape} of {def.damage} damage, {def.save} saving throw, recharges on a 5 or 6.
+                      </span>
+                      {def.secondBreath && (
+                        <span className="block">
+                          <span className="font-semibold text-amber-100">Second breath: </span>
+                          {def.secondBreath}
+                        </span>
+                      )}
+                      <span className="block">
+                        <span className="font-semibold text-amber-100">At-will spells (from Adult age): </span>
+                        {def.atWill.length > 0 ? def.atWill.join(", ") : "none"}
+                      </span>
+                      {def.daily.length > 0 && (
+                        <span className="block">
+                          <span className="font-semibold text-amber-100">Once a day: </span>
+                          {def.daily.join(", ")}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </button>
               );
             })}
