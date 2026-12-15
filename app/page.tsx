@@ -34,7 +34,10 @@ export default function Home() {
             Mix and match monstrous traits to build a hero that is all your own.
           </span>
         </Link>
-        <div className="flex min-h-[104px] flex-col gap-1.5 rounded-2xl border border-dashed border-neutral-600 bg-neutral-900 px-5 py-4">
+        <Link
+          href="/dragon"
+          className="flex min-h-[104px] flex-col gap-1.5 rounded-2xl border border-dashed border-neutral-600 bg-neutral-900 px-5 py-4 hover:border-amber-400"
+        >
           <span className="flex items-center justify-between gap-2">
             <span className="text-xl font-bold text-neutral-400">Dragon Character</span>
             <span className="rounded-full border border-neutral-500 px-2.5 py-0.5 text-[11px] font-bold text-neutral-400">
@@ -42,7 +45,7 @@ export default function Home() {
             </span>
           </span>
           <span className="text-sm leading-snug text-neutral-400">Take to the sky as a dragon character, growing from a hatchling into an ancient dragon.</span>
-        </div>
+        </Link>
       </section>
       <AccountPanel />
       <Link href="/support" className="text-sm font-medium text-amber-200 underline">
