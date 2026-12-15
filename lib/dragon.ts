@@ -479,7 +479,7 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
     const score = ability(d, k);
     const mod = abilityModifier(score);
     const prof = saves.includes(k);
-    abilities[k] = { score, modifier: mod, saveProficient: prof, saveBonus: mod + (prof ? pb : 0) };
+    abilities[k] = { score, modifier: mod, saveProficient: prof, saveBonus: mod + (prof ? pb : 0) + hb };
   }
   const strMod = abilities.str.modifier;
   const dexMod = abilities.dex.modifier;
@@ -578,7 +578,7 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
     });
   traits.push({
     name: "Hoard Bonus",
-    description: `Your hoard is worth ${hoardValue(d).toLocaleString("en-US")} gp, so your Hoard Bonus is ${sign(hb)} (adds to breath save DC, Rend damage and your Perception checks to notice theft; never to attack rolls). Hoard Reach ${hoardReach(d)} miles. Beyond your Hoard Reach the bonus drops by 1.`,
+    description: `Your hoard is worth ${hoardValue(d).toLocaleString("en-US")} gp, so your Hoard Bonus is ${sign(hb)} (adds to breath save DC, Rend damage, all your saving throws and your Perception checks to notice theft; never to attack rolls). Hoard Reach ${hoardReach(d)} miles. Beyond your Hoard Reach the bonus drops by 1.`,
     source: "True Dragon",
   });
   traits.push({
