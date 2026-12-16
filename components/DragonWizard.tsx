@@ -27,7 +27,7 @@ function Bubble({ children }: { children: ReactNode }) {
   return <div className="mb-4 rounded-2xl rounded-tl-sm bg-neutral-800 p-4 text-sm leading-relaxed text-neutral-100">{children}</div>;
 }
 
-const STEPS = ["color", "name", "origin", "story", "confirm"] as const;
+const STEPS = ["color", "name", "story", "origin", "confirm"] as const;
 
 export default function DragonWizard() {
   const router = useRouter();
@@ -339,7 +339,7 @@ export default function DragonWizard() {
           >
             Surprise me
           </button>
-          <p className="mt-2 text-xs text-neutral-500">You can also skip this and just write your own story on the next step.</p>
+          <p className="mt-2 text-xs text-neutral-500">You can also skip this and leave how you hatched to your backstory.</p>
         </>
       )}
 
