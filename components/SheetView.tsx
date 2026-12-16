@@ -191,9 +191,11 @@ export default function SheetView({ sheet, onCast }: { sheet: PlaySheet; onCast?
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-sm text-neutral-300">
-          Weapon Mastery: {sheet.weaponMasteries.length ? sheet.weaponMasteries.join(", ") : "None chosen yet"}
-        </p>
+        {!sheet.dragon && (
+          <p className="mt-2 text-sm text-neutral-300">
+            Weapon Mastery: {sheet.weaponMasteries.length ? sheet.weaponMasteries.join(", ") : "None chosen yet"}
+          </p>
+        )}
       </Panel>
 
       <Panel title="Class features">
