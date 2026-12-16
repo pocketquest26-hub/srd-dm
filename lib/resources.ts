@@ -13,6 +13,7 @@ import type { PlaySheet } from "@/lib/campaign";
 import { SPECIES, type AbilityKey } from "@/lib/srd-data";
 import { getClassLevels } from "@/lib/leveling";
 import { HYBRID_TRAITS } from "@/lib/hybrid-traits";
+import { dragonResourceDefs } from "@/lib/dragon";
 
 /**
  * How a resource comes back:
@@ -296,7 +297,13 @@ const DEFS: ResourceDef[] = [
 /** The character's resources that apply right now, with how many are used. */
 export function resourcesFor(sheet: PlaySheet): ResourceStatus[] {
   const out: ResourceStatus[] = [];
-  if (sheet.dragon) return out;
+  if (sheet.dragon) {
+    for (const d of dragonResourceDefs(sheet.dragon)) {
+      const used = Math.min(d.max, Math.max(0, sheet.resourceUsed?.[d.id] ?? 0));
+      out.push({ id: d.id, name: d.name, max: d.max, used, recharge: d.recharge });
+    }
+    return out;
+  }
   for (const d of [...DEFS, ...SPECIES_DEFS, ...lineageSpellDefs(sheet), ...hybridDefs(sheet)]) {
     const max = d.max(sheet);
     if (max <= 0) continue;
