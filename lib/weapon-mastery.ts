@@ -188,16 +188,19 @@ export function activeMasteries(sheet: PlaySheet): string[] {
 
 /** How many masteries the character can have right now. */
 export function masterySlots(sheet: PlaySheet): number {
+  if (sheet.dragon) return 0;
   return Math.min(masteryAllowance(sheet).count, masteryOptions(sheet).length);
 }
 
 /** True when the character has free mastery slots to fill. */
 export function masteryPickNeeded(sheet: PlaySheet): boolean {
+  if (sheet.dragon) return false; // True Dragons have no class and no Weapon Mastery
   return activeMasteries(sheet).length < masterySlots(sheet);
 }
 
 /** True when the character has Weapon Mastery at all. */
 export function hasWeaponMastery(sheet: PlaySheet): boolean {
+  if (sheet.dragon) return false;
   return masteryAllowance(sheet).count > 0;
 }
 

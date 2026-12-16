@@ -114,7 +114,7 @@ export default function AdventurePage() {
   useEffect(() => {
     if (!campaign || showLevelUp || levelingCompanion) return;
     const s = campaign.character_sheet;
-    const waiting = s.masterySwap ? "swap" : masteryPickNeeded(s) ? `pick:${(s.weaponMasteries ?? []).join(",")}:${s.level}` : null;
+    const waiting = s.dragon ? null : s.masterySwap ? "swap" : masteryPickNeeded(s) ? `pick:${(s.weaponMasteries ?? []).join(",")}:${s.level}` : null;
     if (!waiting) masteryAsked.current = null;
     if (waiting && masteryAsked.current !== waiting) {
       masteryAsked.current = waiting;
@@ -424,7 +424,7 @@ export default function AdventurePage() {
               : `Level ${sheet.level} (${describeClassLevels(getClassLevels(sheet))}) / XP ${sheet.xp}`}
             {nextXp !== null ? ` of ${nextXp}` : ""}
           </span>
-          {(sheet.masterySwap || masteryPickNeeded(sheet)) && (
+          {!sheet.dragon && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
             <button
               type="button"
               onClick={() => setShowMastery(true)}
@@ -706,7 +706,7 @@ export default function AdventurePage() {
           }}
         />
       )}
-      {showMastery && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
+      {showMastery && !sheet.dragon && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
         <WeaponMasteryModal
           campaign={campaign}
           onClose={() => setShowMastery(false)}
