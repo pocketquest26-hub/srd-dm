@@ -41,7 +41,7 @@ export default function DragonWizard() {
   const [origin, setOrigin] = useState<OriginChoice>(NO_ORIGIN);
   const [surprised, setSurprised] = useState(false);
   const [appearance, setAppearance] = useState("");
-  const [backstory, setBackstory] = useState("");
+  const [backstory] = useState("");
   const [situationId, setSituationId] = useState("auto");
   const [difficulty, setDifficulty] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -355,14 +355,6 @@ export default function DragonWizard() {
             rows={4}
             maxLength={1200}
             className="mb-4 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100"
-          />
-          <Bubble>Now your backstory. Where did you hatch, and what drives you? Leave it blank if you want it to stay a mystery.</Bubble>
-          <textarea
-            value={backstory}
-            onChange={(e) => setBackstory(e.target.value)}
-            rows={5}
-            maxLength={2500}
-            className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100"
           />
         </>
       )}
