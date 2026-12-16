@@ -5,6 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
+import { auditAttacks } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -24,7 +25,7 @@ const MAX_MESSAGE_LENGTH = 1500;
 const HISTORY_LIMIT = 14; // most recent stored messages sent to the AI until the DM has written its first recap
 const HISTORY_KEEP_MIN = 6; // with a recap: always send at least this many recent messages...
 const HISTORY_CHUNK = 6; // ...and drop older ones in blocks of this size, so the sent history stays identical for several turns (and stays cached)
-const MAX_STEPS = 8; // dice rolls plus the final report
+const MAX_STEPS = 10; // dice rolls plus the final report
 const DAILY_PLAYER_MESSAGE_CAP = 300;
 
 /* ------------------------------------------------------------------ */
@@ -952,6 +953,7 @@ export async function POST(request: Request) {
   const rolls: string[] = [];
   let report: unknown = null;
   let fallbackText = "";
+  let auditPasses = 0;
   let turnCostCents = redoCostCents;
 
   try {
@@ -991,6 +993,28 @@ export async function POST(request: Request) {
 
       // The normal ending: the AI reported the turn without asking for more dice.
       if (reportCall && rollCalls.length === 0) {
+        // Check the narration against the dice it shows; ask for one rewrite if it contradicts them.
+        const reported = reportCall.input as { narration?: unknown };
+        if (auditPasses < 2 && typeof reported.narration === "string") {
+          const ac = typeof campaign.character_sheet.armorClass === "number" ? campaign.character_sheet.armorClass : null;
+          const problems = auditAttacks(insertRolls(reported.narration, rolls, pool).text, ac);
+          if (problems.length > 0) {
+            auditPasses++;
+            conversation.push({ role: "assistant", content: response.content });
+            conversation.push({
+              role: "user",
+              content: [
+                {
+                  type: "tool_result",
+                  tool_use_id: reportCall.id,
+                  is_error: true,
+                  content: `Not recorded: the narration contradicts the dice. Fix it and call report_turn again with the SAME rolls (do not roll new ones). Problems: ${problems.join(" ")} A hit needs a damage roll; a miss has none; never turn a high roll into a miss or a natural 1 into a hit.`,
+                },
+              ],
+            });
+            continue;
+          }
+        }
         report = reportCall.input;
         break;
       }
