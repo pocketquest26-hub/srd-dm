@@ -4,6 +4,8 @@ import { useState } from "react";
 import SheetView from "@/components/SheetView";
 import type { Campaign } from "@/lib/campaign";
 import { REQUEST_MAX_CHARS, utcDay } from "@/lib/portrait";
+import { resourcesFor } from "@/lib/resources";
+import { createClient } from "@/lib/supabase/client";
 
 interface Props {
   campaign: Campaign;
@@ -24,6 +26,23 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
   const [busy, setBusy] = useState(false);
   const [portraitMsg, setPortraitMsg] = useState<string | null>(null);
   const recreatedToday = campaign.portrait_recreated_on === utcDay();
+
+  /** Tap to use (or give back) one use of a dragon counter. Saved to the character sheet right away. */
+  async function useResource(id: string, delta: number) {
+    const sheet = campaign.character_sheet;
+    const res = resourcesFor(sheet).find((r) => r.id === id);
+    if (!res) return;
+    const used = Math.min(res.max, Math.max(0, res.used + delta));
+    if (used === res.used) return;
+    const next = { ...sheet, resourceUsed: { ...(sheet.resourceUsed ?? {}), [id]: used } };
+    onPortrait({ character_sheet: next }); // shows the change at once; the same callback merges any campaign field
+    try {
+      const supabase = createClient();
+      await supabase.from("campaigns").update({ character_sheet: next, updated_at: new Date().toISOString() }).eq("id", campaign.id);
+    } catch {
+      onPortrait({ character_sheet: sheet });
+    }
+  }
 
   async function recreate() {
     setBusy(true);
@@ -170,7 +189,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
                 Companions can level up
               </button>
             )}
-            <SheetView sheet={sheet} onCast={selected ? (spell) => onCompanionCast(selected.sheet.name, spell) : undefined} />
+            <SheetView sheet={sheet} onUseResource={selected ? undefined : (id, delta) => void useResource(id, delta)} onCast={selected ? (spell) => onCompanionCast(selected.sheet.name, spell) : undefined} />
           </>
         )}
       </div>

@@ -52,7 +52,16 @@ function FeatureList({ items }: { items: { name: string; description: string; so
   );
 }
 
-export default function SheetView({ sheet, onCast }: { sheet: PlaySheet; onCast?: (spell: string) => void }) {
+export default function SheetView({
+  sheet,
+  onCast,
+  onUseResource,
+}: {
+  sheet: PlaySheet;
+  onCast?: (spell: string) => void;
+  /** Dragons only: tap to use (-1 back) one use of a counter. */
+  onUseResource?: (id: string, delta: number) => void;
+}) {
   const cls = CLASSES[sheet.classId];
   const bg = BACKGROUNDS[sheet.backgroundId];
   const species = SPECIES[sheet.speciesId];
@@ -259,6 +268,26 @@ export default function SheetView({ sheet, onCast }: { sheet: PlaySheet; onCast?
                   {" "}
                   / returns: {rechargeLabel(r.recharge)}
                 </span>
+                {sheet.dragon && onUseResource && (
+                  <span className="ml-2 inline-flex gap-1 align-middle">
+                    <button
+                      type="button"
+                      disabled={r.used >= r.max}
+                      onClick={() => onUseResource(r.id, 1)}
+                      className="rounded border border-amber-400/60 px-2 py-0.5 text-xs text-amber-100 disabled:opacity-40"
+                    >
+                      Use
+                    </button>
+                    <button
+                      type="button"
+                      disabled={r.used <= 0}
+                      onClick={() => onUseResource(r.id, -1)}
+                      className="rounded border border-neutral-600 px-2 py-0.5 text-xs text-neutral-300 disabled:opacity-40"
+                    >
+                      {r.id === "dragon-breath" ? "Recharged" : "Give back"}
+                    </button>
+                  </span>
+                )}
               </li>
             ))}
           </ul>
