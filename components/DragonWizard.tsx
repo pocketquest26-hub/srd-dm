@@ -4,7 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
 import SituationPicker from "@/components/SituationPicker";
-import { buildOpeningScene, EMPTY_NOTES, situationFor } from "@/lib/campaign";
+import { generateDragonThreat } from "@/lib/threat-generator";
+import { buildOpeningScene, EMPTY_NOTES } from "@/lib/campaign";
 import { createClient } from "@/lib/supabase/client";
 import { buildDragonSheet, COLORS, DRAGON_COLORS, type DragonColor } from "@/lib/dragon";
 import { ALIGNMENTS, ALIGNMENT_UNDECIDED } from "@/lib/character-builder";
@@ -40,7 +41,7 @@ export default function DragonWizard() {
   const [surprised, setSurprised] = useState(false);
   const [appearance, setAppearance] = useState("");
   const [backstory, setBackstory] = useState("");
-  const [situationId, setSituationId] = useState("random");
+  const [situationId, setSituationId] = useState("auto");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -97,7 +98,7 @@ export default function DragonWizard() {
         choices: { dragon: true, color },
       });
       if (charError) throw new Error(charError.message);
-      const situation = situationFor(situationId);
+      const situation = generateDragonThreat(situationId, { originId: origin.id, originText: color ? originText(origin, color) : "", color: color ?? "red" });
       const scene = buildOpeningScene(finalSheet, situation);
       const campaignId = crypto.randomUUID();
       const { error: campaignError } = await supabase.from("campaigns").insert({
@@ -368,7 +369,7 @@ export default function DragonWizard() {
         <>
           <SheetView sheet={sheet} />
           <Bubble>Ready? Once you confirm, {sheet.name} is saved and the adventure begins. You can find it again under Continue Your Quest.</Bubble>
-          <SituationPicker value={situationId} onChange={setSituationId} />
+          <SituationPicker dragon value={situationId} onChange={setSituationId} />
           {error && <div className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">{error}</div>}
           <button
             type="button"

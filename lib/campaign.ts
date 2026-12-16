@@ -10,6 +10,7 @@ import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
 import { NEW_CAMPAIGN_CLOCK, type WorldClock } from "@/lib/world-clock";
 import type { Domain } from "@/lib/domain";
 import { AGES, COLORS } from "@/lib/dragon";
+import { generateThreat } from "@/lib/threat-generator";
 
 /** One class and how many levels the character has in it. */
 export interface ClassLevel {
@@ -62,6 +63,11 @@ export interface RegionalSituation {
   sceneTitle: string;
   /** Opening narration, written to the player as "you". */
   narration: string;
+  /** Generated threats only (all hidden from the player): the flavor group, the secret briefing, the foes to use, and the slow-escalation rungs. */
+  category?: string;
+  secret?: string;
+  flavor?: string;
+  ladder?: string[];
 }
 
 export interface NoteEntry {
@@ -348,11 +354,11 @@ export const REGIONAL_SITUATIONS: RegionalSituation[] = [
 
 /** The situation the player chose, or a random one when they chose "random" (or the id is unknown). */
 export function situationFor(id: string | null | undefined): RegionalSituation {
-  return REGIONAL_SITUATIONS.find((r) => r.id === id) ?? pickRandomSituation();
+  return generateThreat(id);
 }
 
 export function pickRandomSituation(): RegionalSituation {
-  return REGIONAL_SITUATIONS[Math.floor(Math.random() * REGIONAL_SITUATIONS.length)];
+  return generateThreat("random");
 }
 
 /** Builds the starting scene label and the opening narration. */

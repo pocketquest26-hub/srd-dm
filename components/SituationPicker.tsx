@@ -1,16 +1,35 @@
 "use client";
 
-import { REGIONAL_SITUATIONS } from "@/lib/campaign";
+import { THREAT_CATEGORIES, DRAGON_THREAD_CHOICES } from "@/lib/threat-generator";
 
-/** Lets the player choose the trouble that stirs in the region, or leave it to chance. */
-export default function SituationPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const options = [
-    { id: "random", title: "Surprise me", summary: "The game picks one at random and keeps it a secret." },
-    ...REGIONAL_SITUATIONS.map((r) => ({ id: r.id, title: r.title, summary: r.summary })),
-  ];
+/**
+ * Lets the player choose the overall kind of trouble, or leave everything to chance.
+ * Only the flavor is chosen here; the exact villain, names, places and details are rolled in secret and never shown.
+ */
+export default function SituationPicker({
+  value,
+  onChange,
+  dragon = false,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  dragon?: boolean;
+}) {
+  const options = dragon
+    ? DRAGON_THREAD_CHOICES.map((o) => ({ id: o.id, title: o.title, summary: o.summary }))
+    : [
+        { id: "random", title: "Surprise me", summary: "Everything is rolled in secret: the kind of trouble and every detail of it." },
+        ...THREAT_CATEGORIES.map((c) => ({ id: c.id, title: c.title, summary: c.summary })),
+      ];
   return (
     <fieldset className="mb-4">
-      <legend className="mb-2 text-sm font-semibold text-amber-100">What trouble stirs in the region?</legend>
+      <legend className="mb-1 text-sm font-semibold text-amber-100">
+        {dragon ? "What trouble follows you?" : "What kind of trouble stirs in the region?"}
+      </legend>
+      <p className="mb-2 text-xs text-neutral-400">
+        You only choose the flavor. The villain, the names, the places and how it unfolds are rolled in secret, so no two
+        adventures are the same.
+      </p>
       <div className="space-y-2">
         {options.map((o) => (
           <label

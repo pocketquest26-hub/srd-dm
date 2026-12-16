@@ -17,6 +17,7 @@ import { dungeonPromptLines } from "@/lib/dungeon";
 import { encounterPromptLines } from "@/lib/encounters";
 import { brumationRolls, difficultyRating, dragonRulesForDm, dragonStateLines } from "@/lib/dragon";
 import { worldPromptLines } from "@/lib/world";
+import { threatPromptLines } from "@/lib/threat-generator";
 
 /**
  * Testing switch (not shown to players): set the NARRATION_STYLE environment
@@ -160,6 +161,7 @@ export function buildSystemPrompt(campaign: Campaign, openingScene: string): str
     "(The regional situation is hidden from the player. Use it to drive the world, but do not announce it.)",
     `Regional situation: ${situation.title}. ${situation.summary}`,
     `Known threats: ${situation.threats.join("; ")}`,
+    ...threatPromptLines(situation),
     `Current scene: ${campaign.current_scene}`,
     nameSeedLine(),
     ...clockPromptLines(getClock(campaign.notes)),
@@ -237,6 +239,7 @@ export function buildStateText(campaign: Campaign, playerText = ""): string {
     ...(campaign.notes.recap ? [`STORY SO FAR (your own private memory, abbreviated; the recent messages above come after it): ${campaign.notes.recap}`] : []),
     `Regional situation: ${situation.title}. ${situation.summary}`,
     `Known threats: ${situation.threats.join("; ")}`,
+    ...threatPromptLines(situation),
     `Current scene: ${campaign.current_scene}`,
     ...clockPromptLines(getClock(campaign.notes)),
     ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
