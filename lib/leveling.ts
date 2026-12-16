@@ -28,7 +28,7 @@ import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
-import { grantTraitPoint } from "@/lib/hybrid-growth";
+import { isHybridSheet } from "@/lib/hybrid-growth";
 import { MUTANT_PENALTY, MUTANT_SKILLS, naturalWeaponDie } from "@/lib/hybrid-traits";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
 import {
@@ -263,6 +263,8 @@ export interface LevelUpChoice {
    * and, for a Wizard, the spellbook spells to prepare (existing and new).
    */
   spells?: { cantrips: string[]; spells: string[]; prepared?: string[] };
+  /** Monster Hybrids only: take a Trait Point instead of the Ability Score Improvement or a feat. */
+  asiTrait?: boolean;
   /** A feat taken instead of the Ability Score Improvement. */
   asiFeat?: { name: string; ability?: AbilityKey; skills?: SkillKey[] };
   /** Fighting Style feat (or the Blessed Warrior / Druidic Warrior option with its two cantrips). */
@@ -631,6 +633,10 @@ export function applyLevelUp(
     }
     next.feats.push({ name: pick.name, description: detail, source: `${cls.name} level ${entry.level}` });
     summary.push(`Feat: ${note}.`);
+  } else if (plan.needsAsi && choice.asiTrait) {
+    if (!isHybridSheet(next)) throw new Error("Only Monster Hybrids can take a trait here.");
+    next.traitPoints = Math.max(0, Math.trunc(next.traitPoints ?? 0)) + 1;
+    summary.push(`Monster Hybrid trait: you earned a Trait Point instead of an Ability Score Improvement or feat (you have ${next.traitPoints}). Spend it now or save it for a stronger trait.`);
   } else if (plan.needsAsi) {
     const asi = choice.asi ?? {};
     const picked = ABILITY_KEYS.filter((k) => (asi[k] ?? 0) > 0);
@@ -871,7 +877,5 @@ export function applyLevelUp(
     }
   }
 
-  const traitNote = grantTraitPoint(next);
-  if (traitNote) summary.push(traitNote);
   return { sheet: next, summary };
 }

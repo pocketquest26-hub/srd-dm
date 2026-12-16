@@ -636,6 +636,55 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
   };
 }
 
+/** What changed when a dragon aged up, in plain lines for the age-up pop-up. */
+export function describeAgeUp(before: PlaySheet, after: PlaySheet): string[] {
+  const out: string[] = [];
+  const b = before.dragon;
+  const d = after.dragon;
+  if (!b || !d) return out;
+  out.push(`You are now ${/^[aeiou]/i.test(AGES[d.age].name) ? "an" : "a"} ${AGES[d.age].name} ${COLORS[d.color].name} Dragon, level ${after.level}.`);
+  if (before.size !== after.size) out.push(`Size: ${before.size} to ${after.size}.`);
+  out.push(`Free perk earned. You have ${perkPointsLeft(d)} perk${perkPointsLeft(d) === 1 ? "" : "s"} to spend and ${d.swapsLeft} swaps.`);
+  if (before.proficiencyBonus !== after.proficiencyBonus) out.push(`Proficiency Bonus: +${before.proficiencyBonus} to +${after.proficiencyBonus}.`);
+  if (before.armorClass !== after.armorClass) out.push(`Armor Class: ${before.armorClass} to ${after.armorClass}.`);
+  if (before.hitPoints.max !== after.hitPoints.max) out.push(`Hit Points: ${before.hitPoints.max} to ${after.hitPoints.max}.`);
+  if (before.speed !== after.speed) out.push(`Walking speed: ${before.speed} ft to ${after.speed} ft.`);
+  const bs = before.otherSpeeds ?? {};
+  const as = after.otherSpeeds ?? {};
+  for (const k of Object.keys(as)) {
+    if (bs[k] === undefined) out.push(`New speed: ${k} ${as[k]} ft.`);
+    else if (bs[k] !== as[k]) out.push(`${k.charAt(0).toUpperCase()}${k.slice(1)} speed: ${bs[k]} ft to ${as[k]} ft.`);
+  }
+  for (const s of after.senses) if (!before.senses.includes(s)) out.push(`Sense: ${s}.`);
+  for (const k of ABILITY_KEYS) {
+    const x = before.abilities[k].score;
+    const y = after.abilities[k].score;
+    if (x !== y) out.push(`${k.toUpperCase()}: ${x} to ${y}.`);
+  }
+  for (const k of ABILITY_KEYS) {
+    if (!before.abilities[k].saveProficient && after.abilities[k].saveProficient) out.push(`New saving throw proficiency: ${k.toUpperCase()}.`);
+  }
+  for (const a of after.attacks) {
+    const old = before.attacks.find((x) => x.name.split(" (")[0] === a.name.split(" (")[0]);
+    if (!old) out.push(`New attack: ${a.name}, ${a.damage} ${a.damageType}.`);
+    else if (old.damage !== a.damage || old.attackBonusOrSaveDC !== a.attackBonusOrSaveDC || old.name !== a.name) {
+      out.push(`${a.name.split(" (")[0]}: ${old.damage} to ${a.damage}${old.name !== a.name ? ` (${a.name})` : ""}, ${a.attackBonusOrSaveDC}.`);
+    }
+  }
+  for (const t of after.speciesTraits) {
+    const old = before.speciesTraits.find((x) => x.name === t.name);
+    if (!old) out.push(`New ability: ${t.name}. ${t.description}`);
+    else if (old.description !== t.description && !["Hoard Bonus", "Attunement slots", "Lair"].includes(t.name)) {
+      out.push(`Improved: ${t.name}. ${t.description}`);
+    }
+  }
+  const lairBefore = before.speciesTraits.find((x) => x.name === "Lair");
+  const lairAfter = after.speciesTraits.find((x) => x.name === "Lair");
+  if (lairBefore && lairAfter && lairBefore.description !== lairAfter.description) out.push(`Lair: ${AGES[d.age].lair} radius, with new lair powers if any.`);
+  out.push(`Hoard Reach: ${hoardReach(b)} to ${hoardReach(d)} miles. Difficulty rating: ${difficultyRating(b)} to ${difficultyRating(d)}.`);
+  return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* Building a new dragon                                               */
 /* ------------------------------------------------------------------ */

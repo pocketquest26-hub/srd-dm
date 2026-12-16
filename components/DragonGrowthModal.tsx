@@ -13,6 +13,7 @@ import {
   SPELL_LEVELS,
   addPerk,
   ageUp,
+  describeAgeUp,
   ageUpCheck,
   perkBlocked,
   perkLabel,
@@ -34,6 +35,7 @@ export default function DragonGrowthModal({ campaign, onClose, onDone }: Props) 
   const [detail, setDetail] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<string[] | null>(null);
 
   const d = work.dragon;
   if (!d) return null;
@@ -59,6 +61,7 @@ export default function DragonGrowthModal({ campaign, onClose, onDone }: Props) 
   function doAgeUp() {
     const next = ageUp(work);
     if (!next) return;
+    setReport(describeAgeUp(work, next));
     setWork(next);
     setLog((l) => [...l, `Aged up to ${AGES[next.dragon!.age].name}! You get a free perk and 2 swaps.`]);
   }
@@ -92,6 +95,24 @@ export default function DragonGrowthModal({ campaign, onClose, onDone }: Props) 
   }
 
   const sel = "w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1 text-sm text-neutral-100";
+
+  if (report) {
+    return (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
+        <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-amber-400 bg-neutral-900 p-5">
+          <h2 className="text-xl font-bold text-amber-100">You have grown!</h2>
+          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-neutral-200">
+            {report.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setReport(null)} className="mt-4 w-full rounded-xl bg-amber-400 px-4 py-2 font-bold text-neutral-950">
+            Got it
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center">

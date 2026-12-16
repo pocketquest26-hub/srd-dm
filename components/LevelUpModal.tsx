@@ -16,6 +16,7 @@ import {
 } from "@/lib/srd-data";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
 import SpellPicker from "@/components/SpellPicker";
+import { isHybridSheet } from "@/lib/hybrid-growth";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import { ALL_SPELLS, SPELLS_LOADED, spellsForClass } from "@/lib/srd-spells";
 import {
@@ -129,7 +130,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
   const [mcSkill, setMcSkill] = useState<SkillKey | null>(null);
   const [mcInstrument, setMcInstrument] = useState<string | null>(null);
   const [mcTool, setMcTool] = useState<string | null>(null);
-  const [asiKind, setAsiKind] = useState<"score" | "feat">("score");
+  const [asiKind, setAsiKind] = useState<"score" | "feat" | "trait">("score");
   const [featName, setFeatName] = useState<string | null>(null);
   const [featAbility, setFeatAbility] = useState<AbilityKey | null>(null);
   const [featSkills, setFeatSkills] = useState<SkillKey[]>([]);
@@ -246,6 +247,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
   function asiValid(): boolean {
     if (!plan?.needsAsi) return true;
     if (asiKind === "feat") return featValid();
+    if (asiKind === "trait") return true;
     if (asiMode === "2") return asiA !== null && scores[asiA] + 2 <= 20;
     return (
       asiA !== null &&
@@ -267,7 +269,9 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
         crypto.getRandomValues(buffer);
         choice.rolled = (buffer[0] % cls.hitDie) + 1;
       }
-      if (plan.needsAsi && asiKind === "feat" && featName) {
+      if (plan.needsAsi && asiKind === "trait") {
+        choice.asiTrait = true;
+      } else if (plan.needsAsi && asiKind === "feat" && featName) {
         choice.asiFeat = {
           name: featName,
           ...(featAbility ? { ability: featAbility } : {}),
@@ -712,7 +716,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
             {plan.needsAsi && (
               <div className="mb-4">
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
-                  Ability Score Improvement or a feat
+                  Ability Score Improvement, a feat{isHybridSheet(sheet) && !companionId ? ", or a Monster Hybrid trait" : ""}
                 </h3>
                 <div className="mb-3 flex flex-wrap gap-2">
                   <Chip selected={asiKind === "score"} onClick={() => setAsiKind("score")}>
@@ -721,7 +725,19 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
                   <Chip selected={asiKind === "feat"} onClick={() => setAsiKind("feat")}>
                     Take a feat instead
                   </Chip>
+                  {isHybridSheet(sheet) && !companionId && (
+                    <Chip selected={asiKind === "trait"} onClick={() => setAsiKind("trait")}>
+                      Take a Monster Hybrid trait
+                    </Chip>
+                  )}
                 </div>
+
+                {asiKind === "trait" && (
+                  <p className="mb-3 rounded-xl border border-amber-400/40 bg-amber-400/5 p-3 text-xs text-neutral-200">
+                    Instead of an ability score increase or a feat, you earn 1 Trait Point. When this level up is saved you can
+                    spend it on a new trait right away, or save it: stronger traits cost 2 or 3 points.
+                  </p>
+                )}
 
                 {asiKind === "feat" && (
                   <div className="mb-3">

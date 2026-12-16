@@ -19,8 +19,10 @@ import {
   type HybridTrait,
 } from "@/lib/hybrid-traits";
 
-/** The levels at which a hybrid earns one Trait Point (the same levels most classes gain a feat). */
-export const TRAIT_POINT_LEVELS = [4, 8, 12, 16, 19];
+/*
+ * A Monster Hybrid earns a Trait Point by choosing it at a level where a class gives an Ability Score
+ * Improvement or a feat: it is a third option next to those two (see LevelUpModal).
+ */
 
 /** These need extra choices elsewhere (a feat, spells, a look change), so they cannot be taken later yet. */
 export const NOT_FOR_GROWTH = ["versatile", "inner-magic", "passable-looks"];
@@ -212,11 +214,4 @@ export function addGrowthTrait(
 
   const label = opt.isUpgrade ? `${trait.name} upgrade (${trait.upgrade?.name})` : trait.name;
   return { sheet: next, summary: `New trait: ${label} (${opt.cost} Trait ${opt.cost === 1 ? "Point" : "Points"}).` };
-}
-
-/** Called when a hybrid levels up: grants a Trait Point at the right levels. */
-export function grantTraitPoint(sheet: PlaySheet): string | null {
-  if (!isHybridSheet(sheet) || !TRAIT_POINT_LEVELS.includes(sheet.level)) return null;
-  sheet.traitPoints = traitPoints(sheet) + 1;
-  return `You earned a Trait Point (you have ${sheet.traitPoints}). Spend it on a new trait with the Trait button, or save up for a stronger one.`;
 }

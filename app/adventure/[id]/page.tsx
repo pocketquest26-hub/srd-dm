@@ -784,7 +784,9 @@ export default function AdventurePage() {
             setCampaign(updated);
             if (message) setMessages((m) => [...m, message]);
             setShowLevelUp(false);
-            if ((updated.notes.companions ?? []).some((c) => c.inParty && c.sheet.level < updated.character_sheet.level)) {
+            // A Monster Hybrid who chose a Trait Point instead of an ability increase or feat can spend it right away
+            if (traitPoints(updated.character_sheet) > traitPoints(campaign.character_sheet)) setShowTraits(true);
+            else if ((updated.notes.companions ?? []).some((c) => c.inParty && c.sheet.level < updated.character_sheet.level)) {
               setShowCompanionLevels(true);
             }
           }}
