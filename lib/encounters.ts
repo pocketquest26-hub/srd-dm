@@ -20,13 +20,32 @@ const BUDGET: [number, number, number][] = [
 
 const TIER_INDEX: Record<Tier, number> = { Low: 0, Moderate: 1, High: 2 };
 
+/**
+ * Game difficulty setting: -2 Gentle, -1 Easy, 0 Normal (the plain SRD budgets), +1 Hard, +2 Brutal.
+ * Easy lowers Moderate and High budgets; Hard raises all three, Low and Moderate more than High.
+ */
+export const DIFFICULTY_NAMES: Record<number, string> = { [-2]: "Gentle", [-1]: "Easy", 0: "Normal", 1: "Hard", 2: "Brutal" };
+const DIFFICULTY_MULT: Record<number, [number, number, number]> = {
+  [-2]: [1, 0.65, 0.55],
+  [-1]: [1, 0.8, 0.7],
+  0: [1, 1, 1],
+  1: [1.35, 1.3, 1.15],
+  2: [1.7, 1.6, 1.3],
+};
+
+export function clampDifficulty(n: unknown): number {
+  const v = typeof n === "number" && Number.isFinite(n) ? Math.trunc(n) : 0;
+  return Math.max(-2, Math.min(2, v));
+}
+
 /** Total XP budget for a party of the given size at the given difficulty. */
-export function partyBudget(level: number, partySize: number, tier: Tier): number {
+export function partyBudget(level: number, partySize: number, tier: Tier, difficulty = 0): number {
   const lvl = Math.max(1, Math.trunc(level));
   const row = BUDGET[Math.min(20, lvl) - 1];
   // Above 20 (True Dragons): the level 20 budget plus 25% for every point above 20
   const over = lvl > 20 ? 1 + 0.25 * (lvl - 20) : 1;
-  return Math.round(row[TIER_INDEX[tier]] * over) * Math.max(1, Math.trunc(partySize));
+  const mult = DIFFICULTY_MULT[clampDifficulty(difficulty)][TIER_INDEX[tier]];
+  return Math.round(row[TIER_INDEX[tier]] * over * mult) * Math.max(1, Math.trunc(partySize));
 }
 
 function randomBelow(max: number): number {
@@ -70,12 +89,12 @@ function treasure(kind: "Moderate" | "High" | "Boss", level: number, roll: (max:
 }
 
 /** Rolls what a dungeon room holds: d20 1-7 fight, 8-11 traps, 12-14 puzzle, 15-16 treasure, 17-20 empty. */
-export function rollRoomKind(level: number, partySize: number, roll: (max: number) => number = randomBelow): string {
+export function rollRoomKind(level: number, partySize: number, roll: (max: number) => number = randomBelow, difficulty = 0): string {
   const d20 = roll(20) + 1;
   if (d20 <= 7) {
     const t = rollTier(roll);
     const guards = t === "Low" ? "" : `, guarding treasure ${treasure(t, level, roll)}`;
-    return `Fight, ${t} (${fmt(partyBudget(level, partySize, t))} XP)${guards}`;
+    return `Fight, ${t} (${fmt(partyBudget(level, partySize, t, difficulty))} XP)${guards}`;
   }
   if (d20 <= 11) {
     return roll(20) + 1 <= 1
@@ -88,16 +107,17 @@ export function rollRoomKind(level: number, partySize: number, roll: (max: numbe
 }
 
 /** Lines for the AI: the party's budgets, this turn's rolled difficulty, and (before a dungeon exists) rolled fights for its rooms. */
-export function encounterPromptLines(level: number, partySize: number, hasDungeon: boolean): string[] {
-  const low = partyBudget(level, partySize, "Low");
-  const mod = partyBudget(level, partySize, "Moderate");
-  const high = partyBudget(level, partySize, "High");
+export function encounterPromptLines(level: number, partySize: number, hasDungeon: boolean, difficulty = 0): string[] {
+  const low = partyBudget(level, partySize, "Low", difficulty);
+  const mod = partyBudget(level, partySize, "Moderate", difficulty);
+  const high = partyBudget(level, partySize, "High", difficulty);
   const tier = rollTier();
   const lines = [
-    `ENCOUNTER BUDGETS (SRD 5.2.1; the game rolls difficulty, not you): party of ${partySize} at level ${level}: Low ${fmt(low)} XP, Moderate ${fmt(mod)} XP, High ${fmt(high)} XP. Low should end in victory with no casualties; Moderate can be lethal if the party is depleted; High could be lethal for one or more characters. If a fight starts this turn that is not already planned in a dungeon room, its difficulty was rolled by the game: ${tier} (${fmt(partyBudget(level, partySize, tier))} XP). Choose monsters whose SRD XP values add up to that budget without going over, and do not pick another difficulty.`,
+    `GAME DIFFICULTY: ${DIFFICULTY_NAMES[clampDifficulty(difficulty)]}${difficulty ? " (the budgets below are already adjusted for it; do not adjust them again)" : " (the plain SRD budgets)"}. If the player asks you, out of character, to make the game harder or easier, set difficulty_change to "increase" or "decrease" in report_turn (one step per request) and briefly confirm out of character in one short line; never change it for in-story reasons.`,
+    `ENCOUNTER BUDGETS (SRD 5.2.1; the game rolls difficulty, not you): party of ${partySize} at level ${level}: Low ${fmt(low)} XP, Moderate ${fmt(mod)} XP, High ${fmt(high)} XP. Low should end in victory with no casualties; Moderate can be lethal if the party is depleted; High could be lethal for one or more characters. If a fight starts this turn that is not already planned in a dungeon room, its difficulty was rolled by the game: ${tier} (${fmt(partyBudget(level, partySize, tier, difficulty))} XP). Choose monsters whose SRD XP values add up to that budget without going over, and do not pick another difficulty.`,
   ];
   if (!hasDungeon) {
-    const plan = Array.from({ length: 10 }, (_v, i) => `Room ${i + 2}: ${rollRoomKind(level, partySize)}`);
+    const plan = Array.from({ length: 10 }, (_v, i) => `Room ${i + 2}: ${rollRoomKind(level, partySize, randomBelow, difficulty)}`);
     lines.push(
       `If you create a dungeon this turn, the game rolled what each room holds (a d20 per room; a fight then gets its own d20 for difficulty). The entrance is a quiet room with no fight. Then, for your rooms in order: ${plan.join("; ")}. Use the first rolls for as many rooms as you plan (6 to 12 in all), and make the last room the boss room, a High fight (${fmt(high)} XP) guarding the dungeon's best treasure, ${treasure("Boss", level, randomBelow)}. You choose which room gets which roll and where on the map it sits, but keep each room's rolled contents, and fill in the details (monsters, trap, puzzle, treasure) in its note.`,
     );

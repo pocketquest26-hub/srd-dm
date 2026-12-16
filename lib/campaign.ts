@@ -95,6 +95,8 @@ export interface CampaignNotes {
   companions?: Companion[];
   /** A home, camp, or other base with a Storage section. Kept by the game. */
   base?: BaseStash;
+  /** Game difficulty: -2 Gentle, -1 Easy, 0 Normal, 1 Hard, 2 Brutal. Changes encounter budgets. */
+  difficulty?: number;
   /** The dungeon blueprint the party is exploring right now. Kept by the game. */
   dungeon?: Dungeon;
   /** The region's places and anything the player owns. Kept by the game. */

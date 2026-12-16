@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
 import { buildOpeningScene, EMPTY_NOTES, situationFor } from "@/lib/campaign";
 import SituationPicker from "@/components/SituationPicker";
+import DifficultyPicker from "@/components/DifficultyPicker";
 import { ALIGNMENTS, SKILL_KEYS } from "@/lib/character-builder";
 import {
   EMPTY_IMPORT,
@@ -63,6 +64,7 @@ export default function HeroImport() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [situationId, setSituationId] = useState("random");
+  const [difficulty, setDifficulty] = useState(0);
 
   const set = (patch: Partial<ImportInput>) => setInput((cur) => ({ ...cur, ...patch }));
   const level = whole(input.level) ?? 0;
@@ -126,7 +128,7 @@ export default function HeroImport() {
         title: sheet.name,
         character_sheet: finalSheet,
         regional_situation: situation,
-        notes: EMPTY_NOTES,
+        notes: difficulty ? { ...EMPTY_NOTES, difficulty } : EMPTY_NOTES,
         current_scene: scene.currentScene,
         last_narration: scene.lastNarration,
       });
@@ -205,6 +207,7 @@ export default function HeroImport() {
         )}
         <div className="mt-6">
           <SituationPicker value={situationId} onChange={setSituationId} />
+          <DifficultyPicker value={difficulty} onChange={setDifficulty} />
         </div>
         {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
 

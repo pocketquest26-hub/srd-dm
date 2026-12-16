@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
 import SituationPicker from "@/components/SituationPicker";
+import DifficultyPicker from "@/components/DifficultyPicker";
 import { generateDragonThreat } from "@/lib/threat-generator";
 import { buildOpeningScene, EMPTY_NOTES } from "@/lib/campaign";
 import { createClient } from "@/lib/supabase/client";
@@ -42,6 +43,7 @@ export default function DragonWizard() {
   const [appearance, setAppearance] = useState("");
   const [backstory, setBackstory] = useState("");
   const [situationId, setSituationId] = useState("auto");
+  const [difficulty, setDifficulty] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,7 +110,7 @@ export default function DragonWizard() {
         title: sheet.name,
         character_sheet: finalSheet,
         regional_situation: situation,
-        notes: EMPTY_NOTES,
+        notes: difficulty ? { ...EMPTY_NOTES, difficulty } : EMPTY_NOTES,
         current_scene: scene.currentScene,
         last_narration: scene.lastNarration,
       });
@@ -370,6 +372,7 @@ export default function DragonWizard() {
           <SheetView sheet={sheet} />
           <Bubble>Ready? Once you confirm, {sheet.name} is saved and the adventure begins. You can find it again under Continue Your Quest.</Bubble>
           <SituationPicker dragon value={situationId} onChange={setSituationId} />
+          <DifficultyPicker value={difficulty} onChange={setDifficulty} />
           {error && <div className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">{error}</div>}
           <button
             type="button"

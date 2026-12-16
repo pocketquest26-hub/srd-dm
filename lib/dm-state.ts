@@ -6,6 +6,7 @@
  * Everything from the AI is treated as untrusted and validated here.
  */
 
+import { clampDifficulty } from "@/lib/encounters";
 import type { Campaign, CampaignNotes, Loadout, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
 import { findResource, resourcesFor } from "@/lib/resources";
@@ -541,6 +542,9 @@ export function applyTurn(
   const groups = upsertNotes(campaign.notes.groups ?? [], report.group_updates);
   if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
   // The AI's private memory of the story so far (keeps the old one when it sends none).
+  const diff = clampDifficulty(campaign.notes.difficulty);
+  const nextDiff = report.difficulty_change === "increase" ? diff + 1 : report.difficulty_change === "decrease" ? diff - 1 : diff;
+  if (clampDifficulty(nextDiff) !== 0) notes.difficulty = clampDifficulty(nextDiff);
   const recap = text(report.story_recap, 1600) || campaign.notes.recap;
   if (recap) notes.recap = recap;
   const defaults = applyDefaultAttacks(campaign.notes.defaultAttacks, report.default_attacks);

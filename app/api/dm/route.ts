@@ -175,6 +175,11 @@ const TOOLS: Anthropic.Tool[] = [
             brumated_days: { type: "integer", description: "Days the dragon slept this turn (heals it fully)." },
           },
         },
+        difficulty_change: {
+          type: "string",
+          enum: ["increase", "decrease"],
+          description: "Only when the player asks, out of character, to make the game harder or easier: one step per request.",
+        },
         story_recap: {
           type: "string",
           description:

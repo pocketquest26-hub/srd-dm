@@ -256,6 +256,7 @@ export function buildStateText(campaign: Campaign, playerText = ""): string {
       campaign.character_sheet.dragon ? difficultyRating(campaign.character_sheet.dragon) : campaign.character_sheet.level,
       campaign.character_sheet.dragon ? 4 : 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length,
       Boolean(campaign.notes.dungeon),
+      campaign.notes.difficulty ?? 0,
     ),
     ...worldPromptLines(campaign.notes.world),
     ...domainPromptLines(campaign.notes.domain),

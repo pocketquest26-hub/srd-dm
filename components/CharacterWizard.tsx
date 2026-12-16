@@ -11,6 +11,7 @@ import { spellPlan } from "@/lib/spellcasting";
 import { FIGHTING_STYLES } from "@/lib/feats";
 import { buildOpeningScene, EMPTY_NOTES, situationFor } from "@/lib/campaign";
 import SituationPicker from "@/components/SituationPicker";
+import DifficultyPicker from "@/components/DifficultyPicker";
 import { createClient } from "@/lib/supabase/client";
 import {
   ABILITY_KEYS,
@@ -1380,6 +1381,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
   const [savedId, setSavedId] = useState<string | null>(null);
   const [characterId, setCharacterId] = useState<string | null>(null);
   const [situationId, setSituationId] = useState<string>("random");
+  const [difficulty, setDifficulty] = useState(0);
   const router = useRouter();
 
   const steps = useMemo(() => stepsFor(state.speciesId, state.classId), [state.speciesId, state.classId]);
@@ -1435,7 +1437,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
         title: sheet.name,
         character_sheet: finalSheet,
         regional_situation: situation,
-        notes: EMPTY_NOTES,
+        notes: difficulty ? { ...EMPTY_NOTES, difficulty } : EMPTY_NOTES,
         current_scene: scene.currentScene,
         last_narration: scene.lastNarration,
       });
@@ -1501,6 +1503,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
                 Ready? Once you confirm, {sheet?.name ?? "your character"} is saved and a new adventure begins.
               </Bubble>
               <SituationPicker value={situationId} onChange={setSituationId} />
+          <DifficultyPicker value={difficulty} onChange={setDifficulty} />
               {saveError && (
                 <div className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">
                   {saveError}
