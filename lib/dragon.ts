@@ -63,6 +63,8 @@ export interface DragonState {
   brumatedDays: number;
   /** Set when the dragon's Hoard link or reach has just grown (shown once). */
   note?: string;
+  /** How the dragon hatched, when the player chose Surprise me. Hidden from the player; only the DM sees it. */
+  secretOrigin?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -696,6 +698,8 @@ export interface DragonOptions {
   appearance: string;
   backstory: string;
   alignment: string;
+  /** The hatching story the player does not get to see (Surprise me). */
+  secretOrigin?: string;
 }
 
 export function buildDragonSheet(o: DragonOptions): PlaySheet {
@@ -708,6 +712,7 @@ export function buildDragonSheet(o: DragonOptions): PlaySheet {
     swapsLeft: 0,
     ledger: [],
     brumatedDays: 0,
+    ...(o.secretOrigin ? { secretOrigin: o.secretOrigin } : {}),
   };
   const skeleton = {
     id: "",
@@ -915,6 +920,7 @@ export function dragonRulesForDm(): string {
     "BRUMATION. The dragon may brumate at any time, on its hoard, for any time the player names. You never start it. It heals the dragon fully, restores resources, and gives no XP; report the days slept in dragon_changes.brumated_days. While it sleeps, the game pre-rolled danger rolls (see the game state when the player is brumating): use them in order, one per period (weekly up to a month, monthly up to a year, six-monthly beyond). A d20 of 3 or lower is an interruption (add +1 per point of Hoard Bonus, +2 if the lair is unguarded, +2 after a recent theft or known enemy, -1 per two traps/wards/guardians up to 3, -1 if the hoard is hidden; use judgment to adjust the threshold); the listed d100 says what comes. The dragon wakes at once and the encounter is scaled to its difficulty rating. Progress is kept.",
     "THE HOARD BONUS and Hoard Reach are in the game state each turn. Hoard Hunger (+2 or +3): disadvantage on Wisdom saves against charm, compulsion or bribery about treasure. Robbed (a quarter or more lost): disadvantage on Wisdom saves against fear and rage until half is recovered. Beyond the Hoard Reach the bonus is 1 lower. NEVER tell the player about the satellite cache rule. If the player builds a small extra hoard (a cache) within the main hoard's reach and puts in a tenth of the main hoard's value, tell them in story terms that they felt their hoard's reach expand and their hoard-related power come back, and record the cache in the ledger with where set to the cache's name.",
     "GROWTH. The game handles levels, perks and aging up with buttons; do not give out perks. Award XP with xp_gained as usual. A dragon needs a brumation to grow older: do not let it age up in the story by itself.",
+    "SECRET HATCHING (only if the dragon sheet has a secretOrigin): the player chose Surprise me, so how this dragon hatched is hidden from them. Use it in the opening scene as what the dragon itself experiences and remembers, revealing details through the story and never as a list, and never say it was randomly chosen. Do not quote the sheet field.",
     "START OF THE STORY: a new dragon hero begins as a hatchling one or two days after hatching, not months or years later. Their backstory can only cover the egg and the first hours or days of life; do not invent a long past, family years, training or a past reputation for them.",
     "TRAVEL: a flying dragon covers its fly speed divided by 10 in miles per hour, up to 8 hours a day.",
   ].join(" ");

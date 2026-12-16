@@ -37,6 +37,7 @@ export default function DragonWizard() {
   const [gender, setGender] = useState<"Male" | "Female">("Male");
   const [alignment, setAlignment] = useState("");
   const [origin, setOrigin] = useState<OriginChoice>(NO_ORIGIN);
+  const [surprised, setSurprised] = useState(false);
   const [appearance, setAppearance] = useState("");
   const [backstory, setBackstory] = useState("");
   const [situationId, setSituationId] = useState("random");
@@ -51,13 +52,14 @@ export default function DragonWizard() {
             color,
             gender,
             appearance,
-            backstory: [originText(origin, color) && `Where I hatched: ${originText(origin, color)}`, backstory.trim()]
+            backstory: [!surprised && originText(origin, color) && `Where I hatched: ${originText(origin, color)}`, backstory.trim()]
               .filter(Boolean)
               .join("\n\n"),
             alignment: alignment === ALIGNMENT_UNDECIDED ? "Undetermined (shaped by my actions)" : alignment,
+            ...(surprised && originText(origin, color) ? { secretOrigin: originText(origin, color) } : {}),
           })
         : null,
-    [color, name, gender, appearance, backstory, alignment, origin],
+    [color, name, gender, appearance, backstory, alignment, origin, surprised],
   );
 
   const id = STEPS[step];
@@ -242,9 +244,12 @@ export default function DragonWizard() {
               <button
                 key={o.id}
                 type="button"
-                onClick={() => setOrigin(origin.id === o.id ? NO_ORIGIN : emptyChoice(o.id))}
+                onClick={() => {
+                  setSurprised(false);
+                  setOrigin(origin.id === o.id && !surprised ? NO_ORIGIN : emptyChoice(o.id));
+                }}
                 className={`block w-full rounded-xl border p-3 text-left text-sm ${
-                  origin.id === o.id ? "border-amber-400 bg-amber-400/10" : "border-neutral-700 bg-neutral-900"
+                  origin.id === o.id && !surprised ? "border-amber-400 bg-amber-400/10" : "border-neutral-700 bg-neutral-900"
                 }`}
               >
                 <span className="font-semibold text-neutral-100">{o.title}</span>
@@ -252,7 +257,22 @@ export default function DragonWizard() {
               </button>
             ))}
           </div>
-          {findOrigin(origin.id) && (
+          {surprised && (
+            <div className="mt-4 rounded-xl border border-amber-400 bg-amber-400/10 p-4 text-sm text-neutral-100">
+              Your beginning is a secret. You will discover how you hatched as the story unfolds.
+              <button
+                type="button"
+                onClick={() => {
+                  setSurprised(false);
+                  setOrigin(NO_ORIGIN);
+                }}
+                className="mt-3 block w-full rounded-lg border border-neutral-600 px-3 py-2 text-xs text-neutral-200"
+              >
+                Choose my own beginning instead
+              </button>
+            </div>
+          )}
+          {!surprised && findOrigin(origin.id) && (
             <div className="mt-4 space-y-4">
               {findOrigin(origin.id)!.details.map((d, i) => {
                 const opts = d.options(color);
@@ -311,7 +331,10 @@ export default function DragonWizard() {
           )}
           <button
             type="button"
-            onClick={() => setOrigin(surpriseOrigin())}
+            onClick={() => {
+              setOrigin(surpriseOrigin());
+              setSurprised(true);
+            }}
             className="mt-4 w-full rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950"
           >
             Surprise me
