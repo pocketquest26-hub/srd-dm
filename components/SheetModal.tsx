@@ -35,9 +35,11 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
         body: JSON.stringify({ campaignId: campaign.id, mode: "recreate", request }),
       });
       const d = (await res.json().catch(() => null)) as
-        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean })
+        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean })
         | null;
-      if (d?.limited === "recreate") {
+      if (d?.blocked) {
+        setPortraitMsg("Portraits have to be family-friendly, so that request was not used. Try describing something else.");
+      } else if (d?.limited === "recreate") {
         onPortrait({ portrait_recreated_on: utcDay() });
         setPortraitMsg("You already recreated this portrait today. Try again tomorrow.");
       } else if (d?.url && !d.failed && d.portrait_recreated_on) {

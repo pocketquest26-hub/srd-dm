@@ -25,10 +25,28 @@ function visibleGear(sheet: PlaySheet): string[] {
   return out.slice(0, 4);
 }
 
+/** Words that ask for nudity or sexual content. Matched loosely so common spellings and plurals are caught. */
+const NUDITY = /\b(nude|nudes|nudity|naked|nakedness|unclothed|undressed|topless|bottomless|bare[- ]?(chest|chested|breast|breasts|butt|bottom|skin all)|breasts?|boobs?|nipples?|genitals?|genitalia|buttocks|butt[- ]?naked|thong|lingerie|underwear|undies|nsfw|porn|erotic|sexy|seductive|sensual|explicit|lewd|fetish|strip(ped|ping)?|without (any )?(clothes|clothing)|no (clothes|clothing|shirt|top))\b/i;
+
+/** True when text asks for nudity or sexual content. */
+export function mentionsNudity(text: string | null | undefined): boolean {
+  return NUDITY.test(text ?? "");
+}
+
+/** Removes every sentence or clause that asks for nudity, so it never reaches the picture painter. */
+function cleanLook(text: string): string {
+  return text
+    .split(/[.!?;,]\s+/)
+    .filter((part) => !NUDITY.test(part))
+    .join(", ");
+}
+
 function lookText(sheet: PlaySheet): string {
   const notes = (sheet.appearanceNotes ?? []).join(" ");
-  return `${sheet.appearance ?? ""} ${notes}`.replace(/\s+/g, " ").trim().slice(0, 900);
+  return cleanLook(`${sheet.appearance ?? ""} ${notes}`.replace(/\s+/g, " ").trim()).slice(0, 900);
 }
+
+const SAFE_TAIL = "Family-friendly, suitable for all ages: no nudity, no exposed chest or breasts, no sexual or suggestive content.";
 
 /** Bumped when the way portraits are framed or painted changes, so every older portrait is painted again. */
 export const PORTRAIT_VERSION = "v2";
@@ -71,8 +89,9 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
     return [
       `Digital art fantasy portrait of ${/^[aeiou]/.test(age) ? "an" : "a"} ${age} ${dr.color} dragon, painterly style, soft dramatic lighting, plain dark background. Show the whole upper body, head, neck, wings and claws, facing the viewer. ${AGES[dr.age].size} size.`,
       lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
-      requestedChanges ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
+      requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
       "No people, no text, no watermark.",
+      SAFE_TAIL,
     ]
       .filter(Boolean)
       .join(" ")
@@ -90,8 +109,9 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
     `A ${gender ? gender + " " : ""}${species} ${cls.toLowerCase()}.`,
     lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
     gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
-    requestedChanges ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
-    "Fully clothed, tasteful, no text, no watermark.",
+    requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
+    "Fully clothed in modest fantasy clothing or armor that covers the whole torso, no text, no watermark.",
+    SAFE_TAIL,
   ];
   return parts.filter(Boolean).join(" ").slice(0, 1800);
 }

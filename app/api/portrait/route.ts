@@ -8,6 +8,7 @@ import {
   portraitHash,
   portraitPrompt,
   utcDay,
+  mentionsNudity,
 } from "@/lib/portrait";
 
 export const maxDuration = 60;
@@ -133,6 +134,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
   if (!campaignId) return NextResponse.json({ error: "Missing campaign" }, { status: 400 });
+  // Portraits are family-friendly: a request that asks for nudity is refused before anything is painted or used up.
+  if (mentionsNudity(request)) return NextResponse.json({ url: null, blocked: true });
 
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
