@@ -28,6 +28,7 @@ import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
+import { grantTraitPoint } from "@/lib/hybrid-growth";
 import { MUTANT_PENALTY, MUTANT_SKILLS, naturalWeaponDie } from "@/lib/hybrid-traits";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
 import {
@@ -870,5 +871,7 @@ export function applyLevelUp(
     }
   }
 
+  const traitNote = grantTraitPoint(next);
+  if (traitNote) summary.push(traitNote);
   return { sheet: next, summary };
 }

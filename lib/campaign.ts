@@ -41,6 +41,8 @@ export type PlaySheet = SavedSheet & {
   loadouts?: Loadout[];
   /** Name of the set currently in use. */
   activeLoadout?: string;
+  /** Monster Hybrids only: Trait Points saved up, to spend on new traits. */
+  traitPoints?: number;
   /** True Dragon heroes only: the dragon's age, color, perks and hoard. */
   dragon?: import("@/lib/dragon").DragonState;
 };

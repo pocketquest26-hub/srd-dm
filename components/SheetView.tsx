@@ -84,6 +84,11 @@ export default function SheetView({ sheet, onCast }: { sheet: PlaySheet; onCast?
       </div>
 
       {sheet.dragon && <DragonPanel sheet={sheet} />}
+      {(sheet.traitPoints ?? 0) > 0 && (
+        <div className="mb-4 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-100">
+          Trait Points saved: {sheet.traitPoints}. Spend them with the Trait button in the adventure screen.
+        </div>
+      )}
 
       {/* Core combat numbers */}
       <div className="mb-4 grid grid-cols-3 gap-2">

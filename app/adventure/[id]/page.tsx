@@ -7,6 +7,8 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import LevelUpModal from "@/components/LevelUpModal";
 import DragonGrowthModal from "@/components/DragonGrowthModal";
+import HybridTraitModal from "@/components/HybridTraitModal";
+import { isHybridSheet, traitPoints } from "@/lib/hybrid-growth";
 import { AGES as DRAGON_AGES, COLORS as DRAGON_COLORS, nextStep as dragonNextStep, perkPointsLeft, ageUpCheck } from "@/lib/dragon";
 import SpellPrepModal from "@/components/SpellPrepModal";
 import WeaponMasteryModal from "@/components/WeaponMasteryModal";
@@ -88,6 +90,7 @@ export default function AdventurePage() {
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showGrowth, setShowGrowth] = useState(false);
+  const [showTraits, setShowTraits] = useState(false);
   const [showLevelPrompt, setShowLevelPrompt] = useState(false);
   const [laterAtLevel, setLaterAtLevel] = useState<number | null>(null);
   const [showInventory, setShowInventory] = useState(false);
@@ -439,6 +442,15 @@ export default function AdventurePage() {
               Prepare Spells
             </button>
           )}
+          {isHybridSheet(sheet) && traitPoints(sheet) > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowTraits(true)}
+              className="shrink-0 animate-pulse rounded-lg bg-amber-400 px-3 py-1 text-xs font-bold text-neutral-950"
+            >
+              Trait ({traitPoints(sheet)})
+            </button>
+          )}
           {sheet.dragon && (
             <button
               type="button"
@@ -738,6 +750,18 @@ export default function AdventurePage() {
             </button>
           </div>
         </div>
+      )}
+
+      {showTraits && (
+        <HybridTraitModal
+          campaign={campaign}
+          onClose={() => setShowTraits(false)}
+          onDone={({ campaign: updated, message }) => {
+            setCampaign(updated);
+            if (message) setMessages((m) => [...m, message]);
+            setShowTraits(false);
+          }}
+        />
       )}
 
       {showGrowth && (

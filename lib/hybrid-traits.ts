@@ -514,11 +514,11 @@ export function upgradeId(id: string): string {
 }
 
 /** Why this trait can't be added right now, or null if it can. */
-export function hybridBlockReason(ids: string[], id: string): string | null {
+export function hybridBlockReason(ids: string[], id: string, budget: number = HYBRID_BUDGET): string | null {
   const t = BY_ID[id];
   if (!t) return "Unknown trait.";
   if (has(ids, id)) return null;
-  if (hybridCost(ids) + t.cost > HYBRID_BUDGET) return "Not enough points left.";
+  if (hybridCost(ids) + t.cost > budget) return "Not enough points left.";
   if (t.requires && !t.requires.some((r) => has(ids, r))) {
     return `Needs ${t.requires.map((r) => BY_ID[r]?.name ?? r).join(" or ")} first.`;
   }
@@ -526,12 +526,12 @@ export function hybridBlockReason(ids: string[], id: string): string | null {
 }
 
 /** Why this upgrade can't be added right now, or null if it can. */
-export function upgradeBlockReason(ids: string[], id: string): string | null {
+export function upgradeBlockReason(ids: string[], id: string, budget: number = HYBRID_BUDGET): string | null {
   const t = BY_ID[id];
   if (!t?.upgrade) return "No upgrade.";
   if (!has(ids, id)) return "Pick the trait first.";
   if (has(ids, upgradeId(id))) return null;
-  if (hybridCost(ids) + 1 > HYBRID_BUDGET) return "Not enough points left.";
+  if (hybridCost(ids) + 1 > budget) return "Not enough points left.";
   return null;
 }
 
