@@ -113,8 +113,8 @@ export const ORIGINS: Origin[] = [
   {
     id: "captivity",
     title: "In captivity",
-    blurb: "Your egg was held by captors. Who they were, and how they treated you, is rolled or chosen.",
-    template: "I hatched in captivity, in the hands of {0}. They kept me {1}. They treated me {2}, and in the end {3}.",
+    blurb: "Your egg was held by captors. Who they are, what they planned for you, and how you slip away in your first day or two are rolled or chosen.",
+    template: "I hatched in captivity, in the hands of {0}. They meant to keep me {1}. They handled my egg and me {2}, and within a day or two of hatching {3}.",
     details: [
       {
         id: "captors",
@@ -130,19 +130,19 @@ export const ORIGINS: Origin[] = [
       },
       {
         id: "kept",
-        question: "How did they keep you?",
+        question: "What did they plan for you?",
         options: same([
           "as a pampered pet",
           "as the star of a menagerie or zoo",
           "as a fighter in an illegal pit where crowds bet on me, like a dogfighting ring",
           "as a subject of magical experiments",
-          "as a prisoner they meant to use in a ritual",
+          "as a prisoner for a ritual",
           "as living treasure, shown off in a vault",
         ]),
       },
       {
         id: "treated",
-        question: "How did they treat you?",
+        question: "How did they treat your egg, and you at hatching?",
         options: same([
           "kindly, with real affection",
           "fairly, if coldly",
@@ -154,14 +154,14 @@ export const ORIGINS: Origin[] = [
       },
       {
         id: "ending",
-        question: "How did it end?",
+        question: "How do you get away in your first day or two?",
         options: same([
           "I escaped in the chaos of a fire",
           "a kind keeper helped me flee",
-          "my captors were killed and I walked free",
+          "my captors were attacked and I slipped free",
           "I was sold on, then slipped away on the road",
           "I broke out and no one knows I am gone",
-          "adventurers freed me, then lost track of me",
+          "adventurers raided the place and I fled in the confusion",
         ]),
       },
     ],
@@ -170,7 +170,7 @@ export const ORIGINS: Origin[] = [
     id: "wild",
     title: "In the wild",
     blurb: "A natural lair that suits your kind of dragon. Your surroundings, food and neighbors are rolled or chosen.",
-    template: "I hatched in the wild, in {0}. Around me there was {1}. Food was {2}, and nearby lived {3}.",
+    template: "I hatched in the wild, in {0}. Around me there was {1}. Food is {2}, and nearby live {3}.",
     details: [
       { id: "habitat", question: "Where did you hatch?", options: (c) => HABITAT[c] },
       {
@@ -257,15 +257,15 @@ export const ORIGINS: Origin[] = [
   },
   {
     id: "raised",
-    title: "Raised by humanoids",
-    blurb: "A community found your egg and raised you. Who they were, and what they thought you were, is rolled or chosen.",
-    template: "I hatched in the care of {0}. They {1}. As for the rest of the world, it {2}.",
+    title: "Found by humanoids",
+    blurb: "Someone found your egg and it hatched in their care. Who they are, and what they make of you, are rolled or chosen.",
+    template: "My egg was found by {0}, and I hatched in their care. They {1}. As for the rest of the world, it {2}.",
     details: [
       {
         id: "family",
-        question: "Who raised you?",
+        question: "Who found your egg?",
         options: same([
-          "a mountain village that found my egg",
+          "a mountain village",
           "monks in a quiet monastery",
           "a traveling circus",
           "a thieves' guild",
@@ -275,7 +275,7 @@ export const ORIGINS: Origin[] = [
       },
       {
         id: "attitude",
-        question: "What did they think of you?",
+        question: "What do they think of you?",
         options: same([
           "knew exactly what I was and loved me",
           "hid what I was from everyone",
@@ -347,7 +347,7 @@ export const ORIGINS: Origin[] = [
     id: "place",
     title: "In a strange place",
     blurb: "You hatched somewhere old, dangerous or magical. The place and its dangers are rolled or chosen.",
-    template: "I hatched in {0}. The place was {1}, and my first days were shaped by {2}.",
+    template: "I hatched in {0}. The place is {1}, and in my first day or two, {2}.",
     details: [
       {
         id: "where",
@@ -363,7 +363,7 @@ export const ORIGINS: Origin[] = [
       },
       {
         id: "state",
-        question: "What was the place like?",
+        question: "What is the place like?",
         options: same([
           "abandoned and quiet",
           "haunted by restless dead",
@@ -375,14 +375,14 @@ export const ORIGINS: Origin[] = [
       },
       {
         id: "shaped",
-        question: "What shaped your first days?",
+        question: "What happens in your first day or two?",
         options: same([
-          "scavenging bones and scraps",
-          "an old spirit that watched over me",
-          "a rival hatchling or sibling",
-          "wandering magic that touched my scales",
-          "hunters who found the place",
-          "a stranger who left food and never showed their face",
+          "I scavenge bones and scraps to survive",
+          "an old spirit watches over me",
+          "a rival hatchling or sibling challenges me for food",
+          "wandering magic touches my scales",
+          "hunters find the place",
+          "a stranger leaves food and never shows their face",
         ]),
       },
     ],
