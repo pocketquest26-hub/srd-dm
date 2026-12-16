@@ -7,6 +7,18 @@ import SituationPicker from "@/components/SituationPicker";
 import { buildOpeningScene, EMPTY_NOTES, situationFor } from "@/lib/campaign";
 import { createClient } from "@/lib/supabase/client";
 import { buildDragonSheet, COLORS, DRAGON_COLORS, type DragonColor } from "@/lib/dragon";
+import { ALIGNMENTS, ALIGNMENT_UNDECIDED } from "@/lib/character-builder";
+import {
+  NO_ORIGIN,
+  ORIGINS,
+  emptyChoice,
+  findOrigin,
+  originComplete,
+  originText,
+  rollD6,
+  surpriseOrigin,
+  type OriginChoice,
+} from "@/lib/dragon-origins";
 
 const ATTRIBUTION =
   'This work includes material taken from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
@@ -15,7 +27,7 @@ function Bubble({ children }: { children: ReactNode }) {
   return <div className="mb-4 rounded-2xl rounded-tl-sm bg-neutral-800 p-4 text-sm leading-relaxed text-neutral-100">{children}</div>;
 }
 
-const STEPS = ["color", "name", "story", "confirm"] as const;
+const STEPS = ["color", "name", "origin", "story", "confirm"] as const;
 
 export default function DragonWizard() {
   const router = useRouter();
@@ -24,6 +36,7 @@ export default function DragonWizard() {
   const [name, setName] = useState("");
   const [gender, setGender] = useState<"Male" | "Female">("Male");
   const [alignment, setAlignment] = useState("");
+  const [origin, setOrigin] = useState<OriginChoice>(NO_ORIGIN);
   const [appearance, setAppearance] = useState("");
   const [backstory, setBackstory] = useState("");
   const [situationId, setSituationId] = useState("random");
@@ -31,14 +44,27 @@ export default function DragonWizard() {
   const [error, setError] = useState<string | null>(null);
 
   const sheet = useMemo(
-    () => (color ? buildDragonSheet({ name: name || "Your Dragon", color, gender, appearance, backstory, alignment }) : null),
-    [color, name, gender, appearance, backstory, alignment],
+    () =>
+      color
+        ? buildDragonSheet({
+            name: name || "Your Dragon",
+            color,
+            gender,
+            appearance,
+            backstory: [originText(origin, color) && `Where I hatched: ${originText(origin, color)}`, backstory.trim()]
+              .filter(Boolean)
+              .join("\n\n"),
+            alignment: alignment === ALIGNMENT_UNDECIDED ? "Undetermined (shaped by my actions)" : alignment,
+          })
+        : null,
+    [color, name, gender, appearance, backstory, alignment, origin],
   );
 
   const id = STEPS[step];
   const valid =
     (id === "color" && color !== null) ||
-    (id === "name" && name.trim().length > 0) ||
+    (id === "name" && name.trim().length > 0 && alignment !== "") ||
+    (id === "origin" && originComplete(origin)) ||
     id === "story" ||
     id === "confirm";
 
@@ -181,13 +207,116 @@ export default function DragonWizard() {
               </button>
             ))}
           </div>
-          <input
-            value={alignment}
-            onChange={(e) => setAlignment(e.target.value)}
-            maxLength={40}
-            placeholder="Alignment (optional, for example Chaotic Neutral)"
-            className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100"
-          />
+          <p className="mb-2 text-xs uppercase tracking-wide text-neutral-400">Alignment</p>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {ALIGNMENTS.map((a) => (
+              <button
+                key={a}
+                type="button"
+                onClick={() => setAlignment(a)}
+                className={`rounded-full border px-3 py-2 text-sm ${
+                  alignment === a ? "border-amber-400 bg-amber-400/20 text-amber-100" : "border-neutral-700 bg-neutral-900 text-neutral-200"
+                }`}
+              >
+                {a}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setAlignment(ALIGNMENT_UNDECIDED)}
+            className={`w-full rounded-xl border p-3 text-left text-sm ${
+              alignment === ALIGNMENT_UNDECIDED ? "border-amber-400 bg-amber-400/10" : "border-neutral-700 bg-neutral-900"
+            }`}
+          >
+            {ALIGNMENT_UNDECIDED}
+          </button>
+        </>
+      )}
+
+      {id === "origin" && color && (
+        <>
+          <Bubble>Where did you hatch? Pick a beginning, then choose each detail or roll a die for it. Or let fate decide.</Bubble>
+          <div className="space-y-2">
+            {ORIGINS.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => setOrigin(origin.id === o.id ? NO_ORIGIN : emptyChoice(o.id))}
+                className={`block w-full rounded-xl border p-3 text-left text-sm ${
+                  origin.id === o.id ? "border-amber-400 bg-amber-400/10" : "border-neutral-700 bg-neutral-900"
+                }`}
+              >
+                <span className="font-semibold text-neutral-100">{o.title}</span>
+                <span className="mt-1 block text-xs text-neutral-300">{o.blurb}</span>
+              </button>
+            ))}
+          </div>
+          {findOrigin(origin.id) && (
+            <div className="mt-4 space-y-4">
+              {findOrigin(origin.id)!.details.map((d, i) => {
+                const opts = d.options(color);
+                return (
+                  <div key={d.id} className="rounded-xl border border-neutral-800 bg-neutral-900 p-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-amber-100">{d.question}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const r = rollD6();
+                          setOrigin((cur) => ({
+                            ...cur,
+                            picks: cur.picks.map((p, j) => (j === i ? r : p)),
+                            rolled: cur.rolled.map((p, j) => (j === i ? r : p)),
+                          }));
+                        }}
+                        className="shrink-0 rounded-lg border border-amber-400 px-3 py-1 text-xs font-bold text-amber-100"
+                      >
+                        Roll d6
+                      </button>
+                    </div>
+                    {origin.rolled[i] !== null && origin.rolled[i] !== undefined && (
+                      <p className="mb-2 text-xs text-green-300">You rolled a {(origin.rolled[i] ?? 0) + 1}.</p>
+                    )}
+                    <div className="space-y-1">
+                      {opts.map((t, k) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() =>
+                            setOrigin((cur) => ({
+                              ...cur,
+                              picks: cur.picks.map((p, j) => (j === i ? k : p)),
+                              rolled: cur.rolled.map((p, j) => (j === i ? null : p)),
+                            }))
+                          }
+                          className={`block w-full rounded-lg border px-3 py-2 text-left text-xs ${
+                            origin.picks[i] === k ? "border-amber-400 bg-amber-400/10 text-amber-100" : "border-neutral-800 text-neutral-300"
+                          }`}
+                        >
+                          <span className="mr-2 text-neutral-500">{k + 1}.</span>
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              {originComplete(origin) && (
+                <p className="rounded-xl border border-amber-900 bg-neutral-950 p-3 text-sm italic text-neutral-200">
+                  {originText(origin, color)}
+                </p>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setOrigin(surpriseOrigin())}
+            className="mt-4 w-full rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950"
+          >
+            Surprise me
+          </button>
+          <p className="mt-2 text-xs text-neutral-500">You can also skip this and just write your own story on the next step.</p>
         </>
       )}
 
