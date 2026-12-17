@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollTalk } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -1007,6 +1007,7 @@ export async function POST(request: Request) {
           const shown = insertRolls(reported.narration, rolls, pool).text;
           const problems = [
             ...auditAttacks(shown, ac),
+            ...auditRollTalk(shown),
             ...auditPointOfView(shown, (campaign.character_sheet as { name?: string }).name),
           ];
           if (problems.length > 0) {

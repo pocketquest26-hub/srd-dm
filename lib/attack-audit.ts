@@ -88,3 +88,15 @@ export function auditPointOfView(text: string, characterName: string | null | un
     `The narration calls the player's character "${name}" (or he/she) instead of "you". Rewrite so the player's character is always "you" and "your"; the name appears only inside other characters' spoken dialogue.`,
   ];
 }
+
+/** Flags narration that talks about the dice or numbers themselves instead of telling the story. */
+export function auditRollTalk(text: string): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const pattern =
+    /\b(the|your|that|this|his|her|their) (total|roll|rolls|dice|die|d20|modifier|result of the (roll|check|save))\b|\b(natural|nat) (1|20|one|twenty)\b|\bDC\b|\b(roll|rolled|total|check|save) (of|is|was|came to|comes to) \d|\b(the|your) (check|save|saving throw) (succeeds|succeeded|fails|failed|passes|passed|holds|is enough|was enough)\b|\bis enough\b/i;
+  const m = pattern.exec(prose);
+  if (!m) return [];
+  return [
+    `The narration talks about the dice or numbers ("${m[0]}"). Never mention rolls, totals, DCs, modifiers or the check or save itself in the prose. The roll token already shows the numbers. Tell only what happens in the story, shaped by the result (success, failure, how close it was), as if the characters could not see any dice.`,
+  ];
+}
