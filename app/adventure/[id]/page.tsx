@@ -152,7 +152,7 @@ export default function AdventurePage() {
           .from("campaign_messages")
           .select("*")
           .eq("campaign_id", id)
-          .order("seq", { ascending: true })
+          .order("seq", { ascending: false }) // newest first, so a long adventure shows its latest turns
           .limit(300);
         if (cancelled) return;
         let loaded = campaignData as Campaign;
@@ -169,7 +169,7 @@ export default function AdventurePage() {
         }
         if (cancelled) return;
         setCampaign(loaded);
-        setMessages((messageData ?? []) as CampaignMessage[]);
+        setMessages(((messageData ?? []) as CampaignMessage[]).slice().reverse());
       } catch (e) {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : "Could not load this adventure.");
       }
