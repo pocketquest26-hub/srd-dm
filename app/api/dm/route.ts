@@ -1079,11 +1079,22 @@ export async function POST(request: Request) {
   }
 
   // 7. Apply the turn report to the campaign state
-  const turn = applyTurn(
-    campaign,
-    report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null),
-    (max) => randomInt(max),
-  );
+  let toApply: unknown = report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null);
+  // Safety net: the player asked for a rest and enough time passed, but the DM forgot to report it.
+  if (toApply && typeof toApply === "object") {
+    const rep = toApply as Record<string, unknown>;
+    const cc = (rep.character_changes && typeof rep.character_changes === "object" ? rep.character_changes : {}) as Record<string, unknown>;
+    const mins =
+      (typeof rep.time_passed_minutes === "number" ? rep.time_passed_minutes : 0) +
+      (typeof rep.time_passed_periods === "number" ? rep.time_passed_periods * 240 : 0);
+    if (cc.rest_taken !== "short" && cc.rest_taken !== "long") {
+      const wantsLong = /\blong rest\b/i.test(playerText);
+      const wantsShort = /\bshort rest\b/i.test(playerText);
+      const kind = wantsLong && mins >= 420 ? "long" : wantsShort && mins >= 60 ? "short" : null;
+      if (kind) toApply = { ...rep, character_changes: { ...cc, rest_taken: kind } };
+    }
+  }
+  const turn = applyTurn(campaign, toApply, (max) => randomInt(max));
   if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
 
   const inserted = insertRolls(turn.narration, rolls, pool);
