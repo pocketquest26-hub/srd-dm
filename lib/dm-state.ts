@@ -532,8 +532,35 @@ export function applyTurn(
 ): TurnResult | null {
   if (!isRecord(report)) return null;
 
-  const narration = text(report.narration, 6000);
+  let narration = text(report.narration, 6000);
   if (!narration) return null;
+
+  // Hidden fight ledger: the DM registers each foe (and its XP value) when it enters the fight; the game adds it up
+  // and awards the party's share when the DM says the fight is over.
+  const foeXp = (raw: unknown): number => {
+    let total = 0;
+    for (const f of list(raw).slice(0, 20)) {
+      if (!isRecord(f)) continue;
+      const each = Math.max(0, Math.min(25000, int(f.xp) ?? 0));
+      const count = Math.max(1, Math.min(60, int(f.count) ?? 1));
+      total += each * count;
+    }
+    return total;
+  };
+  let fightXp = Math.max(0, campaign.notes.fightXp ?? 0) + foeXp(report.fight_foes) - foeXp(report.fight_foes_remove);
+  fightXp = Math.max(0, Math.min(500000, fightXp));
+  if (report.fight_resolved === true && fightXp > 0) {
+    const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
+    const share = Math.floor(fightXp / partySize);
+    fightXp = 0;
+    if (share > 0) {
+      const cc0 = isRecord(report.character_changes) ? report.character_changes : {};
+      report.character_changes = { ...cc0, xp_gained: (int(cc0.xp_gained) ?? 0) + share };
+      narration = `${narration}\n\nThe fight earns ${partySize > 1 ? "each of you" : "you"} ${share.toLocaleString("en-US")} experience.`.slice(0, 6200);
+    }
+  } else if (report.fight_resolved === true) {
+    fightXp = 0;
+  }
 
   const currentScene = text(report.current_scene, 120) || campaign.current_scene;
   // World clock: a pending new development was told to the AI this turn, so clear it first.
@@ -577,6 +604,7 @@ export function applyTurn(
   };
   const groups = upsertNotes(campaign.notes.groups ?? [], report.group_updates);
   if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
+  if (fightXp > 0) notes.fightXp = fightXp;
   // The AI's private memory of the story so far (keeps the old one when it sends none).
   const diff = clampDifficulty(campaign.notes.difficulty);
   const nextDiff = report.difficulty_change === "increase" ? diff + 1 : report.difficulty_change === "decrease" ? diff - 1 : diff;

@@ -122,6 +122,9 @@ const TOOLS: Anthropic.Tool[] = [
         },
         narration: { type: "string", description: "Your narration and reply to the player." },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
+        fight_foes: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "HIDDEN FIGHT LEDGER. Report every enemy the moment it enters a fight (all of them when the fight starts, and each reinforcement when it arrives), with the XP of one such foe and how many. Report each foe only once." },
+        fight_foes_remove: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "Foes registered earlier that left the fight alive and will come back later (fled, escaped), or that turned out not to be enemies. Their XP is taken off the ledger." },
+        fight_resolved: { type: "boolean", description: "TRUE in the turn the last enemy of the fight is defeated, driven off, captured or surrenders. The game then adds up the ledger and pays the party's share itself." },
         domain_changes: {
           type: "object",
           description:

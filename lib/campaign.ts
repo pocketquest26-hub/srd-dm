@@ -81,6 +81,8 @@ export interface CampaignNotes {
   events: NoteEntry[];
   /** Other groups the player has met or heard of (a bandit gang, a thieves' guild, a rival house). */
   groups?: NoteEntry[];
+  /** Hidden total XP value of the foes registered for the fight in progress. Kept by the game; paid out when the fight ends. */
+  fightXp?: number;
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
   recap?: string;
   /** Groups the player runs (guild, farms, army...). Exact numbers are hidden from the player. Kept by the game. */
