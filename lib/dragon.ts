@@ -74,6 +74,8 @@ export interface DragonState {
   atLair?: boolean;
   /** Gold the player set aside to put in the hoard the next time the dragon enters its lair. */
   coinsToStash?: number;
+  /** Merchants this dragon has killed. Each one cuts the chance of a visit by a third of the original; three end visits for good. */
+  merchantsKilled?: number;
   /** What the game did at the last lair change or merchant visit, told to the Dungeon Master next turn. */
   pendingHoard?: string;
   /** A line for the story, added by the game right after a lair change; the turn handler moves it into the narration. */
@@ -482,12 +484,16 @@ export function leaveLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
   return { sheet: { ...sheet, equipment, coins, dragon: { ...d, ledger, atLair: false, ...(note ? { pendingHoard: note } : {}) } }, line };
 }
 
-/** Chance in percent, per day spent in the lair, that a merchant dares to come. Evil dragons are never visited. */
+/**
+ * Chance in percent, per day spent in the lair, that a merchant dares to come. Good dragons are visited rarely (2%),
+ * neutral ones a little less (1.5%), evil ones very rarely (0.25%). Each merchant the dragon kills takes away a third
+ * of that original chance, so after three kills no merchant ever comes.
+ */
 export function merchantChancePct(sheet: PlaySheet): number {
   const a = (sheet.alignment ?? "").toLowerCase();
-  if (a.includes("evil")) return 0;
-  if (a.includes("good")) return 2;
-  return 1;
+  const base = a.includes("evil") ? 0.25 : a.includes("good") ? 2 : 1.5;
+  const kills = Math.max(0, sheet.dragon?.merchantsKilled ?? 0);
+  return Math.max(0, base * (1 - kills / 3));
 }
 
 /**
@@ -500,8 +506,8 @@ export function merchantVisit(sheet: PlaySheet, days: number, roll: (max: number
   if (!d || !d.atLair || days <= 0 || chance <= 0 || !d.ledger.some((i) => i.forSale)) return { sheet, line: "" };
   let hit = 0;
   for (let k = 0; k < Math.min(30, days); k++) {
-    const r = roll(100);
-    if (r <= chance) {
+    const r = roll(10000);
+    if (r <= Math.round(chance * 100)) {
       hit = r;
       break;
     }
@@ -1022,6 +1028,9 @@ export function applyDragonChanges(sheet: PlaySheet, changes: unknown): PlayShee
     lairLine = moved.line;
   }
 
+  const killed = typeof changes.merchants_killed === "number" && Number.isFinite(changes.merchants_killed) ? Math.max(0, Math.min(3, Math.trunc(changes.merchants_killed))) : 0;
+  if (killed > 0) d = { ...d, merchantsKilled: Math.min(3, (d.merchantsKilled ?? 0) + killed) };
+
   const days = typeof changes.brumated_days === "number" && Number.isFinite(changes.brumated_days) ? Math.max(0, Math.min(40000, Math.trunc(changes.brumated_days))) : 0;
   if (days > 0) {
     d = { ...d, brumatedDays: d.brumatedDays + days };
@@ -1110,7 +1119,7 @@ export function dragonRulesForDm(): string {
     "DRAGON LANGUAGES. A Hatchling or Baby Dragon knows only Draconic and cannot speak or understand Common; it learns Common as an Adolescent. Check the sheet's languages. Before then it cannot hold a conversation in Common (it may pick up gestures, tone and a few words by guesswork, never full sentences), and people who speak only Common cannot understand it.",
     "DRAGON COUNTERS. The sheet's Class resources list tracks the Breath Weapon (one use), once-a-day spells and Legendary Resistance. Report each use in resources_used with the exact name. Breath recharge: when the breath is spent, at the start of each of the dragon's turns in combat roll a d6 with a roll token; on a 5 or 6, report resources_used for the Breath Weapon with count -1 to recharge it. A Short or Long Rest also restores it (the game does that when you set rest_taken). A spent breath cannot be used until it recharges.",
     "HOARD LEDGER. The hoard is everything the dragon has placed in its lair or a cache. Every time treasure is found or placed, report it in dragon_changes.hoard (action add with value_gp, where 'main' or a cache name or 'carried', magic_permanent true for a permanent magic item). Values: coins face value; gems, art and trinkets the value you set when found (never changed afterward); weapons, armor, tools and goods the SRD price; magic items by rarity: common 100, uncommon 500, rare 5,000, very rare 50,000, legendary 250,000 gp. Carried treasure does not count. Gold the dragon puts in the lair must also be taken out of its coins with coin_changes. Stolen items get action update status 'stolen'; recovered ones 'recovered'. The game recomputes the Hoard Bonus.",
-    "LAIR, MARKED ITEMS AND MERCHANTS (done by the game). The player marks inventory items for the hoard and sets coins aside; they move into the hoard only when the dragon enters its main lair, and items the player marks Take come out when it leaves. Report dragon_changes.lair 'entered' the turn the dragon arrives inside its main lair and 'left' the turn it sets out; the game moves the items, adds a line to the story, and tells you what moved, so never list those items in the hoard or equipment_changes yourself. NEVER ask the player what an item is worth: the game prices everything (SRD price, an average for like things, magic by rarity). When you add treasure to the hoard yourself, set value_gp the same way, and group like things into one entry (for example 'Daggers x4'). Merchants: the game rolls the dice for each day in the lair, and evil dragons are never visited; a good dragon is visited rarely, because few merchants have the nerve. When the game says a merchant came, narrate it in a sentence or two, never change the gold, and never invent a visit of your own to buy or sell hoard items.",
+    "LAIR, MARKED ITEMS AND MERCHANTS (done by the game). The player marks inventory items for the hoard and sets coins aside; they move into the hoard only when the dragon enters its main lair, and items the player marks Take come out when it leaves. Report dragon_changes.lair 'entered' the turn the dragon arrives inside its main lair and 'left' the turn it sets out; the game moves the items, adds a line to the story, and tells you what moved, so never list those items in the hoard or equipment_changes yourself. NEVER ask the player what an item is worth: the game prices everything (SRD price, an average for like things, magic by rarity). When you add treasure to the hoard yourself, set value_gp the same way, and group like things into one entry (for example 'Daggers x4'). Merchants: the game rolls the dice for each day in the lair. Visits are rare for a good dragon, a little rarer for a neutral one, and very rare for an evil one, because few merchants have the nerve. If the dragon kills or eats a merchant, report dragon_changes.merchants_killed (1 per merchant) once: each kill lowers the chance of future visits by a third of the original, and after three kills no merchant ever comes. When the game says a merchant came, narrate it in a sentence or two, never change the gold, and never invent a visit of your own to buy or sell hoard items.",
     "ATTUNEMENT. Every permanent magic item in the hoard uses an attunement slot, whether or not the SRD says it needs attunement, except consumables, and items that need a humanoid hand (only usable if the dragon has a way to use hands, or with a check you decide). Attuning takes a short rest in the hoard room. Report attuned items with status 'attuned'. If an attuned item is stolen, its magic stops at once and the dragon knows immediately from any distance.",
     "THEFT (hoard and any ordinary hero's camp cache): sizes by share stolen: Pinch under 1%, Small 1-4%, Moderate 5-14%, Large 15-24%, Raid 25% or more (the Robbed penalty). HEIST: the thieves roll d20 + skill (common +2, skilled +5, expert +8, master +12) against DC 12 + each alert guard 2 + drowsy guard 1 + captain 3 + each mundane lock/trap/ward 2 + each magical ward or guardian creature 3 (max 30), minus 3 if the dragon sleeps or brumates; casing the place gives advantage; beating the DC by 5 or more takes one size bigger; missing by 5 or more triggers the alarm; a natural 1 means the guards quietly alert the owner and ambush the thieves; a natural 20 always succeeds. NOTICE: automatic if an attuned item is stolen, if the value drops below the current Hoard Bonus range, or for a Raid. Otherwise the owner rolls Wisdom (Perception) plus the Hoard Bonus when returning, waking, or counting the hoard (Intelligence (Investigation), an hour) against DC Large 10, Moderate 14, Small 18, Pinch 22, +1 per 2 points the thieves beat the heist DC (max +5), +2 if they tidied up; advantage in the lair. TRAIL: Wisdom (Survival) or Intelligence (Investigation) against DC 10 + thief cover (common 0, skilled 2, expert 4, master 6) + days since the theft (max +10) minus size bonus (Raid 5, Large 3, Moderate 1, Small 0, Pinch -3), plus 2 to 5 for rain, crowds, cities or water; three successes recover the trail, the destination, then the thieves. Use the game's dice for every roll.",
     "AGING. Time spent adventuring counts toward growing older exactly like time spent brumating: the game adds every day of story time to the dragon's age automatically, so you never report it; report brumated_days only for days spent asleep in brumation. BRUMATION. The dragon may brumate at any time, on its hoard, for any time the player names. You never start it. It heals the dragon fully, restores resources, and gives no XP; report the days slept in dragon_changes.brumated_days. While it sleeps, the game pre-rolled danger rolls (see the game state when the player is brumating): use them in order, one per period (weekly up to a month, monthly up to a year, six-monthly beyond). A d20 of 3 or lower is an interruption (add +1 per point of Hoard Bonus, +2 if the lair is unguarded, +2 after a recent theft or known enemy, -1 per two traps/wards/guardians up to 3, -1 if the hoard is hidden; use judgment to adjust the threshold); the listed d100 says what comes. The dragon wakes at once and the encounter is scaled to its difficulty rating. Progress is kept.",

@@ -28,6 +28,7 @@ export interface ItemLine {
   owner: number;
   itemIndex: number;
   forSale: boolean;
+  forHoard: boolean;
   /** What a magic or special item does, written by the Dungeon Master. */
   details?: string;
   stats?: string;
@@ -132,6 +133,7 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
         owner: mi,
         itemIndex: ii,
         forSale: Boolean(item.forSale),
+        forHoard: Boolean(item.forHoard),
         ...(item.details ? { details: item.details } : {}),
         ...(srdItemStats(item.name) ? { stats: srdItemStats(item.name) as string } : {}),
         ...(item.storedIn ? { storedIn: item.storedIn } : {}),

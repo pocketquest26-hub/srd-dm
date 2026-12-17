@@ -556,8 +556,8 @@ function HoardTab({
         )}
         <p className="mt-3 text-xs text-neutral-500">
           {chance === 0
-            ? "No merchant would ever dare climb to a dragon like you."
-            : `Each day in your lair there is a ${chance} in 100 chance a merchant finds the nerve to visit. The game rolls the dice. Merchants carry limited gold and pay half value (full for gems and art).`}
+            ? "No merchant will ever dare climb to your lair again."
+            : `Each day in your lair there is about a ${Math.round(chance * 100) / 100} in 100 chance a merchant finds the nerve to visit (it drops every time you kill one). The game rolls the dice. Merchants carry limited gold and pay half value (full for gems and art).`}
         </p>
       </section>
       {saveError && <p className="mb-3 text-sm text-red-300">{saveError}</p>}
