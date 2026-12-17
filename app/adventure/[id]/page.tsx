@@ -127,6 +127,11 @@ export default function AdventurePage() {
   const [redoError, setRedoError] = useState<string | null>(null);
   const [openingLoading, setOpeningLoading] = useState(false);
   const openingStarted = useRef(false);
+  // Scrolling up to the top of a long adventure loads earlier messages
+  const storyRef = useRef<HTMLElement | null>(null);
+  const olderLoading = useRef(false);
+  const [noMoreOlder, setNoMoreOlder] = useState(false);
+  const restoreScroll = useRef<{ height: number; top: number } | null>(null);
 
   const lastDmRef = useRef<HTMLDivElement>(null);
   const thinkingRef = useRef<HTMLDivElement>(null);
@@ -170,6 +175,7 @@ export default function AdventurePage() {
         if (cancelled) return;
         setCampaign(loaded);
         setMessages(((messageData ?? []) as CampaignMessage[]).slice().reverse());
+        if ((messageData ?? []).length < 300) setNoMoreOlder(true);
       } catch (e) {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : "Could not load this adventure.");
       }
@@ -239,10 +245,46 @@ export default function AdventurePage() {
     writeOpening();
   }, [campaign, messages.length, id]);
 
+  async function loadOlder() {
+    if (olderLoading.current || noMoreOlder || !campaign) return;
+    const first = messages.find((m) => typeof m.seq === "number");
+    if (!first || typeof first.seq !== "number") {
+      setNoMoreOlder(true);
+      return;
+    }
+    olderLoading.current = true;
+    try {
+      const supabase = createClient();
+      const { data } = await supabase
+        .from("campaign_messages")
+        .select("*")
+        .eq("campaign_id", campaign.id)
+        .lt("seq", first.seq)
+        .order("seq", { ascending: false })
+        .limit(100);
+      const older = ((data ?? []) as CampaignMessage[]).slice().reverse();
+      if (older.length < 100) setNoMoreOlder(true);
+      if (older.length > 0) {
+        const el = storyRef.current;
+        restoreScroll.current = el ? { height: el.scrollHeight, top: el.scrollTop } : null;
+        setMessages((cur) => [...older, ...cur]);
+      }
+    } finally {
+      olderLoading.current = false;
+    }
+  }
+
   // Story pane: while waiting, show your prompt and the "thinking" line; after the reply, put your
   // prompt at the top so the new narration starts right below it. At the very start, show the opening.
   useEffect(() => {
     if (tab !== "adventure") return;
+    // Older messages were just added above: keep the reader where they were instead of jumping.
+    if (restoreScroll.current && storyRef.current) {
+      const r = restoreScroll.current;
+      restoreScroll.current = null;
+      storyRef.current.scrollTop = storyRef.current.scrollHeight - r.height + r.top;
+      return;
+    }
     if (sending) thinkingRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     else if (lastPromptRef.current) lastPromptRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     else lastDmRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -490,7 +532,16 @@ export default function AdventurePage() {
       {tab === "adventure" && (
         <>
           {/* TOP: Dungeon Master narration */}
-          <section className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          <section
+            ref={storyRef}
+            onScroll={(e) => {
+              if (e.currentTarget.scrollTop < 120) void loadOlder();
+            }}
+            className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+          >
+            {!noMoreOlder && messages.length > 0 && (
+              <p className="mb-2 text-center text-[11px] text-neutral-500">Scroll up for earlier messages...</p>
+            )}
             <p className="mb-3 text-[10px] uppercase tracking-wide text-neutral-500">
               Dungeon Master / Current scene: {campaign.current_scene}
             </p>

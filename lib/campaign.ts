@@ -239,6 +239,8 @@ export interface CampaignMessage {
   /** Dice results the DM rolled before this narration, as readable lines. */
   rolls: string[];
   created_at: string;
+  /** Order of the message within the adventure. */
+  seq?: number;
 }
 
 export const REGIONAL_SITUATIONS: RegionalSituation[] = [
