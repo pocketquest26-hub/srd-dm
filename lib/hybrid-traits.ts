@@ -5,7 +5,7 @@
  * upgrades, choices and the rules that decide whether a build is allowed.
  *
  * The names and wording are original to PocketQuest. Traits tagged "SRD" are summarized from the
- * SRD 5.2.1 (CC-BY-4.0). Traits tagged "A" are original Aasimar-style traits. The numbers follow
+ * SRD 5.2.1 (CC-BY-4.0). Traits tagged "A" are original celestial-style traits. The numbers follow
  * the general strength of the monster or species they were inspired by.
  *
  * Budget: HYBRID_BUDGET points. Weaker traits cost 1, stronger ones 2, very strong ones 3.
@@ -44,7 +44,7 @@ export interface HybridTrait {
   name: string;
   cat: HybridCategory;
   cost: number;
-  /** Where the idea comes from: M monster, SRD classic species, A Aasimar-style. */
+  /** Where the idea comes from: M monster, SRD classic species, A celestial-style. */
   src: "M" | "SRD" | "A";
   /** One line shown next to the name. */
   blurb: string;

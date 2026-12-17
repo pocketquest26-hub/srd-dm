@@ -231,7 +231,7 @@ const TOOLS: Anthropic.Tool[] = [
                 type: "object",
                 properties: {
                   name: { type: "string" },
-                  species: { type: "string", description: "SRD species id, lowercase (for example human, elf, dwarf, halfling, gnome, orc, goliath, dragonborn, tiefling, aasimar)." },
+                  species: { type: "string", description: "SRD species id, lowercase (for example human, elf, dwarf, halfling, gnome, orc, goliath, dragonborn, tiefling)." },
                   class: { type: "string", description: "SRD class id, lowercase (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard)." },
                   background: { type: "string", enum: ["acolyte", "criminal", "sage", "soldier"] },
                   gender: { type: "string", enum: ["Male", "Female"] },

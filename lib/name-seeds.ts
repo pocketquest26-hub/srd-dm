@@ -54,7 +54,7 @@ function build(starts: string[], ends: string[]): string {
 const HERITAGES: { label: string; make: () => string }[] = [
   { label: "Human", make: () => `${pick(GIVEN_START)}${pick(GIVEN_END)} ${pick(SURNAME_START)}${pick(SURNAME_END)}` },
   {
-    label: "Elf (also use for Aasimar with a soft, bright name)",
+    label: "Elf (also use for any hero with a soft, bright name)",
     make: () =>
       `${build(["Ae", "Cae", "Eli", "Fae", "Ila", "Lia", "Mae", "Nae", "Sy", "Thae", "Vae", "Ara", "Qui", "Iri", "Ola"], ["lor", "ndel", "rith", "lian", "thir", "wyn", "riel", "anor", "ael", "shar", "vaen", "thil"])} ${pick(["Silver", "Star", "Dawn", "Leaf", "Moon", "Dusk", "Song", "Willow", "Amber", "Mist"])}${pick(["whisper", "bough", "song", "glade", "shade", "leaf", "dancer", "light", "weaver"])}`,
   },
