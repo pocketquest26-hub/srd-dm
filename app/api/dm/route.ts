@@ -481,6 +481,8 @@ const TOOLS: Anthropic.Tool[] = [
           type: "object",
           properties: {
             hit_point_change: { type: "integer" },
+            exhaustion_change: { type: "integer", description: "Levels of exhaustion gained (+) or removed (-) this turn, for causes other than the sleep save (starvation, extreme cold, a hoard rest). One or two at most." },
+            sleep_save: { type: "string", enum: ["passed", "failed"], description: "Only when the game state says SLEEP SAVE DUE: the result of the Constitution save you rolled." },
             xp_gained: { type: "integer", description: "Experience Points earned this turn." },
             conditions_added: { type: "array", items: { type: "string" } },
             conditions_removed: { type: "array", items: { type: "string" } },

@@ -22,7 +22,7 @@ import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
 import { applyDragon, applyDragonChanges } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
-import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
+import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
@@ -198,6 +198,12 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     next.hitPoints.current = Math.min(next.hitPoints.max, Math.max(0, next.hitPoints.current + hp));
   }
 
+  // Exhaustion (other causes; the sleep save is handled in applyTurn)
+  const exh = int(changes.exhaustion_change);
+  if (exh !== null && exh !== 0) {
+    next.exhaustionLevel = Math.max(0, Math.min(6, (next.exhaustionLevel ?? 0) + Math.max(-2, Math.min(2, exh))));
+  }
+
   // Experience points (the player levels up themselves with the Level Up button)
   const xp = int(changes.xp_gained);
   if (xp !== null && xp > 0) {
@@ -297,6 +303,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     if (long) {
       // Human Resourceful: Heroic Inspiration after every Long Rest
       if (next.speciesId === "human" || (next.hybridTraits ?? []).includes("resourceful")) next.heroicInspiration = true;
+      if ((next.exhaustionLevel ?? 0) > 0) next.exhaustionLevel = (next.exhaustionLevel ?? 0) - 1;
       next.hitPoints.current = next.hitPoints.max;
       next.hitPoints.temporary = 0;
       // Regain up to half of your total Hit Dice (at least one).
@@ -533,6 +540,19 @@ export function applyTurn(
   const periods = (int(report.time_passed_periods) ?? 0) + periodsFromMinutes;
   if (periods > 0) clock = advanceClock(clock, periods, rand);
 
+  // Sleep deprivation: time awake adds up; a long rest (or a brumation) resets it. A due save is resolved here.
+  const isDragon = !!campaign.character_sheet.dragon;
+  const dueBefore = sleepSaveDue(getClock(campaign.notes), isDragon);
+  const cc = isRecord(report.character_changes) ? report.character_changes : {};
+  const dc = isRecord(report.dragon_changes) ? report.dragon_changes : {};
+  const sleepResult = dueBefore && (cc.sleep_save === "passed" || cc.sleep_save === "failed") ? cc.sleep_save : null;
+  clock = {
+    ...clock,
+    awakeMinutes: (clock.awakeMinutes ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240,
+    sleepChecks: (clock.sleepChecks ?? 0) + (sleepResult ? 1 : 0),
+  };
+  if (cc.rest_taken === "long" || (int(dc.brumated_days) ?? 0) > 0) clock = { ...clock, awakeMinutes: 0, sleepChecks: 0 };
+
   const notes: CampaignNotes = {
     npcs: upsertNotes(campaign.notes.npcs ?? [], report.npc_updates),
     items: upsertNotes(campaign.notes.items ?? [], report.item_updates),
@@ -578,6 +598,7 @@ export function applyTurn(
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
   const changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
+  if (sleepResult === "failed") changedSheet.exhaustionLevel = Math.min(6, (changedSheet.exhaustionLevel ?? 0) + 1);
 
   // Home or base: storage moves between the character and the base, and the game rolls for thieves.
   const baseResult = applyBase(

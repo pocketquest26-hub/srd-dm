@@ -46,6 +46,37 @@ export interface WorldClock {
    * "emerged" (or missing, for older saves): it is part of the story.
    */
   regionalThreat?: "dormant" | "emerged";
+  /** Minutes of story time since the last long rest (or brumation). */
+  awakeMinutes?: number;
+  /** Sleep-deprivation saves already resolved since the last long rest. */
+  sleepChecks?: number;
+}
+
+/** Without a long rest, a Constitution save comes due every 24 hours (48 hours for a dragon). */
+export function sleepStretchMinutes(dragon: boolean): number {
+  return (dragon ? 48 : 24) * 60;
+}
+
+export function sleepSaveDc(clock: WorldClock): number {
+  return 12 + 5 * (clock.sleepChecks ?? 0);
+}
+
+export function sleepSaveDue(clock: WorldClock, dragon: boolean): boolean {
+  return Math.floor((clock.awakeMinutes ?? 0) / sleepStretchMinutes(dragon)) > (clock.sleepChecks ?? 0);
+}
+
+/** Tells the AI about sleep deprivation, only when it matters. */
+export function sleepPromptLines(clock: WorldClock, dragon: boolean): string[] {
+  const hours = Math.floor((clock.awakeMinutes ?? 0) / 60);
+  if (sleepSaveDue(clock, dragon)) {
+    return [
+      `SLEEP SAVE DUE NOW: the character has gone about ${hours} hours without a long rest. Early this turn, roll a Constitution saving throw with the roll tool against DC ${sleepSaveDc(clock)} (the rolled total is final; apply the character's Constitution save bonus). Then report it in character_changes.sleep_save as "passed" or "failed" (a failed save is one more level of exhaustion; the game applies it, so do NOT also use exhaustion_change). Show the tiredness in the narration.`,
+    ];
+  }
+  if (hours >= (dragon ? 36 : 18)) {
+    return [`SLEEP: the character has gone about ${hours} hours without a long rest; show growing tiredness. A Constitution save will come due at ${dragon ? 48 : 24} hours.`];
+  }
+  return [];
 }
 
 export const DEFAULT_CLOCK: WorldClock = { day: 1, time: "morning", status: "active" };
@@ -103,6 +134,8 @@ export function getClock(notes: { clock?: unknown } | null | undefined): WorldCl
   if (c.regionalThreat === "dormant") out.regionalThreat = "dormant";
   if (c.regionalThreat === "emerged") out.regionalThreat = "emerged";
   if (typeof c.carryMinutes === "number" && Number.isFinite(c.carryMinutes)) out.carryMinutes = c.carryMinutes;
+  if (typeof c.awakeMinutes === "number" && Number.isFinite(c.awakeMinutes)) out.awakeMinutes = Math.max(0, c.awakeMinutes);
+  if (typeof c.sleepChecks === "number" && Number.isFinite(c.sleepChecks)) out.sleepChecks = Math.max(0, Math.trunc(c.sleepChecks));
   return out;
 }
 
