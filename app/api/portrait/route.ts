@@ -105,7 +105,7 @@ async function paint(apiKey: string, prompt: string): Promise<Uint8Array | null>
  * what it expects, so this is a best guess. If it does not work, the caller paints from words instead.
  */
 async function editPicture(apiKey: string, imageUrl: string, prompt: string): Promise<Uint8Array | null> {
-  const instruction = `Keep the same person, face, pose and art style. Change only what differs from this description: ${prompt}`.slice(0, 1800);
+  const instruction = `Keep the same person, face, pose, framing, background, setting, lighting and art style exactly as they are. Do not change the layout or the background. Change only what differs from this description, and keep the person fully clothed with no nudity: ${prompt}`.slice(0, 1800);
   return (await call(apiKey, EDIT_ENDPOINT, { image_url: imageUrl, prompt: instruction, model: MODEL })).bytes;
 }
 
@@ -152,7 +152,13 @@ export async function POST(req: Request) {
   const row = data as Row;
 
   const today = utcDay();
-  const hash = portraitHash(row.character_sheet);
+  // A recreate carries the player's edited description. It becomes the character's look, so the picture, the sheet and
+  // the fingerprint all agree. The nudity check above has already refused any request that asks for it.
+  let sheetNow = row.character_sheet;
+  if (mode === "recreate" && request.trim().length > 0) {
+    sheetNow = { ...row.character_sheet, appearance: request.trim().replace(/\s+/g, " "), appearanceNotes: [] };
+  }
+  const hash = portraitHash(sheetNow);
   const unchanged = { url: row.portrait_url, hash: row.portrait_hash };
 
   // Work out what kind of painting this is, and whether today's limits allow it.
@@ -176,12 +182,12 @@ export async function POST(req: Request) {
   inFlight.add(campaignId);
   try {
     let bytes: Uint8Array | null = null;
-    if (kind === "change" && row.portrait_url) {
-      // A look change keeps the same person: edit the current picture, and only paint anew if that fails.
-      bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(row.character_sheet));
+    if ((kind === "change" || kind === "recreate") && row.portrait_url) {
+      // A look change keeps the same person, pose and background: edit the current picture, and only paint anew if that fails.
+      bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(sheetNow));
     }
     if (!bytes) {
-      bytes = await paint(apiKey, portraitPrompt(row.character_sheet, kind === "recreate" ? request : undefined));
+      bytes = await paint(apiKey, portraitPrompt(sheetNow));
     }
     const type = bytes && bytes.length <= MAX_BYTES ? imageType(bytes) : null;
     if (!bytes || !type) {
@@ -199,7 +205,10 @@ export async function POST(req: Request) {
 
     // Only a paint that worked is counted against the day's limits.
     const update: Record<string, unknown> = { portrait_url: pub.publicUrl, portrait_hash: hash };
-    if (kind === "recreate") update.portrait_recreated_on = today;
+    if (kind === "recreate") {
+      update.portrait_recreated_on = today;
+      if (sheetNow !== row.character_sheet) update.character_sheet = sheetNow;
+    }
     if (kind === "change") {
       const usedToday = row.portrait_changed_on === today ? (row.portrait_changes_today ?? 0) : 0;
       update.portrait_changed_on = today;
@@ -223,6 +232,7 @@ export async function POST(req: Request) {
       portrait_recreated_on: update.portrait_recreated_on,
       portrait_changed_on: update.portrait_changed_on,
       portrait_changes_today: update.portrait_changes_today,
+      ...(update.character_sheet ? { character_sheet: update.character_sheet } : {}),
     });
   } catch (e) {
     console.error("portrait: error", e instanceof Error ? e.message : e);

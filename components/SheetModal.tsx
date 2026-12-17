@@ -3,7 +3,7 @@
 import { useState } from "react";
 import SheetView from "@/components/SheetView";
 import type { Campaign } from "@/lib/campaign";
-import { REQUEST_MAX_CHARS, utcDay } from "@/lib/portrait";
+import { REQUEST_MAX_CHARS, lookText, utcDay } from "@/lib/portrait";
 import { resourcesFor } from "@/lib/resources";
 import { createClient } from "@/lib/supabase/client";
 
@@ -63,7 +63,12 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
         onPortrait({ portrait_recreated_on: utcDay() });
         setPortraitMsg("You already recreated this portrait today. Try again tomorrow.");
       } else if (d?.url && !d.failed && d.portrait_recreated_on) {
-        onPortrait({ portrait_url: d.url, portrait_hash: d.hash ?? null, portrait_recreated_on: d.portrait_recreated_on });
+        onPortrait({
+          portrait_url: d.url,
+          portrait_hash: d.hash ?? null,
+          portrait_recreated_on: d.portrait_recreated_on,
+          ...(d.character_sheet ? { character_sheet: d.character_sheet } : {}),
+        });
         setRecreating(false);
         setRequest("");
       } else {
@@ -108,6 +113,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
               disabled={recreatedToday}
               onClick={() => {
                 setPortraitMsg(null);
+                setRequest(lookText(campaign.character_sheet).slice(0, REQUEST_MAX_CHARS));
                 setRecreating(true);
               }}
               className="rounded-lg border border-amber-700 px-3 py-1.5 text-sm font-semibold text-amber-200 disabled:opacity-50"
@@ -121,16 +127,16 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
             <div className="w-full max-w-sm rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100">
               <p className="text-base font-semibold">Recreate your portrait</p>
-              <p className="mt-1 text-sm text-neutral-300">What would you like changed?</p>
+              <p className="mt-1 text-sm text-neutral-300">What needs to change? This is your current description. Edit anything, big or small.</p>
               <textarea
                 value={request}
                 onChange={(e) => setRequest(e.target.value.slice(0, REQUEST_MAX_CHARS))}
-                rows={4}
-                placeholder="For example: older face, longer hair, a scar over the left eye"
+                rows={7}
+                placeholder="Describe how your character looks. For example: older face, longer hair, a scar over the left eye"
                 className="mt-2 w-full rounded-lg border border-neutral-600 bg-neutral-950 p-2 text-sm"
               />
               <p className="mt-2 text-xs text-amber-200">
-                Heads up: you can recreate your portrait only once a day. When your character&apos;s look changes in the
+                The pose and background stay the same unless you ask to change them. Heads up: you can recreate your portrait only once a day. When your character&apos;s look changes in the
                 story, the portrait updates by itself (up to 2 times a day) and that does not use up your recreate.
               </p>
               {portraitMsg && <p className="mt-2 text-xs text-red-300">{portraitMsg}</p>}

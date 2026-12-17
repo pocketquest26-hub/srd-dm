@@ -41,7 +41,7 @@ function cleanLook(text: string): string {
     .join(", ");
 }
 
-function lookText(sheet: PlaySheet): string {
+export function lookText(sheet: PlaySheet): string {
   const notes = (sheet.appearanceNotes ?? []).join(" ");
   return cleanLook(`${sheet.appearance ?? ""} ${notes}`.replace(/\s+/g, " ").trim()).slice(0, 900);
 }
@@ -76,7 +76,7 @@ export function portraitHash(sheet: PlaySheet): string {
 /** Limits per UTC day (the same moment Free.ai refreshes its own daily allowance). */
 export const MAX_LOOK_CHANGES_PER_DAY = 2;
 export const MAX_RECREATES_PER_DAY = 1;
-export const REQUEST_MAX_CHARS = 300;
+export const REQUEST_MAX_CHARS = 900;
 
 export function utcDay(d: Date = new Date()): string {
   return d.toISOString().slice(0, 10);
