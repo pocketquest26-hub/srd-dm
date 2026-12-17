@@ -689,11 +689,13 @@ export function applyTurn(
       };
     }
     // What the game told the Dungeon Master last turn has been seen: clear it before this turn's changes.
-    if (finalSheet.dragon.pendingHoard) finalSheet = { ...finalSheet, dragon: { ...finalSheet.dragon, pendingHoard: undefined } };
+    const dr0 = finalSheet.dragon;
+    if (dr0 && dr0.pendingHoard) finalSheet = { ...finalSheet, dragon: { ...dr0, pendingHoard: undefined } };
     finalSheet = applyDragon(applyDragonChanges(finalSheet, report.dragon_changes));
-    if (finalSheet.dragon?.hoardNarration) {
-      narration = `${narration}\n\n${finalSheet.dragon.hoardNarration}`.slice(0, 6200);
-      finalSheet = { ...finalSheet, dragon: { ...finalSheet.dragon, hoardNarration: undefined } };
+    const dr1 = finalSheet.dragon;
+    if (dr1 && dr1.hoardNarration) {
+      narration = `${narration}\n\n${dr1.hoardNarration}`.slice(0, 6200);
+      finalSheet = { ...finalSheet, dragon: { ...dr1, hoardNarration: undefined } };
     }
     // Merchants: a die roll for every day spent in the lair.
     const daysNow = Math.floor(((dragonCarryBefore ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240) / 1440);
