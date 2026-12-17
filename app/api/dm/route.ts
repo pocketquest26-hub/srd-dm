@@ -189,6 +189,7 @@ const TOOLS: Anthropic.Tool[] = [
                 required: ["action", "name"],
               },
             },
+            lair: { type: "string", enum: ["entered", "left"], description: "The turn the dragon arrives inside its main lair ('entered') or sets out from it ('left'). The game then moves items the player marked for the hoard in, and items marked Take out. Never list those items yourself." },
             brumated_days: { type: "integer", description: "Days the dragon slept this turn (heals it fully)." },
           },
         },

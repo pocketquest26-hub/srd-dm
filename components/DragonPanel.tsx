@@ -79,7 +79,7 @@ export default function DragonPanel({ sheet }: { sheet: PlaySheet }) {
             {d.ledger.map((i) => (
               <li key={i.id} className="flex justify-between gap-2">
                 <span>
-                  {i.name} <span className="text-xs text-neutral-500">({i.where}, {i.status})</span>
+                  {i.name}{(i.quantity ?? 1) > 1 ? ` x${i.quantity}` : ""} <span className="text-xs text-neutral-500">({i.where}, {i.status})</span>
                 </span>
                 <span>{gp(i.value)}</span>
               </li>

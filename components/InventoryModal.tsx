@@ -4,6 +4,7 @@ import type { BaseStash, Campaign } from "@/lib/campaign";
 import { partyLoad, type ItemLine } from "@/lib/encumbrance";
 import { rarityRank, rarityTextClass } from "@/lib/item-info";
 import { useState } from "react";
+import { merchantChancePct, type HoardItem } from "@/lib/dragon";
 import { createClient } from "@/lib/supabase/client";
 import { MASTERY_TEXT, masteryWeapon, type MasteryProperty } from "@/lib/weapon-mastery";
 
@@ -86,7 +87,9 @@ function ItemTable({
   onToggleSale,
   onPick,
   onMastery,
+  hoardMode,
 }: {
+  hoardMode?: boolean;
   lines: ItemLine[];
   sort: SortState;
   onSort: (key: SortKey) => void;
@@ -112,8 +115,8 @@ function ItemTable({
             {sort.key === h.key ? (sort.desc ? " \u25BC" : " \u25B2") : ""}
           </button>
         ))}
-        <span className="text-center" title="Mark items to sell to a merchant">
-          Sell
+        <span className="text-center" title={hoardMode ? "Mark items to put in your hoard when you enter your lair" : "Mark items to sell to a merchant"}>
+          {hoardMode ? "Hoard" : "Sell"}
         </span>
       </div>
       <ul>
@@ -150,9 +153,9 @@ function ItemTable({
             <span className="text-right text-xs text-neutral-400">{weightText(l)}</span>
             <input
               type="checkbox"
-              checked={l.forSale}
+              checked={hoardMode ? l.forHoard : l.forSale}
               onChange={() => onToggleSale(l)}
-              aria-label={`Sell ${l.name} to a merchant`}
+              aria-label={hoardMode ? `Put ${l.name} in the hoard` : `Sell ${l.name} to a merchant`}
               className="mx-auto mt-0.5 h-5 w-5 accent-amber-400"
             />
           </li>
@@ -228,8 +231,9 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   /** Marks or unmarks one item for sale and saves it. */
   async function toggleSale(line: ItemLine) {
     setSaveError(null);
+    const key = isDragon ? "forHoard" : "forSale";
     const flip = (equipment: typeof campaign.character_sheet.equipment) =>
-      equipment.map((item, i) => (i === line.itemIndex ? { ...item, forSale: !item.forSale } : item));
+      equipment.map((item, i) => (i === line.itemIndex ? { ...item, [key]: !item[key] } : item));
     try {
       const supabase = createClient();
       const patch =
@@ -255,6 +259,38 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
       setSaveError(err instanceof Error ? err.message : "Could not save that change.");
     }
   }
+  const dragon = campaign.character_sheet.dragon;
+  const isDragon = Boolean(dragon);
+  const [tab, setTab] = useState<"pack" | "hoard">("pack");
+  const [coinInput, setCoinInput] = useState("");
+
+  /** Saves a change to the dragon's hoard record. */
+  async function saveDragon(next: NonNullable<typeof dragon>) {
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("campaigns")
+        .update({ character_sheet: { ...campaign.character_sheet, dragon: next }, updated_at: new Date().toISOString() })
+        .eq("id", campaign.id)
+        .select("*")
+        .single();
+      if (error || !data) throw new Error(error?.message ?? "Could not save.");
+      onChange(data as Campaign);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save that change.");
+    }
+  }
+  function flipHoard(id: string, key: "forSale" | "take") {
+    if (!dragon) return;
+    void saveDragon({ ...dragon, ledger: dragon.ledger.map((i) => (i.id === id ? { ...i, [key]: !i[key] } : i)) });
+  }
+  function setCoins() {
+    if (!dragon) return;
+    const n = Math.max(0, Math.min(campaign.character_sheet.coins.gp, Math.trunc(Number(coinInput) || 0)));
+    void saveDragon({ ...dragon, coinsToStash: n > 0 ? n : undefined });
+    setCoinInput("");
+  }
   const load = partyLoad(party);
   const pct = load.capacity > 0 ? Math.min(100, Math.round((load.carried / load.capacity) * 100)) : 0;
 
@@ -268,6 +304,36 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
           </button>
         </div>
 
+        {isDragon && (
+          <div className="mb-4 flex gap-2">
+            {(["pack", "hoard"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`flex-1 rounded-lg border px-3 py-2 text-sm font-semibold ${
+                  tab === t ? "border-amber-400 bg-amber-400/10 text-amber-100" : "border-neutral-700 text-neutral-300"
+                }`}
+              >
+                {t === "pack" ? "Inventory" : "Hoard"}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {isDragon && tab === "hoard" && dragon ? (
+          <HoardTab
+            dragon={dragon}
+            chance={merchantChancePct(campaign.character_sheet)}
+            gold={campaign.character_sheet.coins.gp}
+            coinInput={coinInput}
+            setCoinInput={setCoinInput}
+            onSetCoins={setCoins}
+            onFlip={flipHoard}
+            saveError={saveError}
+          />
+        ) : (
+        <>
         <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
           <div className="flex items-baseline justify-between">
             <span className="text-xs font-semibold uppercase tracking-wide text-amber-200">Party weight</span>
@@ -341,7 +407,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             {c.stored > c.holds && (
               <p className="mb-2 text-sm text-red-300">Over its limit: an overloaded magic bag can burst.</p>
             )}
-            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} />
+            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} hoardMode={isDragon} />
           </section>
         ))}
 
@@ -353,7 +419,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
                 {lb(m.carried)} / {lb(m.capacity)} (STR {m.strength})
               </span>
             </div>
-            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} />
+            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} hoardMode={isDragon} />
             {m.coinsWeight > 0 && (
               <p className="mt-2 flex justify-between text-sm text-neutral-300">
                 <span>Coins</span>
@@ -380,13 +446,121 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
         </section>
         {saveError && <p className="mb-3 text-sm text-red-300">{saveError}</p>}
         <p className="mb-2 text-xs text-neutral-500">
-          Tick Sell on anything you want to sell. The Dungeon Master will offer to buy those items when you meet a merchant.
+          {isDragon
+            ? "Tick Hoard on anything you want to keep in your hoard. It moves in when you enter your lair."
+            : "Tick Sell on anything you want to sell. The Dungeon Master will offer to buy those items when you meet a merchant."}
         </p>
         <p className="text-xs text-neutral-500">
           Weights come from the SRD equipment tables. Items the game does not know are given a weight by the Dungeon Master
           when they are found.
         </p>
+        </>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** The dragon's hoard: what is in it, what to sell to a visiting merchant, and what to carry out. */
+function HoardTab({
+  dragon,
+  chance,
+  gold,
+  coinInput,
+  setCoinInput,
+  onSetCoins,
+  onFlip,
+  saveError,
+}: {
+  dragon: NonNullable<Campaign["character_sheet"]["dragon"]>;
+  chance: number;
+  gold: number;
+  coinInput: string;
+  setCoinInput: (v: string) => void;
+  onSetCoins: () => void;
+  onFlip: (id: string, key: "forSale" | "take") => void;
+  saveError: string | null;
+}) {
+  const total = dragon.ledger.filter((i) => i.status !== "stolen").reduce((n, i) => n + i.value, 0);
+  const gp = (n: number) => `${Math.round(n).toLocaleString("en-US")} gp`;
+  const nameOf = (i: HoardItem) => `${i.name}${(i.quantity ?? 1) > 1 ? ` x${i.quantity}` : ""}`;
+  return (
+    <div>
+      <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+        <div className="flex items-baseline justify-between">
+          <span className="text-xs font-semibold uppercase tracking-wide text-amber-200">Your hoard</span>
+          <span className="text-lg font-bold text-amber-100">{gp(total)}</span>
+        </div>
+        <p className="mt-1 text-sm text-neutral-300">
+          {dragon.atLair ? "You are in your lair now." : "You are away from your lair."} Items you tick Hoard on in the Inventory move in when you
+          enter the lair, and items you tick Take come out when you leave.
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={gold}
+            value={coinInput}
+            onChange={(e) => setCoinInput(e.target.value)}
+            placeholder={`gold to set aside (you have ${gold})`}
+            className="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm"
+          />
+          <button type="button" onClick={onSetCoins} className="shrink-0 rounded-lg border border-amber-400/60 px-3 py-2 text-xs font-semibold text-amber-100">
+            Set aside
+          </button>
+        </div>
+        {(dragon.coinsToStash ?? 0) > 0 && (
+          <p className="mt-2 text-xs text-emerald-300">{gp(dragon.coinsToStash ?? 0)} will go into the hoard when you enter your lair.</p>
+        )}
+      </section>
+
+      <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
+        {dragon.ledger.length === 0 ? (
+          <p className="text-sm text-neutral-500">Nothing in the hoard yet.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] gap-x-2 border-b border-neutral-700 pb-1 text-xs font-semibold uppercase tracking-wide text-amber-200">
+              <span>Item</span>
+              <span className="text-center">Take</span>
+              <span className="text-center">Sell</span>
+            </div>
+            <ul>
+              {dragon.ledger.map((i) => (
+                <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] items-start gap-x-2 border-b border-neutral-800 py-1.5 text-sm text-neutral-300">
+                  <span className="min-w-0 break-words">
+                    {nameOf(i)}
+                    <span className="block text-xs text-neutral-500">
+                      {gp(i.value)} · {i.where}, {i.status}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(i.take)}
+                    onChange={() => onFlip(i.id, "take")}
+                    aria-label={`Take ${i.name} out when leaving the lair`}
+                    className="mx-auto mt-0.5 h-5 w-5 accent-amber-400"
+                  />
+                  <input
+                    type="checkbox"
+                    checked={Boolean(i.forSale)}
+                    disabled={Boolean(i.coins)}
+                    onChange={() => onFlip(i.id, "forSale")}
+                    aria-label={`Sell ${i.name} to a visiting merchant`}
+                    className="mx-auto mt-0.5 h-5 w-5 accent-amber-400 disabled:opacity-30"
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="mt-3 text-xs text-neutral-500">
+          {chance === 0
+            ? "No merchant would ever dare climb to a dragon like you."
+            : `Each day in your lair there is a ${chance} in 100 chance a merchant finds the nerve to visit. The game rolls the dice. Merchants carry limited gold and pay half value (full for gems and art).`}
+        </p>
+      </section>
+      {saveError && <p className="mb-3 text-sm text-red-300">{saveError}</p>}
     </div>
   );
 }

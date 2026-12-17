@@ -919,6 +919,8 @@ export interface EquipmentItem {
   details?: string;
   /** The player has marked this item to sell to the next merchant. */
   forSale?: boolean;
+  /** A dragon has marked this item to be put in its hoard the next time it enters its lair. */
+  forHoard?: boolean;
   /** Rarity of a magic item, as the SRD names them. Missing means an ordinary item. */
   rarity?: string;
 }

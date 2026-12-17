@@ -8,7 +8,8 @@
  * Everything in this file is pure: it takes a sheet and returns a new sheet.
  */
 
-import type { AttackEntry, FeatureEntry } from "@/lib/srd-data";
+import type { AttackEntry, EquipmentItem, FeatureEntry } from "@/lib/srd-data";
+import { sellsAtFull, stackValueGp } from "@/lib/item-value";
 import { abilityModifier, ABILITY_KEYS, type AbilityKey, type SkillKey } from "@/lib/srd-data";
 import type { PlaySheet } from "@/lib/campaign";
 
@@ -44,6 +45,16 @@ export interface HoardItem {
   magic?: boolean;
   /** The in-game note of when and how it was added. */
   added: string;
+  /** How many of it, when several like things are grouped into one line (value is then the whole group). */
+  quantity?: number;
+  /** The player marked it to sell to the next merchant who visits the lair. */
+  forSale?: boolean;
+  /** The player marked it to carry out the next time the dragon leaves the lair. */
+  take?: boolean;
+  /** True for the coin pile (value is its gold). */
+  coins?: boolean;
+  /** The inventory entry it came from, so it comes back unchanged. */
+  item?: EquipmentItem;
 }
 
 export interface DragonState {
@@ -59,6 +70,14 @@ export interface DragonState {
   /** Swaps still available after an age-up. */
   swapsLeft: number;
   ledger: HoardItem[];
+  /** True while the dragon is in its main lair (reported by the Dungeon Master as it enters and leaves). */
+  atLair?: boolean;
+  /** Gold the player set aside to put in the hoard the next time the dragon enters its lair. */
+  coinsToStash?: number;
+  /** What the game did at the last lair change or merchant visit, told to the Dungeon Master next turn. */
+  pendingHoard?: string;
+  /** A line for the story, added by the game right after a lair change; the turn handler moves it into the narration. */
+  hoardNarration?: string;
   /** Days lived since the last age-up: adventuring and brumating both count toward growing older. */
   brumatedDays: number;
   /** Minutes of story time not yet added up to a full day of brumatedDays. */
@@ -372,6 +391,156 @@ export function isRobbed(d: DragonState): boolean {
   const gone = stolenValue(d);
   const total = hoardValue(d) + gone;
   return total > 0 && gone / total >= 0.25;
+}
+
+/* ------------------------------------------------------------------ */
+/* Entering and leaving the lair, and merchants                        */
+/* ------------------------------------------------------------------ */
+
+const gpText = (n: number) => `${Math.round(n).toLocaleString("en-US")} gp`;
+const baseName = (n: string) => n.replace(/\s+x\d+$/i, "").trim();
+
+/** The dragon walks into its lair: everything marked for the hoard moves into it, and the coins set aside go in. */
+export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } {
+  const d = sheet.dragon;
+  if (!d) return { sheet, line: "" };
+  const ledger = d.ledger.map((i) => ({ ...i }));
+  const placed: string[] = [];
+  let value = 0;
+  const keep: EquipmentItem[] = [];
+  for (const e of sheet.equipment) {
+    if (!e.forHoard) {
+      keep.push(e);
+      continue;
+    }
+    const v = stackValueGp(e);
+    const name = baseName(e.name);
+    const q = Math.max(1, e.quantity);
+    const at = ledger.findIndex((i) => !i.coins && i.name.toLowerCase() === name.toLowerCase());
+    if (at >= 0) {
+      const cur = ledger[at];
+      ledger[at] = { ...cur, quantity: (cur.quantity ?? 1) + q, value: cur.value + v, item: cur.item ? { ...cur.item, quantity: (cur.item.quantity ?? 1) + q } : undefined };
+    } else {
+      ledger.push({
+        id: Math.random().toString(36).slice(2, 10),
+        name,
+        value: v,
+        where: "main",
+        status: "in hoard",
+        ...(e.rarity ? { magic: true } : {}),
+        added: "placed in the lair",
+        quantity: q,
+        item: { ...e, forHoard: false, forSale: false, equipped: false, quantity: q },
+      });
+    }
+    placed.push(q > 1 ? `${name} x${q}` : name);
+    value += v;
+  }
+  let coins = sheet.coins;
+  const gold = Math.max(0, Math.min(Math.trunc(d.coinsToStash ?? 0), sheet.coins.gp));
+  if (gold > 0) {
+    coins = { ...coins, gp: coins.gp - gold };
+    const at = ledger.findIndex((i) => i.coins);
+    if (at >= 0) ledger[at] = { ...ledger[at], value: ledger[at].value + gold };
+    else ledger.push({ id: Math.random().toString(36).slice(2, 10), name: "Gold coins", value: gold, where: "main", status: "in hoard", added: "placed in the lair", coins: true });
+    placed.push(gpText(gold) + " in coins");
+    value += gold;
+  }
+  const line = placed.length > 0 ? `You settle ${placed.join(", ")} into your hoard (worth ${gpText(value)}).` : "";
+  const note = placed.length > 0 ? `HOARD (done by the game): on entering the lair, ${placed.join(", ")} went into the hoard, worth ${gpText(value)}. Do not report these items yourself.` : "";
+  const next: DragonState = { ...d, ledger, atLair: true, coinsToStash: undefined, ...(note ? { pendingHoard: note } : {}) };
+  return { sheet: { ...sheet, equipment: keep, coins, dragon: next }, line };
+}
+
+/** The dragon leaves its lair: everything marked Take comes out of the hoard into its pack. */
+export function leaveLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } {
+  const d = sheet.dragon;
+  if (!d) return { sheet, line: "" };
+  const equipment = [...sheet.equipment];
+  let coins = sheet.coins;
+  const taken: string[] = [];
+  const ledger: HoardItem[] = [];
+  for (const i of d.ledger) {
+    if (!i.take) {
+      ledger.push(i);
+      continue;
+    }
+    if (i.coins) {
+      coins = { ...coins, gp: coins.gp + i.value };
+      taken.push(gpText(i.value) + " in coins");
+    } else {
+      const q = Math.max(1, i.quantity ?? 1);
+      const back: EquipmentItem = i.item ? { ...i.item, quantity: q } : { name: i.name, quantity: q };
+      const at = equipment.findIndex((e) => e.name.toLowerCase() === back.name.toLowerCase() && !e.equipped);
+      if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + q };
+      else equipment.push(back);
+      taken.push(q > 1 ? `${baseName(i.name)} x${q}` : i.name);
+    }
+  }
+  const line = taken.length > 0 ? `You take ${taken.join(", ")} out of your hoard.` : "";
+  const note = taken.length > 0 ? `HOARD (done by the game): on leaving the lair, ${taken.join(", ")} came out of the hoard and are now carried. Do not report these items yourself.` : "";
+  return { sheet: { ...sheet, equipment, coins, dragon: { ...d, ledger, atLair: false, ...(note ? { pendingHoard: note } : {}) } }, line };
+}
+
+/** Chance in percent, per day spent in the lair, that a merchant dares to come. Evil dragons are never visited. */
+export function merchantChancePct(sheet: PlaySheet): number {
+  const a = (sheet.alignment ?? "").toLowerCase();
+  if (a.includes("evil")) return 0;
+  if (a.includes("good")) return 2;
+  return 1;
+}
+
+/**
+ * Rolls once for every day spent in the lair (up to 30) for a merchant willing to climb to a dragon's door, and
+ * if one comes, sells everything the player marked Sell that the merchant can afford. Sets the narration line.
+ */
+export function merchantVisit(sheet: PlaySheet, days: number, roll: (max: number) => number): { sheet: PlaySheet; line: string } {
+  const d = sheet.dragon;
+  const chance = merchantChancePct(sheet);
+  if (!d || !d.atLair || days <= 0 || chance <= 0 || !d.ledger.some((i) => i.forSale)) return { sheet, line: "" };
+  let hit = 0;
+  for (let k = 0; k < Math.min(30, days); k++) {
+    const r = roll(100);
+    if (r <= chance) {
+      hit = r;
+      break;
+    }
+  }
+  if (!hit) return { sheet, line: "" };
+  let purse = (roll(6) + roll(6)) * 50;
+  const sold: string[] = [];
+  let total = 0;
+  const ledger: HoardItem[] = [];
+  for (const i of d.ledger) {
+    if (!i.forSale || i.coins) {
+      ledger.push(i);
+      continue;
+    }
+    const price = sellsAtFull(i.name) ? i.value : Math.max(1, Math.floor(i.value / 2));
+    if (price > purse) {
+      ledger.push(i);
+      continue;
+    }
+    purse -= price;
+    total += price;
+    sold.push((i.quantity ?? 1) > 1 ? `${baseName(i.name)} x${i.quantity}` : i.name);
+  }
+  const mood = (sheet.alignment ?? "").toLowerCase().includes("good") ? "a brave" : "a very nervous";
+  if (sold.length === 0) {
+    return {
+      sheet: { ...sheet, dragon: { ...d, pendingHoard: "A merchant came to the lair but could not afford anything marked for sale." } },
+      line: `A traveling merchant finds the courage to climb to your lair, but cannot afford anything you have marked for sale, and leaves.`,
+    };
+  }
+  const line = `${mood[0].toUpperCase() + mood.slice(1)} merchant finds the courage to climb to your lair and buys ${sold.join(", ")} for ${gpText(total)}.`;
+  return {
+    sheet: {
+      ...sheet,
+      coins: { ...sheet.coins, gp: sheet.coins.gp + total },
+      dragon: { ...d, ledger, pendingHoard: `A merchant visited the lair and bought ${sold.join(", ")} for ${gpText(total)} (the game already moved the gold). Do not repeat or change it.` },
+    },
+    line,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -844,13 +1013,24 @@ export function applyDragonChanges(sheet: PlaySheet, changes: unknown): PlayShee
     d.ledger = d.ledger.slice(0, 200);
   }
 
+  let lairLine = "";
+  let sheetAfter: PlaySheet | null = null;
+  if (changes.lair === "entered" || changes.lair === "left") {
+    const moved = changes.lair === "entered" ? enterLair({ ...sheet, dragon: d }) : leaveLair({ ...sheet, dragon: d });
+    sheetAfter = moved.sheet;
+    d = moved.sheet.dragon ?? d;
+    lairLine = moved.line;
+  }
+
   const days = typeof changes.brumated_days === "number" && Number.isFinite(changes.brumated_days) ? Math.max(0, Math.min(40000, Math.trunc(changes.brumated_days))) : 0;
   if (days > 0) {
     d = { ...d, brumatedDays: d.brumatedDays + days };
     healed = true;
   }
 
-  let next: PlaySheet = applyDragon({ ...sheet, dragon: d });
+  const base: PlaySheet = sheetAfter ? { ...sheetAfter, dragon: d } : sheet;
+  if (lairLine) d = { ...d, hoardNarration: lairLine };
+  let next: PlaySheet = applyDragon({ ...base, dragon: d });
   if (healed) next = { ...next, hitPoints: { ...next.hitPoints, current: next.hitPoints.max }, conditions: next.conditions };
   return next;
 }
@@ -930,6 +1110,7 @@ export function dragonRulesForDm(): string {
     "DRAGON LANGUAGES. A Hatchling or Baby Dragon knows only Draconic and cannot speak or understand Common; it learns Common as an Adolescent. Check the sheet's languages. Before then it cannot hold a conversation in Common (it may pick up gestures, tone and a few words by guesswork, never full sentences), and people who speak only Common cannot understand it.",
     "DRAGON COUNTERS. The sheet's Class resources list tracks the Breath Weapon (one use), once-a-day spells and Legendary Resistance. Report each use in resources_used with the exact name. Breath recharge: when the breath is spent, at the start of each of the dragon's turns in combat roll a d6 with a roll token; on a 5 or 6, report resources_used for the Breath Weapon with count -1 to recharge it. A Short or Long Rest also restores it (the game does that when you set rest_taken). A spent breath cannot be used until it recharges.",
     "HOARD LEDGER. The hoard is everything the dragon has placed in its lair or a cache. Every time treasure is found or placed, report it in dragon_changes.hoard (action add with value_gp, where 'main' or a cache name or 'carried', magic_permanent true for a permanent magic item). Values: coins face value; gems, art and trinkets the value you set when found (never changed afterward); weapons, armor, tools and goods the SRD price; magic items by rarity: common 100, uncommon 500, rare 5,000, very rare 50,000, legendary 250,000 gp. Carried treasure does not count. Gold the dragon puts in the lair must also be taken out of its coins with coin_changes. Stolen items get action update status 'stolen'; recovered ones 'recovered'. The game recomputes the Hoard Bonus.",
+    "LAIR, MARKED ITEMS AND MERCHANTS (done by the game). The player marks inventory items for the hoard and sets coins aside; they move into the hoard only when the dragon enters its main lair, and items the player marks Take come out when it leaves. Report dragon_changes.lair 'entered' the turn the dragon arrives inside its main lair and 'left' the turn it sets out; the game moves the items, adds a line to the story, and tells you what moved, so never list those items in the hoard or equipment_changes yourself. NEVER ask the player what an item is worth: the game prices everything (SRD price, an average for like things, magic by rarity). When you add treasure to the hoard yourself, set value_gp the same way, and group like things into one entry (for example 'Daggers x4'). Merchants: the game rolls the dice for each day in the lair, and evil dragons are never visited; a good dragon is visited rarely, because few merchants have the nerve. When the game says a merchant came, narrate it in a sentence or two, never change the gold, and never invent a visit of your own to buy or sell hoard items.",
     "ATTUNEMENT. Every permanent magic item in the hoard uses an attunement slot, whether or not the SRD says it needs attunement, except consumables, and items that need a humanoid hand (only usable if the dragon has a way to use hands, or with a check you decide). Attuning takes a short rest in the hoard room. Report attuned items with status 'attuned'. If an attuned item is stolen, its magic stops at once and the dragon knows immediately from any distance.",
     "THEFT (hoard and any ordinary hero's camp cache): sizes by share stolen: Pinch under 1%, Small 1-4%, Moderate 5-14%, Large 15-24%, Raid 25% or more (the Robbed penalty). HEIST: the thieves roll d20 + skill (common +2, skilled +5, expert +8, master +12) against DC 12 + each alert guard 2 + drowsy guard 1 + captain 3 + each mundane lock/trap/ward 2 + each magical ward or guardian creature 3 (max 30), minus 3 if the dragon sleeps or brumates; casing the place gives advantage; beating the DC by 5 or more takes one size bigger; missing by 5 or more triggers the alarm; a natural 1 means the guards quietly alert the owner and ambush the thieves; a natural 20 always succeeds. NOTICE: automatic if an attuned item is stolen, if the value drops below the current Hoard Bonus range, or for a Raid. Otherwise the owner rolls Wisdom (Perception) plus the Hoard Bonus when returning, waking, or counting the hoard (Intelligence (Investigation), an hour) against DC Large 10, Moderate 14, Small 18, Pinch 22, +1 per 2 points the thieves beat the heist DC (max +5), +2 if they tidied up; advantage in the lair. TRAIL: Wisdom (Survival) or Intelligence (Investigation) against DC 10 + thief cover (common 0, skilled 2, expert 4, master 6) + days since the theft (max +10) minus size bonus (Raid 5, Large 3, Moderate 1, Small 0, Pinch -3), plus 2 to 5 for rain, crowds, cities or water; three successes recover the trail, the destination, then the thieves. Use the game's dice for every roll.",
     "AGING. Time spent adventuring counts toward growing older exactly like time spent brumating: the game adds every day of story time to the dragon's age automatically, so you never report it; report brumated_days only for days spent asleep in brumation. BRUMATION. The dragon may brumate at any time, on its hoard, for any time the player names. You never start it. It heals the dragon fully, restores resources, and gives no XP; report the days slept in dragon_changes.brumated_days. While it sleeps, the game pre-rolled danger rolls (see the game state when the player is brumating): use them in order, one per period (weekly up to a month, monthly up to a year, six-monthly beyond). A d20 of 3 or lower is an interruption (add +1 per point of Hoard Bonus, +2 if the lair is unguarded, +2 after a recent theft or known enemy, -1 per two traps/wards/guardians up to 3, -1 if the hoard is hidden; use judgment to adjust the threshold); the listed d100 says what comes. The dragon wakes at once and the encounter is scaled to its difficulty rating. Progress is kept.",
@@ -949,10 +1130,22 @@ export function dragonStateLines(sheet: PlaySheet): string[] {
   const lines = [
     `DRAGON STATUS (game numbers, always right): ${AGES[d.age].name} ${COLORS[d.color].name} Dragon, level ${dragonLevel(d)}, difficulty rating ${difficultyRating(d)}. Hoard worth ${hoardValue(d).toLocaleString("en-US")} gp, Hoard Bonus ${sign(hb)}, Hoard Reach ${hoardReach(d)} miles, stolen value ${stolenValue(d).toLocaleString("en-US")} gp${isRobbed(d) ? " (ROBBED: a quarter or more is gone)" : ""}${hb >= 2 ? " (Hoard Hunger applies)" : ""}. Attunement slots used ${attunedCount(d)} of ${attunementSlots(d)}.`,
   ];
+  lines.push(
+    d.atLair
+      ? "LAIR: the dragon is in its main lair now."
+      : "LAIR: the dragon is away from its lair (or has not reached it yet). Report dragon_changes.lair 'entered' when it arrives at its main lair and 'left' when it leaves it.",
+  );
+  if (d.pendingHoard) lines.push(d.pendingHoard);
+  const marked = sheet.equipment.filter((e) => e.forHoard).map((e) => e.name);
+  if ((marked.length > 0 || (d.coinsToStash ?? 0) > 0) && !d.atLair) {
+    lines.push(`MARKED FOR THE HOARD (the game moves these in when the dragon enters its lair): ${[...marked, (d.coinsToStash ?? 0) > 0 ? `${d.coinsToStash} gp in coins` : ""].filter(Boolean).join(", ")}.`);
+  }
+  const takeOut = d.ledger.filter((i) => i.take).map((i) => i.name);
+  if (takeOut.length > 0 && d.atLair) lines.push(`MARKED TO TAKE OUT (the game moves these into the pack when the dragon leaves): ${takeOut.join(", ")}.`);
   if (d.ledger.length > 0) {
     lines.push(
       "HOARD LEDGER: " +
-        d.ledger.map((i) => `${i.name} ${i.value.toLocaleString("en-US")} gp [${i.where}; ${i.status}${i.magic ? "; magic" : ""}]`).join(" | "),
+        d.ledger.map((i) => `${i.name}${(i.quantity ?? 1) > 1 ? ` x${i.quantity}` : ""} ${i.value.toLocaleString("en-US")} gp [${i.where}; ${i.status}${i.magic ? "; magic" : ""}]`).join(" | "),
     );
   }
   return lines;

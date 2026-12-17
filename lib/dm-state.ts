@@ -20,7 +20,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
-import { applyDragon, applyDragonChanges } from "@/lib/dragon";
+import { applyDragon, applyDragonChanges, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -672,10 +672,12 @@ export function applyTurn(
     finalSheet = { ...finalSheet, coins: { ...finalSheet.coins, gp: finalSheet.coins.gp + domainResult.collectedGp } };
   }
 
+  let dragonCarryBefore: number | undefined;
   if (finalSheet.dragon) {
     // The dragon's hoard ledger and brumation, then every number rebuilt from age, perks and hoard.
     // Every day of story time counts toward growing older, adventuring or brumating.
     if (finalSheet.dragon) {
+      dragonCarryBefore = finalSheet.dragon.ageCarryMinutes ?? 0;
       const carry = (finalSheet.dragon.ageCarryMinutes ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240;
       finalSheet = {
         ...finalSheet,
@@ -686,7 +688,20 @@ export function applyTurn(
         },
       };
     }
+    // What the game told the Dungeon Master last turn has been seen: clear it before this turn's changes.
+    if (finalSheet.dragon.pendingHoard) finalSheet = { ...finalSheet, dragon: { ...finalSheet.dragon, pendingHoard: undefined } };
     finalSheet = applyDragon(applyDragonChanges(finalSheet, report.dragon_changes));
+    if (finalSheet.dragon?.hoardNarration) {
+      narration = `${narration}\n\n${finalSheet.dragon.hoardNarration}`.slice(0, 6200);
+      finalSheet = { ...finalSheet, dragon: { ...finalSheet.dragon, hoardNarration: undefined } };
+    }
+    // Merchants: a die roll for every day spent in the lair.
+    const daysNow = Math.floor(((dragonCarryBefore ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240) / 1440);
+    const visit = merchantVisit(finalSheet, daysNow, (max) => 1 + Math.floor(Math.random() * max));
+    if (visit.line) {
+      finalSheet = visit.sheet;
+      narration = `${narration}\n\n${visit.line}`.slice(0, 6200);
+    }
   }
 
   return { narration, currentScene, notes, sheet: finalSheet };
