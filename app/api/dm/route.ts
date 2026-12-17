@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollTalk } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollTalk, auditRoundOrder } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -106,6 +106,20 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
+        round_order: {
+          type: "array",
+          description:
+            "Fill this FIRST whenever Initiative is rolled or a combat round is played: one entry per combatant (the player, every ally, every enemy group) in turn order, highest Initiative first. action = what that combatant does this round; for the player's allies it must carry out exactly what the player told them to do. Narrate the round in this same order, skipping nobody.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: 'The combatant\'s name, or "You" for the player.' },
+              initiative: { type: "integer" },
+              action: { type: "string" },
+            },
+            required: ["name", "initiative", "action"],
+          },
+        },
         narration: { type: "string", description: "Your narration and reply to the player." },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
         domain_changes: {
@@ -1008,6 +1022,12 @@ export async function POST(request: Request) {
           const problems = [
             ...auditAttacks(shown, ac),
             ...auditRollTalk(shown),
+            ...auditRoundOrder(
+              shown,
+              (reported as { round_order?: unknown }).round_order,
+              (campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name),
+              (campaign.character_sheet as { name?: string }).name ?? "",
+            ),
             ...auditPointOfView(shown, (campaign.character_sheet as { name?: string }).name),
           ];
           if (problems.length > 0) {

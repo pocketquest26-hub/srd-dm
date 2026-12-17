@@ -100,3 +100,42 @@ export function auditRollTalk(text: string): string[] {
     `The narration talks about the dice or numbers ("${m[0]}"). Never mention rolls, totals, DCs, modifiers or the check or save itself in the prose. The roll token already shows the numbers. Tell only what happens in the story, shaped by the result (success, failure, how close it was), as if the characters could not see any dice.`,
   ];
 }
+
+/**
+ * Checks the DM's declared turn order (report_turn.round_order) against the Initiative rolls shown in the narration:
+ * the same numbers, highest first, everyone present, and every party ally taking a turn.
+ */
+export function auditRoundOrder(text: string, roundOrder: unknown, allyNames: string[], playerName: string): string[] {
+  const tokens: { name: string; total: number }[] = [];
+  const re = /\u27e6Initiative(?: \(([^)]*)\))?:\s*(\d+)\/20([^\u27e7]*)\u27e7/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const eq = /=\s*(\d+)/.exec(m[3] ?? "");
+    tokens.push({ name: (m[1] ?? "You").trim() || "You", total: eq ? Number(eq[1]) : Number(m[2]) });
+  }
+  if (tokens.length === 0) return [];
+  const fix = "Fill round_order with one entry per combatant in turn order (highest Initiative first): name, initiative, and the action that combatant takes this round (carry out exactly what the player told each ally to do), then narrate the round in that same order, with nobody skipped.";
+  if (!Array.isArray(roundOrder) || roundOrder.length === 0) return [`Initiative was rolled but round_order is missing. ${fix}`];
+  const entries = roundOrder
+    .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
+    .map((e) => ({ name: String(e.name ?? "").trim(), init: Number(e.initiative), action: String(e.action ?? "").trim() }));
+  const problems: string[] = [];
+  const isPlayer = (n: string) => /^(you|player)$/i.test(n) || (playerName && n.toLowerCase() === playerName.toLowerCase());
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase() || (isPlayer(a) && isPlayer(b));
+  for (let i = 1; i < entries.length; i++) {
+    if (entries[i].init > entries[i - 1].init) {
+      problems.push(`round_order is not highest Initiative first (${entries[i].name} ${entries[i].init} is listed after ${entries[i - 1].name} ${entries[i - 1].init}).`);
+      break;
+    }
+  }
+  for (const t of tokens) {
+    const e = entries.find((x) => same(x.name, t.name));
+    if (!e) problems.push(`${t.name} rolled Initiative but has no turn in round_order.`);
+    else if (e.init !== t.total) problems.push(`${t.name}'s Initiative in round_order (${e.init}) does not match the roll shown (${t.total}).`);
+  }
+  for (const ally of allyNames) {
+    const e = entries.find((x) => same(x.name, ally));
+    if (!e || e.action.length < 3) problems.push(`${ally}, a party ally, has no action in round_order. Allies take a turn every round and follow the player's instructions.`);
+  }
+  return problems.length ? [`${problems.join(" ")} ${fix}`] : [];
+}
