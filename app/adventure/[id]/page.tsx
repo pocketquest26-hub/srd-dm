@@ -3,6 +3,7 @@
 import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { PLACEHOLDER_TOKENS } from "@/lib/tokens";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import LevelUpModal from "@/components/LevelUpModal";
@@ -588,6 +589,15 @@ export default function AdventurePage() {
                   {sendError}
                 </p>
               )}
+              <div className="mb-1.5 flex justify-end">
+                <Link
+                  href="/tokens"
+                  className="rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1 text-xs font-semibold text-amber-200"
+                  aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
+                >
+                  {PLACEHOLDER_TOKENS} tokens · Get more
+                </Link>
+              </div>
               <div className="flex items-end gap-2">
                 <div className="relative flex flex-1 rounded-xl bg-neutral-900">
                 {coloredInput && (
