@@ -707,6 +707,11 @@ export default function AdventurePage() {
             setShowCompanionLevels(true);
           }}
           onPortrait={(u) => setCampaign((c) => (c ? { ...c, ...u } : c))}
+          onUseAttack={(attack) => {
+            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I use ${attack}.`);
+            setShowSheet(false);
+            setTab("adventure");
+          }}
           onCompanionCast={(who, spell) => {
             setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${who} casts ${spell}.`);
             setShowSheet(false);

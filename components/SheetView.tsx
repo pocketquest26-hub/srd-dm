@@ -56,11 +56,14 @@ export default function SheetView({
   sheet,
   onCast,
   onUseResource,
+  onUseAttack,
 }: {
   sheet: PlaySheet;
   onCast?: (spell: string) => void;
   /** Dragons only: tap to use (-1 back) one use of a counter. */
   onUseResource?: (id: string, delta: number) => void;
+  /** Dragons only: tap Use to put this attack into the adventure's text box. */
+  onUseAttack?: (attackName: string) => void;
 }) {
   const cls = CLASSES[sheet.classId];
   const bg = BACKGROUNDS[sheet.backgroundId];
@@ -193,10 +196,21 @@ export default function SheetView({
       <Panel title="Weapons and damage">
         <ul className="space-y-1 text-sm text-neutral-300">
           {sheet.attacks.map((a) => (
-            <li key={a.name}>
-              {a.name}: {a.attackBonusOrSaveDC} to hit, {a.damage} {a.damageType}
-              {a.mastery ? ` / Mastery: ${a.mastery}` : ""}
-              {a.notes ? ` / ${a.notes}` : ""}
+            <li key={a.name} className="flex items-start gap-2">
+              <span className="min-w-0 flex-1">
+                {a.name}: {a.attackBonusOrSaveDC} to hit, {a.damage} {a.damageType}
+                {a.mastery ? ` / Mastery: ${a.mastery}` : ""}
+                {a.notes ? ` / ${a.notes}` : ""}
+              </span>
+              {sheet.dragon && onUseAttack && (
+                <button
+                  type="button"
+                  onClick={() => onUseAttack(a.name)}
+                  className="shrink-0 rounded-lg bg-amber-600 px-3 py-0.5 text-sm font-semibold text-neutral-950"
+                >
+                  Use
+                </button>
+              )}
             </li>
           ))}
         </ul>
