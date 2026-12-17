@@ -632,7 +632,7 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
     armorTraining: { light: false, medium: false, heavy: false, shields: false },
     weaponProficiencies: [],
     toolProficiencies: [],
-    languages: ["Common", "Draconic"],
+    languages: d.age >= 2 ? ["Common", "Draconic"] : ["Draconic"],
     attunedItems: d.ledger.filter((i) => i.status === "attuned" && i.magic).map((i) => i.name),
     xp: Math.max(sheet.xp ?? 0, 0),
   };
@@ -925,6 +925,7 @@ export function dragonResourceDefs(d: DragonState): { id: string; name: string; 
 export function dragonRulesForDm(): string {
   return [
     "TRUE DRAGON HERO. The hero is a dragon (no class), not a humanoid. Their sheet's dragon field is the game's record: age, level, perks, and the hoard ledger. Play the world around a dragon: size matters, people react to a dragon, doors and roads were built for humanoids, and the dragon cannot wear armor or wield weapons. Rend, breath, spells and legendary actions are on the sheet. Follow the sheet's numbers exactly.",
+    "DRAGON LANGUAGES. A Hatchling or Baby Dragon knows only Draconic and cannot speak or understand Common; it learns Common as an Adolescent. Check the sheet's languages. Before then it cannot hold a conversation in Common (it may pick up gestures, tone and a few words by guesswork, never full sentences), and people who speak only Common cannot understand it.",
     "DRAGON COUNTERS. The sheet's Class resources list tracks the Breath Weapon (one use), once-a-day spells and Legendary Resistance. Report each use in resources_used with the exact name. Breath recharge: when the breath is spent, at the start of each of the dragon's turns in combat roll a d6 with a roll token; on a 5 or 6, report resources_used for the Breath Weapon with count -1 to recharge it. A Short or Long Rest also restores it (the game does that when you set rest_taken). A spent breath cannot be used until it recharges.",
     "HOARD LEDGER. The hoard is everything the dragon has placed in its lair or a cache. Every time treasure is found or placed, report it in dragon_changes.hoard (action add with value_gp, where 'main' or a cache name or 'carried', magic_permanent true for a permanent magic item). Values: coins face value; gems, art and trinkets the value you set when found (never changed afterward); weapons, armor, tools and goods the SRD price; magic items by rarity: common 100, uncommon 500, rare 5,000, very rare 50,000, legendary 250,000 gp. Carried treasure does not count. Gold the dragon puts in the lair must also be taken out of its coins with coin_changes. Stolen items get action update status 'stolen'; recovered ones 'recovered'. The game recomputes the Hoard Bonus.",
     "ATTUNEMENT. Every permanent magic item in the hoard uses an attunement slot, whether or not the SRD says it needs attunement, except consumables, and items that need a humanoid hand (only usable if the dragon has a way to use hands, or with a check you decide). Attuning takes a short rest in the hoard room. Report attuned items with status 'attuned'. If an attuned item is stolen, its magic stops at once and the dragon knows immediately from any distance.",
