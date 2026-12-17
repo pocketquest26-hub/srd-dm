@@ -139,3 +139,21 @@ export function auditRoundOrder(text: string, roundOrder: unknown, allyNames: st
   }
   return problems.length ? [`${problems.join(" ")} ${fix}`] : [];
 }
+
+/** Flags a turn whose narration says items or coins were taken but whose report recorded none. */
+export function auditLootRecorded(text: string, report: unknown): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const verbs = "take|takes|took|pocket|pockets|pocketed|pick up|picks up|picked up|gather|gathers|gathered|collect|collects|collected|claim|claims|claimed|loot|loots|looted|strip|strips|stripped|pull|pulls|pulled|add|adds|added|tuck|tucks|tucked|stow|stows|stowed|slip|slips|slipped|keep|keeps|kept";
+  const nouns = "coins?|gold|silver|copper|sword|dagger|crossbow|bolts|arrows|armor|jerkin|key|letter|potion|ring|amulet|scroll|purse|pouch|map|kit|rope|weapons?|gear|loot|bow|shield|torch|tools?";
+  const acquired = new RegExp(`\\b(you|mara)\\b[^.\\n]{0,40}\\b(${verbs})\\b[^.\\n]{0,70}\\b(${nouns})\\b|\\b(to|into|in|inside) (your|the) (pack|purse|satchel|bag|pouches|inventory)\\b`, "i");
+  if (!acquired.test(prose)) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  const pc = r.party_changes && typeof r.party_changes === "object" ? (r.party_changes as Record<string, unknown>) : {};
+  const hasList = (v: unknown) => Array.isArray(v) && v.length > 0;
+  const coins = cc.coin_changes && typeof cc.coin_changes === "object" ? Object.values(cc.coin_changes as Record<string, unknown>).some((n) => Number(n) !== 0) : false;
+  if (hasList(cc.equipment_changes) || coins || hasList(pc.gear) || hasList(pc.recruit)) return [];
+  return [
+    "The narration says items or coins were taken, found or looted, but nothing was recorded. Call report_turn again with the SAME rolls and record it now: character_changes.equipment_changes (add each item with SRD names and quantities) and character_changes.coin_changes for coins, or party_changes.gear for a companion. If nothing was really acquired, rewrite the narration so it does not say so.",
+  ];
+}
