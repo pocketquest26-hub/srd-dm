@@ -589,15 +589,6 @@ export default function AdventurePage() {
                   {sendError}
                 </p>
               )}
-              <div className="mb-1.5 flex justify-end">
-                <Link
-                  href="/tokens"
-                  className="rounded-full border border-neutral-700 bg-neutral-900 px-3 py-1 text-xs font-semibold text-amber-200"
-                  aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
-                >
-                  {PLACEHOLDER_TOKENS} tokens · Get more
-                </Link>
-              </div>
               <div className="flex items-end gap-2">
                 <div className="relative flex flex-1 rounded-xl bg-neutral-900">
                 {coloredInput && (
@@ -620,21 +611,30 @@ export default function AdventurePage() {
                     if (mirrorRef.current) mirrorRef.current.scrollTop = e.currentTarget.scrollTop;
                   }}
                   onChange={(e) => setInput(e.target.value)}
-                  rows={2}
+                  rows={4}
                   maxLength={1500}
                   disabled={sending || openingLoading}
                   placeholder="What do you do?"
                   className={`w-full flex-1 resize-none rounded-xl border border-neutral-700 bg-transparent p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60 ${coloredInput ? "text-transparent caret-neutral-100" : ""}`}
                 />
                 </div>
-                <button
-                  type="button"
-                  onClick={send}
-                  disabled={sending || openingLoading || input.trim().length === 0}
-                  className="rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
-                >
-                  Send
-                </button>
+                <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+                  <Link
+                    href="/tokens"
+                    className="rounded-full border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold text-amber-200"
+                    aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
+                  >
+                    {PLACEHOLDER_TOKENS} tokens
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={send}
+                    disabled={sending || openingLoading || input.trim().length === 0}
+                    className="rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
+                  >
+                    Send
+                  </button>
+                </div>
               </div>
             </div>
           </section>
