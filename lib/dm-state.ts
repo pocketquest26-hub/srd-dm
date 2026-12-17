@@ -630,6 +630,18 @@ export function applyTurn(
 
   if (finalSheet.dragon) {
     // The dragon's hoard ledger and brumation, then every number rebuilt from age, perks and hoard.
+    // Every day of story time counts toward growing older, adventuring or brumating.
+    if (finalSheet.dragon) {
+      const carry = (finalSheet.dragon.ageCarryMinutes ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240;
+      finalSheet = {
+        ...finalSheet,
+        dragon: {
+          ...finalSheet.dragon,
+          brumatedDays: finalSheet.dragon.brumatedDays + Math.floor(carry / 1440),
+          ageCarryMinutes: carry % 1440,
+        },
+      };
+    }
     finalSheet = applyDragon(applyDragonChanges(finalSheet, report.dragon_changes));
   }
 
