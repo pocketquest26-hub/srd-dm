@@ -76,3 +76,15 @@ export function auditAttacks(text: string, playerAc: number | null): string[] {
   });
   return problems;
 }
+
+/** Flags narration that calls the player's character by name instead of "you" (dialogue is ignored). */
+export function auditPointOfView(text: string, characterName: string | null | undefined): string[] {
+  const name = (characterName ?? "").trim();
+  if (name.length < 3) return [];
+  const outsideQuotes = text.replace(/"[^"]*"/g, " ").replace(/\u201c[^\u201d]*\u201d/g, " ");
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!new RegExp(`\\b${escaped}\\b`, "i").test(outsideQuotes)) return [];
+  return [
+    `The narration calls the player's character "${name}" (or he/she) instead of "you". Rewrite so the player's character is always "you" and "your"; the name appears only inside other characters' spoken dialogue.`,
+  ];
+}
