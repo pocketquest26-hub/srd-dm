@@ -1,5 +1,6 @@
 "use client";
 
+import ClassJourney from "@/components/ClassJourney";
 import { describeGear, gearOptions } from "@/lib/class-gear";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -950,6 +951,12 @@ function ClassStep({ state, patch }: StepProps) {
               ))}
             </div>
           </Panel>
+        </div>
+      )}
+
+      {state.classId && (
+        <div className="mt-6">
+          <ClassJourney classId={state.classId} />
         </div>
       )}
 

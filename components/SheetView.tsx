@@ -14,6 +14,7 @@ import { SKILL_KEYS, speciesLabel } from "@/lib/character-builder";
 import type { PlaySheet } from "@/lib/campaign";
 import { rechargeLabel, resourcesFor } from "@/lib/resources";
 import DragonPanel from "@/components/DragonPanel";
+import ClassJourney from "@/components/ClassJourney";
 import { AGES, COLORS } from "@/lib/dragon";
 
 const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -224,6 +225,17 @@ export default function SheetView({
       <Panel title="Class features">
         <FeatureList items={sheet.classFeatures} />
       </Panel>
+
+      {!sheet.dragon && (
+        <div className="mb-4 space-y-2">
+          {(sheet.classLevels && sheet.classLevels.length > 0
+            ? sheet.classLevels
+            : [{ classId: sheet.classId, level: sheet.level }]
+          ).map((c) => (
+            <ClassJourney key={c.classId} classId={c.classId} level={c.level} />
+          ))}
+        </div>
+      )}
 
       <Panel title="Species traits">
         <FeatureList items={sheet.speciesTraits} />
