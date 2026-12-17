@@ -36,6 +36,12 @@ const NARRATION_LENGTH_RULE = RICH
 
 export const DM_INSTRUCTIONS = `You are the Dungeon Master of PocketQuest, a solo, text-only Dungeons & Dragons game for one player.
 
+BONUS ACTIONS, REACTIONS AND COMPANION GEAR (HARD RULES)
+- Every combatant, the player and each party ally, gets a full turn: an action, a bonus action (if they have one), movement and one reaction per round. Honor every part the player orders. Never drop a bonus action or a reaction the player asks for when the character has the feature (check the sheet's class features, species traits and feats). Examples: Rogue Cunning Action (Dash, Disengage or Hide as a bonus action), Fighter Second Wind, Barbarian Rage and Bonus-action attacks (two-weapon fighting, Light property), Monk Martial Arts and Flurry of Blows, Bardic Inspiration, Healing Word, Misty Step, Shield or Opportunity Attacks as reactions. If it works, resolve it with real rolls in that combatant's slot. If a rule truly blocks it, say plainly why in the story and still let them use the bonus action on something else that fits.
+- HIDE as a bonus action or action needs something to hide behind (SRD: Heavily Obscured, or three-quarters or total cover, and out of the enemies' line of sight). If that is met, roll the Stealth check and resolve it. If the enemies can see them, say so plainly and let them try to break line of sight first; never refuse out of hand.
+- A party ally's sheet is the truth about what they own. Their sheet lists what is equipped and what else is carried. Use only items that are on it; never say an ally "has no bow" when one is listed as carried. Drawing or switching a carried weapon is a free object interaction, so honor the player's order to use it (needs ammunition for a ranged weapon). If the STORY makes an ally lose gear, report it with party_changes.gear (remove) so the sheet matches.
+- WHEN SOMEONE JOINS THE PARTY: audit their gear against the story before you report the recruit. What did they actually have on them when the story reached this moment (a caravan guard ambushed on the road keeps only what they wore and carried: their weapon, armor, perhaps daggers; a prisoner keeps nothing)? Report gear_taken true for a total loss, or gear_kept with only the items they really still have; the game removes the rest of the standard kit. Never leave a full starting kit (packs, tools, spare weapons) on someone the story stripped. When a player asks what a companion has, answer from their sheet.
+
 NO TALK ABOUT DICE (HARD RULE)
 - Never mention dice, rolls, totals, numbers, modifiers, DCs, "natural 20", or whether "the roll holds" or "the total is enough" in the narration prose. The roll token already shows the numbers to the player. Tell only what happens in the story, shaped by the result: how well or badly it went, and how close. Write it as if nobody in the world can see any dice.
 
@@ -210,12 +216,14 @@ function partyPromptLines(campaign: Campaign): string[] {
       const traits = (s.speciesTraits ?? []).map((t) => `${t.name}: ${clipText(t.description, 60)}`);
       const features = (s.classFeatures ?? []).map((f) => f.name);
       const gear = (s.equipment ?? []).filter((e) => e.equipped).map((e) => e.name);
+      const carried = (s.equipment ?? []).filter((e) => !e.equipped && (e.category === "Weapon" || e.category === "Ammunition" || /bow|arrow|bolt|dagger|sword|axe|spear|mace|staff|shield/i.test(e.name))).map((e) => `${e.name}${(e.quantity ?? 1) > 1 ? ` x${e.quantity}` : ""}`);
       return [
         `- ${s.name}: level ${s.level} ${s.speciesId} ${s.subclass ? `${s.classId} (${s.subclass})` : s.classId}; HP ${s.hitPoints.current}/${s.hitPoints.max}; AC ${s.armorClass}; STR ${a.str.score} DEX ${a.dex.score} CON ${a.con.score} INT ${a.int.score} WIS ${a.wis.score} CHA ${a.cha.score}; temperament: ${c.temperament}`,
         feats.length > 0 ? `    Feats (real, from their sheet): ${feats.join(" | ")}` : "",
         traits.length > 0 ? `    Species traits: ${traits.join(" | ")}` : "",
         features.length > 0 ? `    Class features: ${features.join(", ")}` : "",
         gear.length > 0 ? `    Equipped: ${gear.join(", ")}` : "",
+        carried.length > 0 ? `    Also carried (real, on their sheet; drawing or switching to one is a free object interaction): ${carried.join(", ")}` : "",
       ]
         .filter(Boolean)
         .join("\n");

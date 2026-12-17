@@ -443,6 +443,22 @@ function applyParty(
       notices.push(`${name} could not be turned into a character sheet.`);
       continue;
     }
+    // Gear audit: the story decided what this recruit still carries; the rest of the standard kit is gone.
+    const keepList = stringList(raw.gear_kept, 60).map((k) => k.toLowerCase());
+    if (keepList.length > 0 && !built.heldGear) {
+      const before = built.sheet.equipment;
+      const kept = before.filter(
+        (e) => /clothes|robe|costume/i.test(e.name) || keepList.some((k) => e.name.toLowerCase().includes(k) || k.includes(e.name.toLowerCase())),
+      );
+      const lost = before.filter((e) => !kept.includes(e));
+      if (lost.length > 0) {
+        built.sheet = refitCompanion({ ...built.sheet, equipment: kept }, before);
+        gearNotes.push({
+          title: `${built.sheet.name}'s lost gear`,
+          details: `${built.sheet.name} joined with only: ${kept.map((e) => e.name).slice(0, 10).join(", ")}. Not with them: ${lost.map((e) => e.name).slice(0, 12).join(", ")}.`.slice(0, 600),
+        });
+      }
+    }
     companions.push(built);
     if (built.heldGear) {
       const kit = built.heldGear.equipment.map((e) => e.name).slice(0, 12).join(", ");

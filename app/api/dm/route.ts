@@ -235,6 +235,7 @@ const TOOLS: Anthropic.Tool[] = [
                   backstory: { type: "string" },
                   appearance: { type: "string" },
                   gear_taken: { type: "boolean", description: "TRUE when the recruit was a captive, prisoner, slave, or was otherwise stripped of their belongings. They then join with no weapons, armor, shield, kit or coin." },
+                  gear_kept: { type: "array", items: { type: "string" }, description: "GEAR AUDIT: for a recruit who still has SOME of their belongings, list ONLY the items they would plausibly still have from the story (for example a caravan guard hit in an ambush: Shortsword, Leather Armor, Dagger). Everything else in the standard kit is removed from their sheet. Use this whenever the story says part of their gear was lost, burned, stolen or left behind. Omit it only when they truly carry their full kit." },
                   gear_location: { type: "string", description: "With gear_taken: where their gear most likely is, in a few words, from the story (for example: stacked in the store behind the tower, on the gate guard's belt, in the raiders' camp)." },
                 },
                 required: ["name", "species", "class", "gender", "temperament"],
