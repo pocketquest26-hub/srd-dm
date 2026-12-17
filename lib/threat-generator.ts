@@ -407,7 +407,6 @@ const VARIANTS: VariantDef[] = [
     weight: 6,
     label: "A territorial dragon",
     make: () => {
-      const color = pick(["red", "blue", "black", "green", "white"]);
       const name = pick(["", "", firstName()]);
       const lair = pick([
         { l: "a smoking mountain", c: "red" },

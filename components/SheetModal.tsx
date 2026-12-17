@@ -28,7 +28,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
   const recreatedToday = campaign.portrait_recreated_on === utcDay();
 
   /** Tap to use (or give back) one use of a dragon counter. Saved to the character sheet right away. */
-  async function useResource(id: string, delta: number) {
+  async function spendResource(id: string, delta: number) {
     const sheet = campaign.character_sheet;
     const res = resourcesFor(sheet).find((r) => r.id === id);
     if (!res) return;
@@ -189,7 +189,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
                 Companions can level up
               </button>
             )}
-            <SheetView sheet={sheet} onUseResource={selected ? undefined : (id, delta) => void useResource(id, delta)} onCast={selected ? (spell) => onCompanionCast(selected.sheet.name, spell) : undefined} />
+            <SheetView sheet={sheet} onUseResource={selected ? undefined : (id, delta) => void spendResource(id, delta)} onCast={selected ? (spell) => onCompanionCast(selected.sheet.name, spell) : undefined} />
           </>
         )}
       </div>
