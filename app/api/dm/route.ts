@@ -1090,7 +1090,7 @@ export async function POST(request: Request) {
     if (cc.rest_taken !== "short" && cc.rest_taken !== "long") {
       const wantsLong = /\blong rest\b/i.test(playerText);
       const wantsShort = /\bshort rest\b/i.test(playerText);
-      const kind = wantsLong && mins >= 420 ? "long" : wantsShort && mins >= 60 ? "short" : null;
+      const kind = wantsLong && mins >= 420 ? "long" : wantsShort ? "short" : null;
       if (kind) toApply = { ...rep, character_changes: { ...cc, rest_taken: kind } };
     }
   }
