@@ -559,53 +559,10 @@ export default function AdventurePage() {
                 ) : (
                   <div key={m.id} ref={m.id === lastDmId ? lastDmRef : undefined} className="scroll-mt-2">
                     <DmBubble message={m} />
-                    {m.id === lastDmId && campaign.notes.undo && (campaign.notes.undo.tries ?? 0) < 2 && !sending && (
-                      <div className="mt-1">
-                        {!redoOpen ? (
-                          <button
-                            type="button"
-                            onClick={() => setRedoOpen(true)}
-                            className="text-xs text-neutral-500 underline decoration-dotted underline-offset-2 hover:text-neutral-300"
-                          >
-                            Report a mistake in this turn
-                          </button>
-                        ) : (
-                          <div className="rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-sm">
-                            <p className="mb-2 text-xs text-neutral-400">
-                              What was wrong? The game checks it against the story so far, your character, and the SRD rules. If it is a real mistake, the turn is played again from scratch. Disliking a result or a roll does not count.
-                            </p>
-                            <textarea
-                              value={redoReason}
-                              onChange={(e) => setRedoReason(e.target.value)}
-                              rows={3}
-                              maxLength={600}
-                              placeholder="For example: Dell was already stabilized, but the narration healed him."
-                              className="w-full resize-none rounded-lg border border-neutral-700 bg-transparent p-2 text-base outline-none focus:border-amber-400"
-                            />
-                            {redoError && <p className="mt-2 text-xs text-red-300">{redoError}</p>}
-                            <div className="mt-2 flex gap-2">
-                              <button
-                                type="button"
-                                onClick={redoTurn}
-                                disabled={redoReason.trim().length < 8}
-                                className="rounded-lg bg-amber-400 px-3 py-1.5 text-sm font-bold text-neutral-950 disabled:opacity-40"
-                              >
-                                Check and redo
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRedoOpen(false);
-                                  setRedoError(null);
-                                }}
-                                className="rounded-lg border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                    {m.id === lastDmId && !sending && (
+                      <p className="mt-1 text-xs text-neutral-500">
+                        If you think the DM made a mistake or error, let it know by telling it out of character, in parentheses: (OOC: ...)
+                      </p>
                     )}
                   </div>
                 ),
