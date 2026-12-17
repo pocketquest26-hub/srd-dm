@@ -36,6 +36,10 @@ export default function About() {
         <Link href="/terms" className="underline">
           Read the User Agreement
         </Link>
+        {" · "}
+        <Link href="/privacy" className="underline">
+          Privacy Policy
+        </Link>
       </p>
 
       <Link href="/" className="text-sm text-amber-200 underline">

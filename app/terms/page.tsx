@@ -52,13 +52,61 @@ const sections: { title: string; body: string[] }[] = [
     ],
   },
   {
-    title: "8. Supporting the project",
+    title: "8. Donations",
     body: [
-      "Supporting PocketQuest with money is optional and is a voluntary gift to help cover its costs. It is not a purchase, it does not give you any ownership of or rights in the game, its characters, or its stories, and it is not tax-deductible. Payments are handled by a third-party service under its own terms.",
+      "Donations to PocketQuest are a voluntary gift to help cover its costs. A donation is a gift, not a purchase. It does not give you any ownership of or rights in the game, its characters, or its stories, and it is not tax-deductible. Payments are handled by a third-party service under its own terms.",
     ],
   },
   {
-    title: "9. Changes",
+    title: "9. Tokens and purchases (all sales are final)",
+    body: [
+      "Some features of PocketQuest use tokens. You may get tokens for free (for example when you sign up or by watching an ad) or buy them. Tokens are very inexpensive, so every token purchase is final. Tokens and token packs cannot be refunded, returned, exchanged, or turned into cash.",
+      "Tokens have no cash value, belong to your account only, and cannot be sold, traded, or transferred to anyone else. If your account is closed for breaking these rules, any tokens on it are lost. If you delete your own account, any tokens on it are deleted with it.",
+      "Prices, pack sizes, and how many tokens a feature costs can change. A change does not affect tokens you already have. Payments are handled by a third-party payment service under its own terms, and PocketQuest does not see or store your card number.",
+      "Token purchases and subscriptions may not be available yet. These terms apply once they are. Nothing in this agreement takes away any right you have under the law that cannot be waived.",
+    ],
+  },
+  {
+    title: "10. Subscriptions, billing, and cancellation",
+    body: [
+      "A subscription renews every month on the same day of the month that you first subscribed. If your renewal day does not exist in a month (for example, you subscribed on the 31st and the month has 30 days, or you subscribed on the 29th, 30th, or 31st and the month is February), it renews on the last day of that month.",
+      "Your subscription tokens are added to your account on each renewal day, when the month's charge is made.",
+      "You can cancel at any time before your next renewal day, and you will not be charged again. If you cancel on or after your renewal day, or you miss it, you will still be billed for that month, and your subscription simply ends and does not renew the next month. Because all sales are final, a month already billed is not refunded.",
+      "If a payment fails, we may pause or end your subscription. We may change subscription prices and token amounts with notice before your next renewal. Payments are handled by a third-party payment service under its own terms.",
+    ],
+  },
+  {
+    title: "11. Ads",
+    body: [
+      "PocketQuest may show ads, or offer ads you can choose to watch in exchange for free tokens. Watching an ad is always optional. Ads are provided by third-party advertising companies, which may collect information from your device (such as your device or advertising ID, IP address, and which ads you view) under their own policies. PocketQuest does not control the ads and does not endorse the products they promote. See the Privacy Policy for more.",
+    ],
+  },
+  {
+    title: "12. Age",
+    body: [
+      "You must be at least 13 years old to use PocketQuest. If you are under 18, you need a parent or guardian's permission, and only an adult may buy tokens or a subscription.",
+    ],
+  },
+  {
+    title: "13. Deleting your account",
+    body: [
+      "You can delete your account at any time from the account area on the home page, using the \"Delete your account\" link while signed in. Deleting your account permanently removes your login, characters, campaigns, and game history, and it cannot be undone. Anything you have already given us a license to use under section 3 (such as stories already created) does not have to be removed from material the Owner has already published or used.",
+    ],
+  },
+  {
+    title: "14. Governing law",
+    body: [
+      "This agreement is governed by the laws of the State of North Carolina, USA, without regard to its conflict-of-law rules. Any dispute about it or about PocketQuest will be brought in the state or federal courts located in North Carolina, and you agree to those courts.",
+    ],
+  },
+  {
+    title: "15. Contact",
+    body: [
+      "A support email address is coming soon and will be listed here. Use it for questions, account help, and copyright or other takedown requests.",
+    ],
+  },
+  {
+    title: "16. Changes",
     body: [
       "This agreement may be updated. Continuing to use PocketQuest after an update means you accept the new version.",
     ],
@@ -83,6 +131,11 @@ export default function Terms() {
           ))}
         </section>
       ))}
+      <p className="mb-4 text-sm text-neutral-300">
+        <Link href="/privacy" className="underline">
+          Read the Privacy Policy
+        </Link>
+      </p>
       <Link href="/" className="text-sm text-amber-200 underline">
         Back to PocketQuest
       </Link>

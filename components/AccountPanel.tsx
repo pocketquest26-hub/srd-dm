@@ -23,6 +23,32 @@ export default function AccountPanel() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
+
+  /** Deletes the signed-in account and everything in it, then returns to the home page. */
+  async function deleteAccount() {
+    setBusy(true);
+    setError(null);
+    try {
+      const supabase = createClient();
+      const { data } = await supabase.auth.getUser();
+      const uid = data.user?.id;
+      if (!uid) throw new Error("You are not signed in.");
+      // Portrait pictures live in storage under the player's own folder; remove them first.
+      const { data: files } = await supabase.storage.from("portraits").list(uid, { limit: 1000 });
+      if (files && files.length > 0) {
+        await supabase.storage.from("portraits").remove(files.map((f) => `${uid}/${f.name}`));
+      }
+      const { error: e } = await supabase.rpc("delete_my_account");
+      if (e) throw e;
+      await supabase.auth.signOut();
+      window.location.href = "/?deleted=1";
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete the account.");
+      setBusy(false);
+    }
+  }
 
   async function refresh() {
     try {
@@ -138,6 +164,50 @@ export default function AccountPanel() {
         <p className="text-center text-xs text-neutral-400">
           Signed in as {email}. You stay signed in on this device until you log out.
         </p>
+        {!deleting ? (
+          <p className="text-center text-xs">
+            <button type="button" onClick={() => setDeleting(true)} className="text-neutral-500 underline">
+              Delete your account
+            </button>
+          </p>
+        ) : (
+          <div className="mx-auto mt-2 w-full max-w-sm rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-left text-xs text-red-100">
+            <p className="mb-2 font-semibold">Delete your account forever?</p>
+            <p className="mb-2">
+              This permanently deletes your login, all your characters, campaigns and game history. It cannot be undone, and any tokens on the
+              account are lost. Type DELETE to confirm.
+            </p>
+            <input
+              value={deleteText}
+              onChange={(e) => setDeleteText(e.target.value)}
+              placeholder="DELETE"
+              className="mb-2 w-full rounded-lg border border-neutral-700 bg-neutral-900 p-2 text-sm text-neutral-100"
+            />
+            {error && <p className="mb-2 text-red-300">{error}</p>}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={busy || deleteText.trim() !== "DELETE"}
+                onClick={deleteAccount}
+                className="flex-1 rounded-lg bg-red-500 px-3 py-2 font-semibold text-white disabled:opacity-40"
+              >
+                {busy ? "Deleting..." : "Delete my account"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDeleting(false);
+                  setDeleteText("");
+                  setError(null);
+                }}
+                className="flex-1 rounded-lg border border-neutral-600 px-3 py-2 text-neutral-200"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         <div className="fixed inset-x-0 bottom-0 flex justify-center border-t border-neutral-800 bg-neutral-950/95 p-3">
           <button
             type="button"

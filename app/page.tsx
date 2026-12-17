@@ -54,6 +54,14 @@ export default function Home() {
       <Link href="/about" className="text-xs text-neutral-500 underline">
         About and Legal (SRD 5.2.1 attribution)
       </Link>
+      <div className="flex gap-4 text-xs text-neutral-500">
+        <Link href="/terms" className="underline">
+          User Agreement
+        </Link>
+        <Link href="/privacy" className="underline">
+          Privacy Policy
+        </Link>
+      </div>
     </main>
   );
 }
