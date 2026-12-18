@@ -17,7 +17,7 @@ const sections: { title: string; body: string[] }[] = [
       "Account information: your email address and a password. Your password is handled by our login provider and stored in a scrambled (hashed) form. We cannot read it. If you play as a guest, we create an account without an email, tied to the browser you are using.",
       "Game information: your characters, campaigns, the messages you type, the stories the Dungeon Master writes, and portraits made for your characters.",
       "Purchase information (when payments launch): what you bought and when. Card details are entered with our payment provider and are never seen or stored by PocketQuest.",
-      "Technical information: your IP address, device and browser type, and basic logs of requests and errors, collected by our hosting provider so the service works and stays secure.",
+      "Technical information: your IP address, device and browser type, and basic logs of requests and errors, collected by our hosting provider so the service works and stays secure. We also use privacy-friendly visit counting (page views and visitor totals, without cookies or tracking you across other sites) to see how the site is used.",
       "Cookies and similar storage: we use your browser's storage to keep you signed in and to remember small settings. We do not use cookies for tracking you across other sites. Ads, when they launch, may add their own (see section 5).",
     ],
   },
