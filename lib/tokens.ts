@@ -30,6 +30,7 @@ export const PLANS: Plan[] = [
   { key: "plan_100", tokens: 500, price: "$2.99" },
   { key: "plan_250", tokens: 1250, price: "$4.99" },
   { key: "plan_600", tokens: 3000, price: "$9.99" },
+  { key: "plan_7000", tokens: 7000, price: "$19.99" },
 ];
 
 export const DRAGON_ADDON = { key: "dragon_addon", price: "$1.99" };

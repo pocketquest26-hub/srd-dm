@@ -205,7 +205,7 @@ export default function TokensPanel() {
                 <label key={p.key} className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-3 text-sm ${planKey === p.key ? "border-amber-400 bg-amber-400/10" : "border-neutral-700"}`}>
                   <span className="flex items-center gap-2">
                     <input type="radio" name="plan" checked={planKey === p.key} onChange={() => setPlanKey(p.key)} />
-                    <span>{p.tokens} tokens a month</span>
+                    <span>{p.tokens.toLocaleString("en-US")} tokens a month</span>
                   </span>
                   <span className="font-semibold text-amber-100">{p.price}/mo</span>
                 </label>
@@ -240,7 +240,7 @@ export default function TokensPanel() {
           <div className="mt-3 grid grid-cols-2 gap-2">
             {PACKS.map((p) => (
               <button key={p.key} type="button" disabled={busy || info?.guest} onClick={() => checkout(p.key)} className="rounded-xl border border-neutral-600 px-2 py-3 text-sm font-semibold text-neutral-100 hover:border-amber-400 disabled:opacity-40">
-                <span className="block text-base">{p.tokens} tokens</span>
+                <span className="block text-base">{p.tokens.toLocaleString("en-US")} tokens</span>
                 <span className="text-amber-200">{p.price}</span>
               </button>
             ))}
@@ -249,7 +249,7 @@ export default function TokensPanel() {
           <div className="mt-3 grid grid-cols-2 gap-2">
             {PACKS.map((p) => (
               <button key={p.key} type="button" disabled className="rounded-xl border border-neutral-700 px-2 py-3 text-sm font-semibold text-neutral-500">
-                {p.tokens} tokens, {p.price}
+                {p.tokens.toLocaleString("en-US")} tokens, {p.price}
               </button>
             ))}
           </div>
