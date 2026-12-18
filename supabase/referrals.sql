@@ -84,7 +84,7 @@ declare
   acc public.token_accounts%rowtype;
   em text;
   h text;
-  free integer := 50;
+  free integer := 100;
   tries integer := 0;
 begin
   if uid is null then raise exception 'not signed in'; end if;

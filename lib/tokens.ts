@@ -1,5 +1,5 @@
 /** Shown when the token system is switched off (the balance is a placeholder). */
-export const PLACEHOLDER_TOKENS = 50;
+export const PLACEHOLDER_TOKENS = 100;
 
 /** One DM turn costs this many tokens. */
 export const TOKENS_PER_TURN = 1;
@@ -54,6 +54,9 @@ export interface TokenInfo {
 
 /** Tokens each side gets when a friend joins through a share link (the database function holds the real number). */
 export const REFERRAL_TOKENS = 20;
+
+/** Extra tokens (percent) on a player's very first token pack. */
+export const FIRST_PURCHASE_BONUS_PERCENT = 20;
 export const REFERRAL_MAX_FRIENDS = 10;
 
 export function tokensEnforced(): boolean {

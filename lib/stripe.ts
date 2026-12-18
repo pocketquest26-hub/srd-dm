@@ -1,6 +1,7 @@
 // A small Stripe helper that talks to Stripe's web API directly (no extra package needed).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { FIRST_PURCHASE_BONUS_PERCENT } from "@/lib/tokens";
 
 const API = "https://api.stripe.com/v1";
 
@@ -124,9 +125,24 @@ export async function fulfillSession(session: Obj): Promise<{ ok: boolean; messa
     if (text(session, "payment_status") !== "paid") return { ok: false, message: "The payment is not complete yet." };
     const tokens = Number(text(meta, "tokens"));
     if (!Number.isFinite(tokens) || tokens <= 0) return { ok: false, message: "Unknown token pack." };
-    const { error } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "purchase", p_ref: text(session, "id") });
+    const sessionId = text(session, "id");
+    // First-ever pack: check before this purchase is written to the ledger.
+    const { count: earlier } = await admin
+      .from("token_ledger")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("reason", "purchase");
+    const { error } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "purchase", p_ref: sessionId });
     if (error) return { ok: false, message: error.message };
-    return { ok: true, message: `${tokens} tokens added.` };
+    let bonus = 0;
+    if ((earlier ?? 0) === 0) {
+      bonus = Math.floor((tokens * FIRST_PURCHASE_BONUS_PERCENT) / 100);
+      if (bonus > 0) {
+        const { error: bonusErr } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: bonus, p_reason: "first_purchase_bonus", p_ref: sessionId });
+        if (bonusErr) bonus = 0;
+      }
+    }
+    return { ok: true, message: bonus > 0 ? `${tokens} tokens added, plus a ${bonus} token first-purchase bonus.` : `${tokens} tokens added.` };
   }
 
   if (mode === "subscription") {

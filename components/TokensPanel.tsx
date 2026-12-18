@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, REFERRAL_MAX_FRIENDS, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -233,7 +233,7 @@ export default function TokensPanel() {
           <h2 className="text-lg font-semibold text-amber-100">Buy tokens</h2>
           {!live && <Soon />}
         </div>
-        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.</p>
+        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.{live ? ` Your first pack comes with ${FIRST_PURCHASE_BONUS_PERCENT}% bonus tokens.` : ""}</p>
         {live ? (
           <div className="mt-3 grid grid-cols-2 gap-2">
             {PACKS.map((p) => (

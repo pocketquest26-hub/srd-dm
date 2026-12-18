@@ -36,7 +36,7 @@ create policy "read own token account" on public.token_accounts for select using
 drop policy if exists "read own token ledger" on public.token_ledger;
 create policy "read own token ledger" on public.token_ledger for select using (auth.uid() = user_id);
 
--- Makes the signed-in player's account (50 free tokens, once) and returns their status.
+-- Makes the signed-in player's account (100 free tokens, once) and returns their status.
 create or replace function public.token_status()
 returns json
 language plpgsql
@@ -48,9 +48,9 @@ declare
   acc public.token_accounts%rowtype;
 begin
   if uid is null then raise exception 'not signed in'; end if;
-  insert into public.token_accounts (user_id, balance) values (uid, 50) on conflict (user_id) do nothing;
+  insert into public.token_accounts (user_id, balance) values (uid, 100) on conflict (user_id) do nothing;
   if found then
-    insert into public.token_ledger (user_id, delta, balance_after, reason, ref) values (uid, 50, 50, 'signup_free', uid::text);
+    insert into public.token_ledger (user_id, delta, balance_after, reason, ref) values (uid, 100, 100, 'signup_free', uid::text);
   end if;
   select * into acc from public.token_accounts where user_id = uid;
   return json_build_object(
@@ -104,9 +104,9 @@ declare
   newbal integer;
 begin
   if p_amount <= 0 or p_amount > 100000 then raise exception 'bad amount'; end if;
-  insert into public.token_accounts (user_id, balance) values (p_user, 50) on conflict (user_id) do nothing;
+  insert into public.token_accounts (user_id, balance) values (p_user, 100) on conflict (user_id) do nothing;
   if found then
-    insert into public.token_ledger (user_id, delta, balance_after, reason, ref) values (p_user, 50, 50, 'signup_free', p_user::text);
+    insert into public.token_ledger (user_id, delta, balance_after, reason, ref) values (p_user, 100, 100, 'signup_free', p_user::text);
   end if;
   if p_ref is not null and exists (select 1 from public.token_ledger where reason = p_reason and ref = p_ref) then
     return json_build_object('ok', true, 'duplicate', true);
@@ -130,9 +130,9 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.token_accounts (user_id, balance) values (p_user, 50) on conflict (user_id) do nothing;
+  insert into public.token_accounts (user_id, balance) values (p_user, 100) on conflict (user_id) do nothing;
   if found then
-    insert into public.token_ledger (user_id, delta, balance_after, reason, ref) values (p_user, 50, 50, 'signup_free', p_user::text);
+    insert into public.token_ledger (user_id, delta, balance_after, reason, ref) values (p_user, 100, 100, 'signup_free', p_user::text);
   end if;
   update public.token_accounts set
     dragon_active = case when p_active then coalesce(p_dragon, false) else false end,
