@@ -38,6 +38,8 @@ export type PlaySheet = SavedSheet & {
   spellPrep?: PrepChance[];
   /** True after a Long Rest: the player may change one Weapon Mastery choice. */
   masterySwap?: boolean;
+  /** True after a Long Rest: the player may offer to change Weapon Mastery choices for party members. */
+  partyMasterySwap?: boolean;
   /** Up to 3 named sets of gear (for example Explore, Ranged, Melee) that can be switched in one action. */
   loadouts?: Loadout[];
   /** Name of the set currently in use. */

@@ -7,7 +7,7 @@
  * PocketQuest house rule: a Monk masters 2 Monk weapons and may use their mastery effects on Unarmed Strikes.
  */
 
-import type { PlaySheet } from "@/lib/campaign";
+import type { Campaign, PlaySheet } from "@/lib/campaign";
 import type { ClassId } from "@/lib/srd-data";
 import { getClassLevels } from "@/lib/leveling";
 
@@ -269,4 +269,45 @@ export function skipMastery(sheet: PlaySheet): PlaySheet {
 /** After a Long Rest: opens a chance to change one choice, if the character has Weapon Mastery. */
 export function offerMasterySwap(sheet: PlaySheet): void {
   if (hasWeaponMastery(sheet) && masteryOptions(sheet).length > 0) sheet.masterySwap = true;
+}
+
+
+/** A party member who can master weapons (the player, or a companion who is in the party). */
+export interface MasteryMember {
+  /** "player" or the companion's id. */
+  id: string;
+  name: string;
+  sheet: PlaySheet;
+  isPlayer: boolean;
+}
+
+/** The player and every companion in the party who has Weapon Mastery. */
+export function masteryMembers(campaign: Campaign): MasteryMember[] {
+  const out: MasteryMember[] = [];
+  const me = campaign.character_sheet;
+  if (hasWeaponMastery(me) && masteryOptions(me).length > 0) out.push({ id: "player", name: me.name, sheet: me, isPlayer: true });
+  for (const c of campaign.notes.companions ?? []) {
+    if (!c.inParty) continue;
+    if (hasWeaponMastery(c.sheet) && masteryOptions(c.sheet).length > 0) out.push({ id: c.id, name: c.sheet.name, sheet: c.sheet, isPlayer: false });
+  }
+  return out;
+}
+
+/** True when the player may change masteries after a Long Rest. */
+export function masteryRestOffer(campaign: Campaign): boolean {
+  return Boolean(campaign.character_sheet.masterySwap || campaign.character_sheet.partyMasterySwap);
+}
+
+/** Party members with empty mastery places (a new companion, a level gained). */
+export function masteryPickMembers(campaign: Campaign): MasteryMember[] {
+  return masteryMembers(campaign).filter((m) => masteryPickNeeded(m.sheet));
+}
+
+/** A short key that changes whenever the mastery window should open again, or null when nothing is waiting. */
+export function masteryWaiting(campaign: Campaign): string | null {
+  if (campaign.character_sheet.dragon && masteryMembers(campaign).length === 0) return null;
+  const need = masteryPickMembers(campaign);
+  if (need.length > 0) return "pick:" + need.map((m) => `${m.id}:${(m.sheet.weaponMasteries ?? []).join(",")}:${m.sheet.level}`).join("|");
+  if (masteryRestOffer(campaign) && masteryMembers(campaign).length > 0) return "swap";
+  return null;
 }

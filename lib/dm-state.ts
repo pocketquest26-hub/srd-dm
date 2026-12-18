@@ -298,7 +298,10 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     if (next.spellPrep.length === 0) delete next.spellPrep;
 
     // After a Long Rest the player may change one Weapon Mastery choice
-    if (long) offerMasterySwap(next);
+    if (long) {
+      offerMasterySwap(next);
+      next.partyMasterySwap = true;
+    }
 
     if (long) {
       // Human Resourceful: Heroic Inspiration after every Long Rest

@@ -13,8 +13,8 @@ import HybridTraitModal from "@/components/HybridTraitModal";
 import { isHybridSheet, traitPoints } from "@/lib/hybrid-growth";
 import { AGES as DRAGON_AGES, COLORS as DRAGON_COLORS, nextStep as dragonNextStep, perkPointsLeft, ageUpCheck } from "@/lib/dragon";
 import SpellPrepModal from "@/components/SpellPrepModal";
-import WeaponMasteryModal from "@/components/WeaponMasteryModal";
-import { masteryPickNeeded } from "@/lib/weapon-mastery";
+import PartyMasteryModal from "@/components/PartyMasteryModal";
+import { masteryWaiting } from "@/lib/weapon-mastery";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
 import { looseCount } from "@/lib/domain";
@@ -132,8 +132,7 @@ export default function AdventurePage() {
   // Weapon Mastery: open the picker when a choice is waiting (new character, level gained, or a Long Rest just finished)
   useEffect(() => {
     if (!campaign || showLevelUp || levelingCompanion) return;
-    const s = campaign.character_sheet;
-    const waiting = s.dragon ? null : s.masterySwap ? "swap" : masteryPickNeeded(s) ? `pick:${(s.weaponMasteries ?? []).join(",")}:${s.level}` : null;
+    const waiting = masteryWaiting(campaign);
     if (!waiting) masteryAsked.current = null;
     if (waiting && masteryAsked.current !== waiting) {
       masteryAsked.current = waiting;
@@ -485,7 +484,7 @@ export default function AdventurePage() {
               : `Level ${sheet.level} (${describeClassLevels(getClassLevels(sheet))}) / XP ${sheet.xp}`}
             {nextXp !== null ? ` of ${nextXp}` : ""}
           </span>
-          {!sheet.dragon && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
+          {masteryWaiting(campaign) && (
             <button
               type="button"
               onClick={() => setShowMastery(true)}
@@ -747,8 +746,8 @@ export default function AdventurePage() {
           }}
         />
       )}
-      {showMastery && !sheet.dragon && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
-        <WeaponMasteryModal
+      {showMastery && masteryWaiting(campaign) && (
+        <PartyMasteryModal
           campaign={campaign}
           onClose={() => setShowMastery(false)}
           onDone={(updated) => setCampaign(updated)}
