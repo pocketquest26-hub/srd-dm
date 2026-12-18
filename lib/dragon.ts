@@ -818,6 +818,33 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
   };
 }
 
+const BODY_LENGTH_FT = [3, 8, 15, 25, 40, 55, 80, 110];
+
+/** A short story passage for the moment a dragon ages up: body, claws, muscle, breath. Written by the game, no AI cost. */
+export function ageUpNarration(before: PlaySheet, after: PlaySheet): string {
+  const b = before.dragon;
+  const d = after.dragon;
+  if (!b || !d) return "";
+  const c = COLORS[d.color];
+  const age = AGES[d.age].name;
+  const len = BODY_LENGTH_FT[d.age];
+  const oldLen = BODY_LENGTH_FT[b.age];
+  const dice = breathDice(d);
+  const oldDice = breathDice(b);
+  const parts = [
+    `Your bones ache, then stretch. Your scales split and re-form, harder and brighter than before, as your whole body grows and lengthens. You are a ${age} ${c.name} Dragon now, about ${len} feet from snout to tail tip, up from roughly ${oldLen}.`,
+    `Your claws lengthen and sharpen into curved hooks, and your fangs slide longer in your jaws. Thick new muscle ripples across your shoulders, haunches and wings, and your tail swings with real weight behind it.`,
+  ];
+  if (before.size !== after.size) parts.push(`You are ${after.size} now, and the world looks smaller than it did.`);
+  parts.push(
+    dice > oldDice
+      ? `Deep in your chest, your ${c.breath.toLowerCase()} stirs, heavier and hotter than before. You feel it ready to roar out with ${dice}d${c.die} of ${c.damage} behind it.`
+      : `Deep in your chest, your ${c.breath.toLowerCase()} stirs, stronger and steadier than before.`,
+  );
+  parts.push(`You have earned this growth.`);
+  return parts.join(" ");
+}
+
 /** What changed when a dragon aged up, in plain lines for the age-up pop-up. */
 export function describeAgeUp(before: PlaySheet, after: PlaySheet): string[] {
   const out: string[] = [];
