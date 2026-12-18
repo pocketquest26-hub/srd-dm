@@ -3,7 +3,7 @@
 import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { PLACEHOLDER_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { LOW_TOKENS, PLACEHOLDER_TOKENS, type TokenInfo } from "@/lib/tokens";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import LevelUpModal from "@/components/LevelUpModal";
@@ -642,7 +642,11 @@ export default function AdventurePage() {
                 <div className="flex shrink-0 flex-col items-stretch gap-1.5">
                   <Link
                     href="/tokens"
-                    className="rounded-full border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold text-amber-200"
+                    className={`rounded-full border px-2 py-1 text-center text-xs font-semibold ${
+                      tokenInfo?.enforced && !tokenInfo.isOwner && tokenInfo.balance < LOW_TOKENS
+                        ? "animate-pulse border-red-500 bg-red-500/15 text-red-300"
+                        : "border-neutral-700 bg-neutral-900 text-amber-200"
+                    }`}
                     aria-label={`You have ${tokenInfo?.enforced ? tokenInfo.balance : PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
                   >
                     {tokenInfo?.enforced ? (tokenInfo.isOwner ? "Free play" : `${tokenInfo.balance} tokens`) : `${PLACEHOLDER_TOKENS} tokens`}

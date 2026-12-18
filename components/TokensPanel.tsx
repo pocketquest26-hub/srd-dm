@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -106,6 +106,7 @@ export default function TokensPanel() {
 
   const live = info?.enforced && info.payments;
   const subscribed = info?.subscriptionStatus === "active";
+  const lowBalance = Boolean(info?.enforced && !info.isOwner && info.balance < LOW_TOKENS);
 
   return (
     <main className="mx-auto min-h-screen max-w-xl bg-neutral-950 px-5 py-8 text-neutral-200">
@@ -115,7 +116,7 @@ export default function TokensPanel() {
       <h1 className="mb-1 mt-4 text-3xl font-bold text-amber-100">Tokens</h1>
       <p className="mb-5 text-sm leading-relaxed text-neutral-300">
         {live
-          ? "Tokens pay for the Dungeon Master's turns. One token is one turn."
+          ? "Tokens pay for the Dungeon Master's turns. Tokens never expire."
           : "Tokens pay for the Dungeon Master's turns. This page is a preview: none of the options below work yet, and the balance is a placeholder."}
       </p>
 
@@ -129,7 +130,8 @@ export default function TokensPanel() {
 
       <section className={card}>
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Your tokens</p>
-        <p className="mt-1 text-3xl font-bold text-amber-100">{live && info ? info.balance : PLACEHOLDER_TOKENS}</p>
+        <p className={`mt-1 text-3xl font-bold ${lowBalance ? "text-red-400" : "text-amber-100"}`}>{live && info ? info.balance : PLACEHOLDER_TOKENS}</p>
+        {lowBalance && <p className="mt-1 text-sm font-semibold text-red-300">You are running low on tokens.</p>}
         {live && info?.isOwner && <p className="mt-1 text-xs text-neutral-400">Free play is on for your account.</p>}
         {live && subscribed && (
           <p className="mt-2 text-sm text-neutral-300">
@@ -258,6 +260,10 @@ export default function TokensPanel() {
           </p>
         )}
       </section>
+
+      <p className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100">
+        You must be 18 or older to buy tokens or a subscription, or have a parent or guardian&apos;s permission to buy.
+      </p>
 
       <p className="text-xs text-neutral-500">
         See the{" "}

@@ -60,7 +60,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "9. Tokens and purchases",
     body: [
-      "Some features of PocketQuest use tokens. You may get tokens for free (for example when you sign up or by watching an ad) or buy them. Tokens are very inexpensive, so token purchases are generally final. Except as described in this section, tokens and token packs cannot be refunded, returned, exchanged, or turned into cash.",
+      "Some features of PocketQuest use tokens. You may get tokens for free (for example when you sign up or by watching an ad) or buy them. Tokens are very inexpensive, so token purchases are generally final. Tokens do not expire. Except as described in this section, tokens and token packs cannot be refunded, returned, exchanged, or turned into cash.",
       "Share rewards: you may get free tokens when a new player joins PocketQuest through your personal link, and the new player may get tokens too. A reward is given only once per person, and only to a new account with a real email address. We keep a scrambled record of email addresses that have signed up, even after an account is deleted, so a person cannot collect sign-up or share rewards more than once. We may limit, refuse, or take back rewards that come from fake accounts or other abuse.",
       "Tokens have no cash value, belong to your account only, and cannot be sold, traded, or transferred to anyone else. If your account is closed for breaking these rules, any tokens on it are lost. If you delete your own account, any tokens on it are deleted with it.",
       "Prices, pack sizes, and how many tokens a feature costs can change. A change does not affect tokens you already have. Payments are handled by Stripe under its own terms, and PocketQuest does not see or store your card number. For purchases made through checkout, Stripe (through its Link service) is the seller of record. It collects and pays any sales tax, answers payment questions and disputes, and may issue a refund in some cases, for example within a set time after purchase or where consumer-protection law requires it, such as a cooling-off period. If Stripe or the law gives you a refund right, that right applies. If a purchase is refunded, the tokens from it may be removed from your account.",
@@ -86,7 +86,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "12. Age",
     body: [
-      "You must be at least 13 years old to use PocketQuest. If you are under 18, you need a parent or guardian's permission, and only an adult may buy tokens or a subscription.",
+      "You must be at least 13 years old to use PocketQuest. If you are under 18, you need a parent or guardian's permission, and you may buy tokens or a subscription only with a parent or guardian's permission.",
     ],
   },
   {

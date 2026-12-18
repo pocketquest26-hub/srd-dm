@@ -1,8 +1,11 @@
 /** Shown when the token system is switched off (the balance is a placeholder). */
-export const PLACEHOLDER_TOKENS = 100;
+export const PLACEHOLDER_TOKENS = 500;
 
 /** One DM turn costs this many tokens. */
-export const TOKENS_PER_TURN = 1;
+export const TOKENS_PER_TURN = 5;
+
+/** Below this many tokens, the balance is highlighted so the player knows to top up. */
+export const LOW_TOKENS = 50;
 
 /** Things players can buy. The key matches the lookup key of the price in Stripe. */
 export interface Pack {
@@ -17,16 +20,16 @@ export interface Plan {
 }
 
 export const PACKS: Pack[] = [
-  { key: "tokens_100", tokens: 100, price: "$3.99" },
-  { key: "tokens_200", tokens: 200, price: "$5.99" },
-  { key: "tokens_500", tokens: 500, price: "$10.99" },
-  { key: "tokens_1200", tokens: 1200, price: "$19.99" },
+  { key: "tokens_100", tokens: 500, price: "$3.99" },
+  { key: "tokens_200", tokens: 1000, price: "$5.99" },
+  { key: "tokens_500", tokens: 2500, price: "$10.99" },
+  { key: "tokens_1200", tokens: 6000, price: "$19.99" },
 ];
 
 export const PLANS: Plan[] = [
-  { key: "plan_100", tokens: 100, price: "$2.99" },
-  { key: "plan_250", tokens: 250, price: "$4.99" },
-  { key: "plan_600", tokens: 600, price: "$9.99" },
+  { key: "plan_100", tokens: 500, price: "$2.99" },
+  { key: "plan_250", tokens: 1250, price: "$4.99" },
+  { key: "plan_600", tokens: 3000, price: "$9.99" },
 ];
 
 export const DRAGON_ADDON = { key: "dragon_addon", price: "$1.99" };
@@ -53,7 +56,7 @@ export interface TokenInfo {
 }
 
 /** Tokens each side gets when a friend joins through a share link (the database function holds the real number). */
-export const REFERRAL_TOKENS = 20;
+export const REFERRAL_TOKENS = 100;
 
 /** Extra tokens (percent) on a player's very first token pack. */
 export const FIRST_PURCHASE_BONUS_PERCENT = 20;
