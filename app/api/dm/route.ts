@@ -19,6 +19,8 @@ import { buildSystemBlocks, buildStateText, STATE_MARKER } from "@/lib/dm-prompt
 import type { Campaign, CampaignMessage, UndoSnapshot } from "@/lib/campaign";
 import { fingerprint, makeSnapshot } from "@/lib/undo";
 import { judgeRedo, MAX_REDO_CHECKS } from "@/lib/redo-check";
+import { partyOfCampaign } from "@/lib/party-server";
+import { adminClient } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -530,6 +532,13 @@ export async function POST(request: Request) {
     .single();
   if (campaignError || !campaignRow) return fail("Adventure not found.", 404);
   let campaign = campaignRow as Campaign;
+
+  // A hero who is away with a party plays there until they leave it.
+  const adminDb = adminClient();
+  if (adminDb) {
+    const away = await partyOfCampaign(adminDb, campaignId);
+    if (away) return fail(`${campaign.character_sheet.name} is with the party "${away.name}". Play there, or leave the party to adventure solo again.`, 409);
+  }
 
   // 3b. Tokens: when they are switched on, a turn needs a token, and dragons need Dragon Access.
   const enforced = tokensEnforced();

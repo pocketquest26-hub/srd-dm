@@ -14,6 +14,12 @@ export default function Home() {
       >
         Import A Hero
       </Link>
+      <Link
+        href="/party"
+        className="-mt-3 w-full max-w-[200px] rounded-xl border border-amber-900 bg-stone-900 px-4 py-2 text-center text-sm font-semibold text-amber-100 hover:border-amber-400"
+      >
+        Play Together
+      </Link>
       <section className="flex w-full max-w-sm flex-col gap-3" aria-label="Start a new hero">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-amber-200">Start a new hero</h2>
         <Link
