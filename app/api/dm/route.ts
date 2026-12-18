@@ -9,6 +9,8 @@ import { auditAttacks, auditPointOfView, auditRollTalk, auditRoundOrder, auditLo
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
+import { chargeTokens, readStatus } from "@/lib/token-server";
+import { TOKENS_PER_TURN, tokensEnforced } from "@/lib/tokens";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { applyTurn } from "@/lib/dm-state";
@@ -847,6 +849,23 @@ export async function POST(request: Request) {
   if (campaignError || !campaignRow) return fail("Adventure not found.", 404);
   let campaign = campaignRow as Campaign;
 
+  // 3b. Tokens: when they are switched on, a turn needs a token, and dragons need Dragon Access.
+  const enforced = tokensEnforced();
+  if (enforced) {
+    const status = await readStatus(supabase);
+    if (status && !status.is_owner) {
+      if (campaign.character_sheet.dragon && !status.dragon_active) {
+        return NextResponse.json(
+          { error: "Dragon characters need Dragon Access. Your dragon is safe and stays saved. Get Dragon Access on the Tokens page to play it.", code: "dragon_locked" },
+          { status: 402 },
+        );
+      }
+      if (!redo && status.balance < TOKENS_PER_TURN) {
+        return NextResponse.json({ error: "You are out of tokens. Get more on the Tokens page to keep playing.", code: "no_tokens" }, { status: 402 });
+      }
+    }
+  }
+
   // 4. Simple daily limit to protect your API bill
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count: recentCount } = await supabase
@@ -1184,5 +1203,8 @@ export async function POST(request: Request) {
     (a, b) => a.seq - b.seq,
   );
 
-  return NextResponse.json({ campaign: updatedRow, messages });
+  // Charge the token only now that the turn worked (a failed turn costs nothing). Fixing a mistake is free.
+  const tokensLeft = enforced && !redo ? await chargeTokens(supabase, TOKENS_PER_TURN, "turn") : null;
+
+  return NextResponse.json({ campaign: updatedRow, messages, ...(tokensLeft !== null ? { tokens: tokensLeft } : {}) });
 }

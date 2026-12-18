@@ -3,7 +3,7 @@
 import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { PLACEHOLDER_TOKENS } from "@/lib/tokens";
+import { PLACEHOLDER_TOKENS, type TokenInfo } from "@/lib/tokens";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import LevelUpModal from "@/components/LevelUpModal";
@@ -86,6 +86,26 @@ export default function AdventurePage() {
   const [messages, setMessages] = useState<CampaignMessage[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [tokenInfo, setTokenInfo] = useState<TokenInfo | null>(null);
+
+  // The token balance shown above the Send button (only real when tokens are switched on).
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data } = await createClient().auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) return;
+        const res = await fetch("/api/tokens", { headers: { Authorization: `Bearer ${token}` } });
+        if (res.ok && !cancelled) setTokenInfo((await res.json()) as TokenInfo);
+      } catch {
+        /* the placeholder chip stays */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
   const [tab, setTab] = useState<Tab>("adventure");
   const [noteFilter, setNoteFilter] = useState<"all" | "people" | "places" | "groups" | "items" | "events">("all");
   const [showSheet, setShowSheet] = useState(false);
@@ -322,6 +342,7 @@ export default function AdventurePage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "The Dungeon Master could not respond.");
 
+      if (typeof data.tokens === "number") setTokenInfo((t) => (t ? { ...t, balance: data.tokens } : t));
       setMessages((m) => [...m.filter((x) => x.id !== optimistic.id), ...(data.messages as CampaignMessage[])]);
       const updated = data.campaign as Campaign;
       setCampaign(updated);
@@ -622,9 +643,9 @@ export default function AdventurePage() {
                   <Link
                     href="/tokens"
                     className="rounded-full border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold text-amber-200"
-                    aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
+                    aria-label={`You have ${tokenInfo?.enforced ? tokenInfo.balance : PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
                   >
-                    {PLACEHOLDER_TOKENS} tokens
+                    {tokenInfo?.enforced ? (tokenInfo.isOwner ? "Free play" : `${tokenInfo.balance} tokens`) : `${PLACEHOLDER_TOKENS} tokens`}
                   </Link>
                   <button
                     type="button"

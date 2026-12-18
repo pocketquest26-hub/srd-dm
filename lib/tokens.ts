@@ -1,2 +1,53 @@
-/** Placeholder until the real token system exists: every player is shown this balance. */
+/** Shown when the token system is switched off (the balance is a placeholder). */
 export const PLACEHOLDER_TOKENS = 50;
+
+/** One DM turn costs this many tokens. */
+export const TOKENS_PER_TURN = 1;
+
+/** Things players can buy. The key matches the lookup key of the price in Stripe. */
+export interface Pack {
+  key: string;
+  tokens: number;
+  price: string;
+}
+export interface Plan {
+  key: string;
+  tokens: number;
+  price: string;
+}
+
+export const PACKS: Pack[] = [
+  { key: "tokens_100", tokens: 100, price: "$3.99" },
+  { key: "tokens_200", tokens: 200, price: "$5.99" },
+  { key: "tokens_500", tokens: 500, price: "$10.99" },
+  { key: "tokens_1200", tokens: 1200, price: "$19.99" },
+];
+
+export const PLANS: Plan[] = [
+  { key: "plan_100", tokens: 100, price: "$2.99" },
+  { key: "plan_250", tokens: 250, price: "$4.99" },
+  { key: "plan_600", tokens: 600, price: "$9.99" },
+];
+
+export const DRAGON_ADDON = { key: "dragon_addon", price: "$1.99" };
+export const DRAGON_ALONE = { key: "dragon_alone", price: "$2.99" };
+
+/** What /api/tokens tells the page and the adventure screen. */
+export interface TokenInfo {
+  /** True when turns cost tokens (the TOKENS_ENFORCED switch is on). */
+  enforced: boolean;
+  /** True when Stripe is set up, so the buy buttons can work. */
+  payments: boolean;
+  balance: number;
+  isOwner: boolean;
+  dragonActive: boolean;
+  planTokens: number | null;
+  subscriptionStatus: string | null;
+  hasCustomer: boolean;
+  /** True for guests, who must make an account before buying. */
+  guest: boolean;
+}
+
+export function tokensEnforced(): boolean {
+  return process.env.TOKENS_ENFORCED === "true";
+}

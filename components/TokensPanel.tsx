@@ -1,0 +1,239 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, type TokenInfo } from "@/lib/tokens";
+
+function Soon() {
+  return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
+}
+
+const card = "mb-5 rounded-xl border border-neutral-800 bg-neutral-900 p-4";
+const buy = "rounded-xl bg-amber-400 px-3 py-3 text-sm font-bold text-neutral-950 disabled:opacity-40";
+
+export default function TokensPanel() {
+  const [info, setInfo] = useState<TokenInfo | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [planKey, setPlanKey] = useState(PLANS[1].key);
+  const [addDragon, setAddDragon] = useState(false);
+
+  const authed = useCallback(async (path: string, init?: RequestInit) => {
+    const { data } = await createClient().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error("signed-out");
+    return fetch(path, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(init?.headers ?? {}) } });
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await authed("/api/tokens");
+      if (res.ok) setInfo((await res.json()) as TokenInfo);
+    } catch {
+      setSignedOut(true);
+    }
+  }, [authed]);
+
+  useEffect(() => {
+    void (async () => {
+      const params = new URLSearchParams(window.location.search);
+      const sessionId = params.get("session_id");
+      if (params.get("paid") === "1" && sessionId) {
+        try {
+          const res = await authed("/api/stripe/confirm", { method: "POST", body: JSON.stringify({ session_id: sessionId }) });
+          const data = (await res.json()) as { ok?: boolean; message?: string; error?: string; info?: TokenInfo };
+          if (data.info) setInfo(data.info);
+          if (data.ok) setMessage(`Thank you! ${data.message ?? ""}`);
+          else setMessage("Your payment is being processed. Your tokens will appear here in a minute. Reload this page to check.");
+        } catch {
+          setMessage("Your payment is being processed. Your tokens will appear here in a minute. Reload this page to check.");
+        }
+        window.history.replaceState(null, "", "/tokens");
+      } else if (params.get("canceled") === "1") {
+        setMessage("Checkout canceled. You were not charged.");
+        window.history.replaceState(null, "", "/tokens");
+      }
+      await load();
+    })();
+  }, [authed, load]);
+
+  async function checkout(key: string, withDragon = false) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await authed("/api/stripe/checkout", { method: "POST", body: JSON.stringify({ key, addDragon: withDragon }) });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !data.url) throw new Error(data.error ?? "Could not start checkout.");
+      window.location.href = data.url;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start checkout.");
+      setBusy(false);
+    }
+  }
+
+  async function manage() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await authed("/api/stripe/portal", { method: "POST" });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !data.url) throw new Error(data.error ?? "Could not open the subscription page.");
+      window.location.href = data.url;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not open the subscription page.");
+      setBusy(false);
+    }
+  }
+
+  const live = info?.enforced && info.payments;
+  const subscribed = info?.subscriptionStatus === "active";
+
+  return (
+    <main className="mx-auto min-h-screen max-w-xl bg-neutral-950 px-5 py-8 text-neutral-200">
+      <Link href="/" className="text-xs text-neutral-500 underline">
+        Back to PocketQuest
+      </Link>
+      <h1 className="mb-1 mt-4 text-3xl font-bold text-amber-100">Tokens</h1>
+      <p className="mb-5 text-sm leading-relaxed text-neutral-300">
+        {live
+          ? "Tokens pay for the Dungeon Master's turns. One token is one turn."
+          : "Tokens pay for the Dungeon Master's turns. This page is a preview: none of the options below work yet, and the balance is a placeholder."}
+      </p>
+
+      {message && <p className="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-200">{message}</p>}
+      {error && <p className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
+      {signedOut && (
+        <p className="mb-4 rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-sm text-neutral-300">
+          Open your adventure first so you are signed in, then come back here.
+        </p>
+      )}
+
+      <section className={card}>
+        <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Your tokens</p>
+        <p className="mt-1 text-3xl font-bold text-amber-100">{live && info ? info.balance : PLACEHOLDER_TOKENS}</p>
+        {live && info?.isOwner && <p className="mt-1 text-xs text-neutral-400">Free play is on for your account.</p>}
+        {live && subscribed && (
+          <p className="mt-2 text-sm text-neutral-300">
+            Monthly plan active{info?.planTokens ? `: ${info.planTokens} tokens each month` : ""}.
+            {info?.dragonActive ? " Dragon Access is on." : ""}
+          </p>
+        )}
+      </section>
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-amber-100">Watch an ad, get free tokens</h2>
+          <Soon />
+        </div>
+        <p className="mt-2 text-sm text-neutral-400">Short ads you can watch for free tokens will appear here.</p>
+        <p className="mt-2 text-xs text-neutral-500">
+          Ad disclosure: watching is always optional. Ads come from third-party ad companies, which may collect device information such as
+          your IP address and advertising ID. See the{" "}
+          <Link href="/privacy" className="underline">
+            Privacy Policy
+          </Link>
+          .
+        </p>
+        <button type="button" disabled className="mt-3 w-full rounded-xl border border-neutral-700 px-4 py-3 text-sm font-semibold text-neutral-500">
+          Watch an ad
+        </button>
+      </section>
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-amber-100">Subscriptions</h2>
+          {!live && <Soon />}
+        </div>
+        {!live ? (
+          <>
+            <p className="mt-2 text-sm text-neutral-400">Monthly plans that give you tokens every month, starting from $2.99. Cancel before your renewal day to avoid the next charge.</p>
+            <button type="button" disabled className="mt-3 w-full rounded-xl border border-neutral-700 px-4 py-3 text-sm font-semibold text-neutral-500">
+              See plans
+            </button>
+          </>
+        ) : subscribed ? (
+          <>
+            <p className="mt-2 text-sm text-neutral-400">You have a monthly plan. Cancel or change it any time before your renewal day.</p>
+            <button type="button" disabled={busy} onClick={manage} className={`${buy} mt-3 w-full`}>
+              Manage subscription
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-neutral-400">
+              Monthly plans give you tokens every month. It renews on the same day each month. Cancel before your renewal day to avoid the next charge.
+            </p>
+            <div className="mt-3 space-y-2">
+              {PLANS.map((p) => (
+                <label key={p.key} className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-3 text-sm ${planKey === p.key ? "border-amber-400 bg-amber-400/10" : "border-neutral-700"}`}>
+                  <span className="flex items-center gap-2">
+                    <input type="radio" name="plan" checked={planKey === p.key} onChange={() => setPlanKey(p.key)} />
+                    <span>{p.tokens} tokens a month</span>
+                  </span>
+                  <span className="font-semibold text-amber-100">{p.price}/mo</span>
+                </label>
+              ))}
+            </div>
+            <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-neutral-300">
+              <input type="checkbox" className="mt-1" checked={addDragon} onChange={(e) => setAddDragon(e.target.checked)} />
+              <span>
+                Add Dragon Access (create and play dragon characters) for {DRAGON_ADDON.price} a month more
+              </span>
+            </label>
+            <button type="button" disabled={busy || info?.guest} onClick={() => checkout(planKey, addDragon)} className={`${buy} mt-3 w-full`}>
+              Subscribe
+            </button>
+            <div className="mt-4 border-t border-neutral-800 pt-3">
+              <p className="text-sm text-neutral-400">Dragon Access on its own, no tokens: {DRAGON_ALONE.price} a month.</p>
+              <button type="button" disabled={busy || info?.guest} onClick={() => checkout(DRAGON_ALONE.key)} className="mt-2 w-full rounded-xl border border-neutral-600 px-4 py-3 text-sm font-semibold text-neutral-200 disabled:opacity-40">
+                Get Dragon Access only
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-amber-100">Buy tokens</h2>
+          {!live && <Soon />}
+        </div>
+        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.</p>
+        {live ? (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {PACKS.map((p) => (
+              <button key={p.key} type="button" disabled={busy || info?.guest} onClick={() => checkout(p.key)} className="rounded-xl border border-neutral-600 px-2 py-3 text-sm font-semibold text-neutral-100 hover:border-amber-400 disabled:opacity-40">
+                <span className="block text-base">{p.tokens} tokens</span>
+                <span className="text-amber-200">{p.price}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {PACKS.map((p) => (
+              <button key={p.key} type="button" disabled className="rounded-xl border border-neutral-700 px-2 py-3 text-sm font-semibold text-neutral-500">
+                {p.tokens} tokens, {p.price}
+              </button>
+            ))}
+          </div>
+        )}
+        {live && info?.guest && (
+          <p className="mt-3 text-xs text-amber-200">
+            You are playing as a guest. Choose Save your account on the home page to make an account, then you can buy tokens.
+          </p>
+        )}
+      </section>
+
+      <p className="text-xs text-neutral-500">
+        See the{" "}
+        <Link href="/terms" className="underline">
+          User Agreement
+        </Link>{" "}
+        for token and subscription terms.
+      </p>
+    </main>
+  );
+}
