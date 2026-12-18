@@ -6,6 +6,7 @@ import Link from "next/link";
 import { PLACEHOLDER_TOKENS } from "@/lib/tokens";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { stripCostLine } from "@/lib/cost";
 import LevelUpModal from "@/components/LevelUpModal";
 import DragonGrowthModal from "@/components/DragonGrowthModal";
 import HybridTraitModal from "@/components/HybridTraitModal";
@@ -67,14 +68,14 @@ function renderNarration(text: string): ReactNode {
   return text.replace(/[\u27E6\u27E7]/g, "");
 }
 
-function DmBubble({ message }: { message: CampaignMessage }) {
+function DmBubble({ message, showCost }: { message: CampaignMessage; showCost: boolean }) {
   // Rolls the DM did not place inside the story are shown first, in the same plain text.
   const extra = message.rolls.map((r) => r.replace(/[\u27E6\u27E7]/g, "")).join("\n");
   return (
     <div>
       <div className="whitespace-pre-wrap rounded-2xl bg-neutral-800 p-4 text-sm leading-relaxed">
         {extra ? `${extra}\n\n` : ""}
-        {renderNarration(message.content)}
+        {renderNarration(showCost ? message.content : stripCostLine(message.content))}
       </div>
     </div>
   );
@@ -86,6 +87,26 @@ export default function AdventurePage() {
   const [messages, setMessages] = useState<CampaignMessage[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  // The turn counter and cost line are shown only on the game owner's account.
+  const [isOwner, setIsOwner] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const supabase = createClient();
+        const { data: userData } = await supabase.auth.getUser();
+        const uid = userData.user?.id;
+        if (!uid) return;
+        const { data } = await supabase.from("token_accounts").select("is_owner").eq("user_id", uid).maybeSingle();
+        if (!cancelled) setIsOwner(Boolean(data?.is_owner));
+      } catch {
+        /* hidden unless the owner flag is confirmed */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [tab, setTab] = useState<Tab>("adventure");
   const [noteFilter, setNoteFilter] = useState<"all" | "people" | "places" | "groups" | "items" | "events">("all");
   const [showSheet, setShowSheet] = useState(false);
@@ -559,7 +580,7 @@ export default function AdventurePage() {
                   </div>
                 ) : (
                   <div key={m.id} ref={m.id === lastDmId ? lastDmRef : undefined} className="scroll-mt-2">
-                    <DmBubble message={m} />
+                    <DmBubble message={m} showCost={isOwner} />
                     {m.id === lastDmId && !sending && (
                       <p className="mt-1 text-xs text-neutral-500">
                         If you think the DM made a mistake or error, let it know by telling it out of character, in parentheses: (OOC: ...)
