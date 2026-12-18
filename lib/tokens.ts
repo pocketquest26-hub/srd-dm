@@ -59,6 +59,9 @@ export interface TokenInfo {
 /** Tokens each side gets when a friend joins through a share link (the database function holds the real number). */
 export const REFERRAL_TOKENS = 100;
 
+/** Tokens for one finished ad (one solo turn). */
+export const AD_TOKENS = 5;
+
 /** Extra tokens (percent) on a player's very first token pack. */
 export const FIRST_PURCHASE_BONUS_PERCENT = 20;
 export const REFERRAL_MAX_FRIENDS = 10;

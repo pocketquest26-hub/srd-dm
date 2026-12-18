@@ -105,3 +105,19 @@ end;
 $$;
 revoke all on function public.spend_tokens_for(uuid, integer, text, text) from public, anon, authenticated;
 grant execute on function public.spend_tokens_for(uuid, integer, text, text) to service_role;
+
+-- Ad views (watch an ad for tokens): our log to compare with the advertiser's own count.
+create table if not exists public.ad_views (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  ad_source text not null,
+  is_test boolean not null default false,
+  status text not null default 'started' check (status in ('started', 'completed', 'abandoned')),
+  started_at timestamptz not null default now(),
+  completed_at timestamptz,
+  duration_seconds numeric,
+  tokens_granted integer not null default 0
+);
+create index if not exists ad_views_user on public.ad_views (user_id, started_at desc);
+create index if not exists ad_views_month on public.ad_views (started_at) where status = 'completed';
+alter table public.ad_views enable row level security;

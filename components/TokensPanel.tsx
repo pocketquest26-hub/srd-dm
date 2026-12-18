@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import AdPlayer from "@/components/AdPlayer";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, AD_TOKENS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -20,6 +21,8 @@ export default function TokensPanel() {
   const [error, setError] = useState<string | null>(null);
   const [planKey, setPlanKey] = useState(PLANS[1].key);
   const [addDragon, setAddDragon] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const [adMessage, setAdMessage] = useState<string | null>(null);
 
   const authed = useCallback(async (path: string, init?: RequestInit) => {
     const { data } = await createClient().auth.getSession();
@@ -142,11 +145,10 @@ export default function TokensPanel() {
       </section>
 
       <section className={card}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-amber-100">Watch an ad, get free tokens</h2>
-          <Soon />
-        </div>
-        <p className="mt-2 text-sm text-neutral-400">Short ads you can watch for free tokens will appear here.</p>
+        <h2 className="text-lg font-semibold text-amber-100">Watch an ad, get free tokens</h2>
+        <p className="mt-2 text-sm text-neutral-300">
+          Watch a short video ad to the end and get {AD_TOKENS} tokens. Watch as many as you like.
+        </p>
         <p className="mt-2 text-xs text-neutral-500">
           Ad disclosure: watching is always optional. Ads come from third-party ad companies, which may collect device information such as
           your IP address and advertising ID. See the{" "}
@@ -155,9 +157,31 @@ export default function TokensPanel() {
           </Link>
           .
         </p>
-        <button type="button" disabled className="mt-3 w-full rounded-xl border border-neutral-700 px-4 py-3 text-sm font-semibold text-neutral-500">
-          Watch an ad
+        {adMessage && <p className="mt-2 rounded-lg bg-amber-400/10 p-2 text-sm text-amber-100">{adMessage}</p>}
+        <button
+          type="button"
+          disabled={!info?.enforced || info.guest || watching}
+          onClick={() => {
+            setAdMessage(null);
+            setWatching(true);
+          }}
+          className="mt-3 w-full rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-neutral-950 disabled:bg-transparent disabled:text-neutral-500 disabled:ring-1 disabled:ring-neutral-700"
+        >
+          {info?.guest ? "Make an account to watch ads" : "Watch an ad"}
         </button>
+        {watching && (
+          <AdPlayer
+            onDone={(msg, balance) => {
+              setWatching(false);
+              setAdMessage(msg);
+              if (balance !== null && info) setInfo({ ...info, balance });
+            }}
+            onClose={(msg) => {
+              setWatching(false);
+              if (msg) setAdMessage(msg);
+            }}
+          />
+        )}
       </section>
 
       {info?.enforced && !info.guest && info.referralCode && (
