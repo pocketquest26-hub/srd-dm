@@ -129,7 +129,8 @@ function classAllows(classId: ClassId, wp: MasteryWeapon): boolean {
     case "ranger":
       return true;
     case "rogue":
-      return wp.finesse || wp.light;
+      // Rogues are proficient with all Simple weapons plus Martial weapons that have Finesse or Light.
+      return wp.category === "Simple" || wp.finesse || wp.light;
     case "monk":
       return monkWeapon(wp);
     default:
