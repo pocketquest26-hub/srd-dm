@@ -28,6 +28,8 @@ interface RawStatus {
   plan_tokens: number | null;
   subscription_status: string | null;
   customer_id: string | null;
+  referral_code?: string | null;
+  referral_count?: number | null;
 }
 
 /** The player's token account (made on first use, with the free starting tokens). */
@@ -48,6 +50,8 @@ export function toInfo(raw: RawStatus | null, user: User): TokenInfo {
     subscriptionStatus: raw?.subscription_status ?? null,
     hasCustomer: Boolean(raw?.customer_id),
     guest: Boolean(user.is_anonymous) || !user.email,
+    referralCode: raw?.referral_code ?? "",
+    referralCount: raw?.referral_count ?? 0,
   };
 }
 

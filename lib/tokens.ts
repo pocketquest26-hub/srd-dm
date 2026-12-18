@@ -46,7 +46,15 @@ export interface TokenInfo {
   hasCustomer: boolean;
   /** True for guests, who must make an account before buying. */
   guest: boolean;
+  /** The player's personal share code (empty until the account is made). */
+  referralCode: string;
+  /** How many friends have joined through the player's link. */
+  referralCount: number;
 }
+
+/** Tokens each side gets when a friend joins through a share link (the database function holds the real number). */
+export const REFERRAL_TOKENS = 20;
+export const REFERRAL_MAX_FRIENDS = 10;
 
 export function tokensEnforced(): boolean {
   return process.env.TOKENS_ENFORCED === "true";

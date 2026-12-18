@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, REFERRAL_MAX_FRIENDS, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -88,6 +88,22 @@ export default function TokensPanel() {
     }
   }
 
+  async function share() {
+    if (!info?.referralCode) return;
+    const url = `${window.location.origin}/?ref=${info.referralCode}`;
+    const text = `Try PocketQuest, a solo D&D adventure with an AI Dungeon Master. Join through my link and we both get ${REFERRAL_TOKENS} free tokens.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "PocketQuest", text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setMessage("Your share message and link were copied. Paste it anywhere you like.");
+    } catch {
+      /* the player closed the share menu */
+    }
+  }
+
   const live = info?.enforced && info.payments;
   const subscribed = info?.subscriptionStatus === "active";
 
@@ -141,6 +157,22 @@ export default function TokensPanel() {
           Watch an ad
         </button>
       </section>
+
+      {info?.enforced && !info.guest && info.referralCode && (
+        <section className={card}>
+          <h2 className="text-lg font-semibold text-amber-100">Share with a friend</h2>
+          <p className="mt-2 text-sm text-neutral-400">
+            When a friend joins through your link, makes an account, and plays their first turn, you each get {REFERRAL_TOKENS} free tokens.
+            Up to {REFERRAL_MAX_FRIENDS} friends. Friends who signed up before do not count.
+          </p>
+          <p className="mt-2 text-xs text-neutral-500">
+            Friends joined so far: {info.referralCount} of {REFERRAL_MAX_FRIENDS}
+          </p>
+          <button type="button" onClick={share} className={`${buy} mt-3 w-full`}>
+            Share PocketQuest
+          </button>
+        </section>
+      )}
 
       <section className={card}>
         <div className="flex items-center justify-between gap-3">
