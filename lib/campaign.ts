@@ -85,6 +85,8 @@ export interface CampaignNotes {
   groups?: NoteEntry[];
   /** Hidden total XP value of the foes registered for the fight in progress. Kept by the game; paid out when the fight ends. */
   fightXp?: number;
+  /** Armor Class of each foe in the fight in progress (fixed for the whole fight), so the AI has a quick reference. Kept by the game. */
+  fightFoes?: { name: string; ac: number; count: number }[];
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
   recap?: string;
   /** Groups the player runs (guild, farms, army...). Exact numbers are hidden from the player. Kept by the game. */

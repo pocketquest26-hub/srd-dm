@@ -565,6 +565,26 @@ export function applyTurn(
     fightXp = 0;
   }
 
+  // Armor Class list of the foes in this fight (a quick reference the game shows the AI every turn).
+  let fightFoes = (campaign.notes.fightFoes ?? []).map((f) => ({ ...f }));
+  for (const f of list(report.fight_foes).slice(0, 20)) {
+    if (!isRecord(f)) continue;
+    const name = text(f.name, 60);
+    const ac = int(f.ac);
+    if (!name || ac === null || ac < 1 || ac > 40) continue;
+    const count = Math.max(1, Math.min(60, int(f.count) ?? 1));
+    const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (at >= 0) fightFoes[at] = { name, ac, count: Math.min(60, fightFoes[at].count + count) };
+    else fightFoes.push({ name, ac, count });
+  }
+  for (const f of list(report.fight_foes_remove).slice(0, 20)) {
+    if (!isRecord(f)) continue;
+    const name = text(f.name, 60).toLowerCase();
+    fightFoes = fightFoes.filter((x) => x.name.toLowerCase() !== name);
+  }
+  if (report.fight_resolved === true) fightFoes = [];
+  fightFoes = fightFoes.slice(-20);
+
   const currentScene = text(report.current_scene, 120) || campaign.current_scene;
   // World clock: a pending new development was told to the AI this turn, so clear it first.
   let clock: WorldClock = { ...getClock(campaign.notes), pendingEvent: undefined };
@@ -608,6 +628,7 @@ export function applyTurn(
   const groups = upsertNotes(campaign.notes.groups ?? [], report.group_updates);
   if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
   if (fightXp > 0) notes.fightXp = fightXp;
+  if (fightFoes.length > 0) notes.fightFoes = fightFoes;
   // The AI's private memory of the story so far (keeps the old one when it sends none).
   const diff = clampDifficulty(campaign.notes.difficulty);
   const nextDiff = report.difficulty_change === "increase" ? diff + 1 : report.difficulty_change === "decrease" ? diff - 1 : diff;

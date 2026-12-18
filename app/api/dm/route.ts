@@ -120,9 +120,26 @@ const TOOLS: Anthropic.Tool[] = [
             required: ["name", "initiative", "action"],
           },
         },
+        attack_log: {
+          type: "array",
+          description:
+            "Fill this right after round_order and BEFORE you write the narration: one entry per attack roll made by anyone this turn (the player, allies and enemies). Decide hit or miss here, from the numbers, then narrate exactly what this log says. die = the d20 face value you used, total = die plus modifiers, target_ac = the target's Armor Class (an enemy's from the FOES IN THIS FIGHT list, the player's or an ally's from the sheet). hit is true only when die is 20, or die is not 1 and total is equal to or higher than target_ac. A miss has no damage roll and no Sneak Attack.",
+          items: {
+            type: "object",
+            properties: {
+              attacker: { type: "string" },
+              target: { type: "string" },
+              die: { type: "integer" },
+              total: { type: "integer" },
+              target_ac: { type: "integer" },
+              hit: { type: "boolean" },
+            },
+            required: ["attacker", "target", "die", "total", "target_ac", "hit"],
+          },
+        },
         narration: { type: "string", description: "Your narration and reply to the player." },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
-        fight_foes: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "HIDDEN FIGHT LEDGER. Report every enemy the moment it enters a fight (all of them when the fight starts, and each reinforcement when it arrives), with the XP of one such foe and how many. Report each foe only once." },
+        fight_foes: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, ac: { type: "integer", description: "Armor Class of ONE such foe, from its SRD stat block (adjusted only for armor or a shield the story shows). It stays the same all fight." }, count: { type: "integer" } }, required: ["name", "xp", "ac"] } }, description: "HIDDEN FIGHT LEDGER. Report every enemy the moment it enters a fight (all of them when the fight starts, and each reinforcement when it arrives), with the XP and the Armor Class of one such foe and how many. Report each foe only once. The game keeps the Armor Class list and shows it to you every turn." },
         fight_foes_remove: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "Foes registered earlier that left the fight alive and will come back later (fled, escaped), or that turned out not to be enemies. Their XP is taken off the ledger." },
         fight_resolved: { type: "boolean", description: "TRUE in the turn the last enemy of the fight is defeated, driven off, captured or surrenders. The game then adds up the ledger and pays the party's share itself." },
         domain_changes: {
