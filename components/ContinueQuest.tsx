@@ -146,6 +146,15 @@ export default function ContinueQuest() {
               </button>
             </li>
           ))}
+          <li>
+            <Link
+              href="/party"
+              className="block rounded-lg border border-amber-700 bg-amber-400/10 p-3 text-center hover:border-amber-400"
+            >
+              <div className="font-semibold text-amber-100">Play Together</div>
+              <div className="text-xs text-amber-200/80">Bring one of these heroes to a party with friends</div>
+            </Link>
+          </li>
         </ul>
       )}
       {confirming && (
