@@ -87,20 +87,17 @@ export default function AdventurePage() {
   const [messages, setMessages] = useState<CampaignMessage[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  // The turn counter and cost line are shown only on the game owner's account.
+  // The turn counter and cost line are shown only on the game owner's own account.
   const [isOwner, setIsOwner] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const supabase = createClient();
-        const { data: userData } = await supabase.auth.getUser();
-        const uid = userData.user?.id;
-        if (!uid) return;
-        const { data } = await supabase.from("token_accounts").select("is_owner").eq("user_id", uid).maybeSingle();
-        if (!cancelled) setIsOwner(Boolean(data?.is_owner));
+        const { data } = await createClient().auth.getUser();
+        const email = (data.user?.email ?? "").trim().toLowerCase();
+        if (!cancelled) setIsOwner(email === "katieandjoshellis@gmail.com");
       } catch {
-        /* hidden unless the owner flag is confirmed */
+        /* hidden unless the owner's email is confirmed */
       }
     })();
     return () => {
