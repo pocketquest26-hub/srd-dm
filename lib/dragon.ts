@@ -100,6 +100,8 @@ export interface AgeDef {
   entryLevel: number;
   /** XP cost of the first level step; each next step costs 10% more. */
   firstStep: number;
+  /** Level a dragon must reach to age up INTO this age, when that is lower than entryLevel (the age-up itself then lifts the level to entryLevel). */
+  ageUpLevel?: number;
   /** XP needed inside the age to qualify for the next age (null for the last age). */
   qualifyXp: number | null;
   /** Minimum hoard value (gp) and brumation days needed to become this age. */
@@ -112,8 +114,8 @@ export interface AgeDef {
 }
 
 export const AGES: AgeDef[] = [
-  { name: "Hatchling", size: "Small", entryLevel: 1, firstStep: 600, qualifyXp: 2000, hoardMin: 0, brumationDays: 0, brumationLabel: "none", reach: 24, lair: "60 ft (a nest)" },
-  { name: "Baby Dragon", size: "Medium", entryLevel: 4, firstStep: 1200, qualifyXp: 4000, hoardMin: 2000, brumationDays: 30, brumationLabel: "1 month", reach: 48, lair: "120 ft" },
+  { name: "Hatchling", size: "Small", entryLevel: 1, firstStep: 300, qualifyXp: 2000, hoardMin: 0, brumationDays: 0, brumationLabel: "none", reach: 24, lair: "60 ft (a nest)" },
+  { name: "Baby Dragon", size: "Medium", entryLevel: 4, ageUpLevel: 3, firstStep: 1200, qualifyXp: 4000, hoardMin: 2000, brumationDays: 30, brumationLabel: "1 month", reach: 48, lair: "120 ft" },
   { name: "Adolescent", size: "Medium", entryLevel: 7, firstStep: 2400, qualifyXp: 5000, hoardMin: 10000, brumationDays: 365, brumationLabel: "1 year", reach: 56, lair: "300 ft" },
   { name: "Young", size: "Large", entryLevel: 9, firstStep: 5000, qualifyXp: 23000, hoardMin: 40000, brumationDays: 5475, brumationLabel: "15 years", reach: 64, lair: "600 ft" },
   { name: "Adult", size: "Huge", entryLevel: 13, firstStep: 10000, qualifyXp: 46000, hoardMin: 150000, brumationDays: 9125, brumationLabel: "25 years", reach: 80, lair: "half a mile" },
@@ -574,7 +576,8 @@ export function ageUpCheck(d: DragonState): AgeUpCheck {
   const next = AGES[d.age + 1];
   if (!next) return { ok: false, next: null, needs: [] };
   const needs: string[] = [];
-  if (dragonLevel(d) < next.entryLevel) needs.push(`Reach level ${next.entryLevel} (you are level ${dragonLevel(d)}).`);
+  const needLevel = next.ageUpLevel ?? next.entryLevel;
+  if (dragonLevel(d) < needLevel) needs.push(`Reach level ${needLevel} (you are level ${dragonLevel(d)}).`);
   const hv = hoardValue(d);
   if (hv < next.hoardMin) needs.push(`A hoard worth at least ${next.hoardMin.toLocaleString("en-US")} gp (yours is ${hv.toLocaleString("en-US")} gp).`);
   if (d.brumatedDays < next.brumationDays)
