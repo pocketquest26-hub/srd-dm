@@ -55,7 +55,7 @@ const sections: { title: string; body: string[] }[] = [
     title: "7. Your choices and deleting your account",
     body: [
       "You can delete your account yourself at any time: sign in, then use the \"Delete your account\" link on the home page. This permanently removes your login, characters, campaigns, and game history. It cannot be undone.",
-      "You can also ask us about the information we hold about you, or ask for a correction or deletion, using the support email once it is listed. Depending on where you live, you may have extra rights over your personal information, and we will respect them where the law applies.",
+      "You can also ask us about the information we hold about you, or ask for a correction or deletion, by emailing support.pocketquestrpg@gmail.com. Depending on where you live, you may have extra rights over your personal information, and we will respect them where the law applies.",
       "You can clear your browser's storage at any time, but you will be signed out.",
     ],
   },
@@ -80,7 +80,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "11. Changes and contact",
     body: [
-      "We may update this policy. The date at the top shows when it last changed. A support email address is coming soon and will be listed here for questions and requests.",
+      "We may update this policy. The date at the top shows when it last changed. For questions and requests, email support.pocketquestrpg@gmail.com.",
     ],
   },
 ];

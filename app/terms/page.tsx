@@ -102,7 +102,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "15. Contact",
     body: [
-      "A support email address is coming soon and will be listed here. Use it for questions, account help, and copyright or other takedown requests.",
+      "Email support.pocketquestrpg@gmail.com with questions, account help, and copyright or other takedown requests.",
     ],
   },
   {
