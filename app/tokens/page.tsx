@@ -59,7 +59,7 @@ export default function Tokens() {
           <h2 className="text-lg font-semibold text-amber-100">Buy tokens</h2>
           <Soon />
         </div>
-        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed. All token purchases are final.</p>
+        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.</p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           {["$4.99", "$9.99", "$19.99"].map((price) => (
             <button key={price} type="button" disabled className="rounded-xl border border-neutral-700 px-2 py-3 text-sm font-semibold text-neutral-500">

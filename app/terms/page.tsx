@@ -58,11 +58,11 @@ const sections: { title: string; body: string[] }[] = [
     ],
   },
   {
-    title: "9. Tokens and purchases (all sales are final)",
+    title: "9. Tokens and purchases",
     body: [
-      "Some features of PocketQuest use tokens. You may get tokens for free (for example when you sign up or by watching an ad) or buy them. Tokens are very inexpensive, so every token purchase is final. Tokens and token packs cannot be refunded, returned, exchanged, or turned into cash.",
+      "Some features of PocketQuest use tokens. You may get tokens for free (for example when you sign up or by watching an ad) or buy them. Tokens are very inexpensive, so token purchases are generally final. Except as described in this section, tokens and token packs cannot be refunded, returned, exchanged, or turned into cash.",
       "Tokens have no cash value, belong to your account only, and cannot be sold, traded, or transferred to anyone else. If your account is closed for breaking these rules, any tokens on it are lost. If you delete your own account, any tokens on it are deleted with it.",
-      "Prices, pack sizes, and how many tokens a feature costs can change. A change does not affect tokens you already have. Payments are handled by a third-party payment service under its own terms, and PocketQuest does not see or store your card number.",
+      "Prices, pack sizes, and how many tokens a feature costs can change. A change does not affect tokens you already have. Payments are handled by Stripe under its own terms, and PocketQuest does not see or store your card number. For purchases made through checkout, Stripe (through its Link service) is the seller of record. It collects and pays any sales tax, answers payment questions and disputes, and may issue a refund in some cases, for example within a set time after purchase or where consumer-protection law requires it, such as a cooling-off period. If Stripe or the law gives you a refund right, that right applies. If a purchase is refunded, the tokens from it may be removed from your account.",
       "Token purchases and subscriptions may not be available yet. These terms apply once they are. Nothing in this agreement takes away any right you have under the law that cannot be waived.",
     ],
   },
@@ -71,8 +71,9 @@ const sections: { title: string; body: string[] }[] = [
     body: [
       "A subscription renews every month on the same day of the month that you first subscribed. If your renewal day does not exist in a month (for example, you subscribed on the 31st and the month has 30 days, or you subscribed on the 29th, 30th, or 31st and the month is February), it renews on the last day of that month.",
       "Your subscription tokens are added to your account on each renewal day, when the month's charge is made.",
-      "You can cancel at any time before your next renewal day, and you will not be charged again. If you cancel on or after your renewal day, or you miss it, you will still be billed for that month, and your subscription simply ends and does not renew the next month. Because all sales are final, a month already billed is not refunded.",
-      "If a payment fails, we may pause or end your subscription. We may change subscription prices and token amounts with notice before your next renewal. Payments are handled by a third-party payment service under its own terms.",
+      "You can cancel at any time before your next renewal day, and you will not be charged again. If you cancel on or after your renewal day, or you miss it, you will still be billed for that month, and your subscription simply ends and does not renew the next month. A month that has already been billed is generally not refunded, except as described in section 9.",
+      "If a payment fails, we may pause or end your subscription. We may change subscription prices and token amounts with notice before your next renewal. Payments are handled by Stripe under its own terms (see section 9).",
+      "Dragon Access is a monthly subscription that lets you create and play dragon characters. It can be bought on its own or added to a monthly token plan. If your Dragon Access ends, you cannot open or play your dragon characters, but they stay saved on your account and become available again if you subscribe again. Deleting your account removes them for good.",
     ],
   },
   {
