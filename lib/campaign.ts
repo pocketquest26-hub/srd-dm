@@ -87,6 +87,8 @@ export interface CampaignNotes {
   fightXp?: number;
   /** Armor Class of each foe in the fight in progress (fixed for the whole fight), so the AI has a quick reference. Kept by the game. */
   fightFoes?: { name: string; ac: number; count: number }[];
+  /** Foes of the fight that just ended, kept for a few turns so a search of the bodies is complete and exact. Kept by the game. */
+  fallenFoes?: { name: string; count: number; left: number }[];
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
   recap?: string;
   /** Groups the player runs (guild, farms, army...). Exact numbers are hidden from the player. Kept by the game. */

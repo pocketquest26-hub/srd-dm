@@ -157,3 +157,20 @@ export function auditLootRecorded(text: string, report: unknown): string[] {
     "The narration says items or coins were taken, found or looted, but nothing was recorded. Call report_turn again with the SAME rolls and record it now: character_changes.equipment_changes (add each item with SRD names and quantities) and character_changes.coin_changes for coins, or party_changes.gear for a companion. If nothing was really acquired, rewrite the narration so it does not say so.",
   ];
 }
+
+
+/** Catches words written between an attack roll and its damage roll (the rolls must sit back to back, then the story). */
+export function auditRollOrder(text: string): string[] {
+  const toks: { raw: string; at: number; end: number }[] = [];
+  for (const m of text.matchAll(TOKEN)) toks.push({ raw: m[1], at: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
+  const problems: string[] = [];
+  for (let i = 0; i + 1 < toks.length; i++) {
+    const m = D20.exec(toks[i].raw);
+    if (!(m && /attack|strike/i.test(m[1]) && !/damage/i.test(m[1]))) continue;
+    const next = toks[i + 1];
+    if (!(DAMAGE_WORDS.test(next.raw) && !D20.exec(next.raw))) continue;
+    const between = text.slice(toks[i].end, next.at).replace(/\s+/g, " ").trim();
+    if (/[A-Za-z]{3,}/.test(between)) problems.push(`Words were written between "${m[1].trim()}" and its damage roll. Put the attack roll and all its damage rolls back to back with nothing between them, then describe the result once after the last roll.`);
+  }
+  return problems;
+}

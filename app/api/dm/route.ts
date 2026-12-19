@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollTalk, auditRoundOrder, auditLootRecorded } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -56,7 +56,7 @@ function withMessageCache(messages: Anthropic.MessageParam[]): Anthropic.Message
     if (b.type === "text" && (b.text?.startsWith(POOL_MARKER) || b.text?.startsWith(STATE_MARKER))) i -= 1;
     else break;
   }
-  blocks[i] = { ...blocks[i], cache_control: { type: "ephemeral" } } as Anthropic.ContentBlockParam;
+  blocks[i] = { ...blocks[i], cache_control: { type: "ephemeral", ttl: "1h" } } as Anthropic.ContentBlockParam;
   out[out.length - 1] = { ...last, content: blocks };
   return out;
 }
@@ -1061,6 +1061,7 @@ export async function POST(request: Request) {
           const shown = insertRolls(reported.narration, rolls, pool).text;
           const problems = [
             ...auditAttacks(shown, ac),
+            ...auditRollOrder(shown),
             ...auditRollTalk(shown),
             ...auditLootRecorded(shown, reportCall.input),
             ...auditRoundOrder(

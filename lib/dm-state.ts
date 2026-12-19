@@ -570,8 +570,9 @@ export function applyTurn(
   for (const f of list(report.fight_foes).slice(0, 20)) {
     if (!isRecord(f)) continue;
     const name = text(f.name, 60);
-    const ac = int(f.ac);
-    if (!name || ac === null || ac < 1 || ac > 40) continue;
+    const acRaw = int(f.ac);
+    const ac = acRaw !== null && acRaw >= 1 && acRaw <= 40 ? acRaw : 0; // 0 = not reported
+    if (!name) continue;
     const count = Math.max(1, Math.min(60, int(f.count) ?? 1));
     const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
     if (at >= 0) fightFoes[at] = { name, ac, count: Math.min(60, fightFoes[at].count + count) };
@@ -582,8 +583,14 @@ export function applyTurn(
     const name = text(f.name, 60).toLowerCase();
     fightFoes = fightFoes.filter((x) => x.name.toLowerCase() !== name);
   }
-  if (report.fight_resolved === true) fightFoes = [];
+  // The foes of a fight that just ended stay in the notes for a few turns, so the bodies can be searched completely.
+  let fallenFoes = (campaign.notes.fallenFoes ?? []).map((f) => ({ ...f, left: f.left - 1 })).filter((f) => f.left > 0);
+  if (report.fight_resolved === true) {
+    if (fightFoes.length > 0) fallenFoes = fightFoes.map((f) => ({ name: f.name, count: f.count, left: 9 }));
+    fightFoes = [];
+  }
   fightFoes = fightFoes.slice(-20);
+  fallenFoes = fallenFoes.slice(-20);
 
   const currentScene = text(report.current_scene, 120) || campaign.current_scene;
   // World clock: a pending new development was told to the AI this turn, so clear it first.
@@ -629,6 +636,8 @@ export function applyTurn(
   if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
   if (fightXp > 0) notes.fightXp = fightXp;
   if (fightFoes.length > 0) notes.fightFoes = fightFoes;
+  if (fallenFoes.length > 0) notes.fallenFoes = fallenFoes;
+  else delete notes.fallenFoes;
   // The AI's private memory of the story so far (keeps the old one when it sends none).
   const diff = clampDifficulty(campaign.notes.difficulty);
   const nextDiff = report.difficulty_change === "increase" ? diff + 1 : report.difficulty_change === "decrease" ? diff - 1 : diff;
