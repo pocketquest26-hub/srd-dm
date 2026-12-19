@@ -4,7 +4,7 @@ import type { BaseStash, Campaign } from "@/lib/campaign";
 import { partyLoad, type ItemLine } from "@/lib/encumbrance";
 import { rarityRank, rarityTextClass } from "@/lib/item-info";
 import { useState } from "react";
-import { merchantChancePct, type HoardItem } from "@/lib/dragon";
+import { AGES, attunedCount, attunementSlots, hoardBonus, hoardReach, isRobbed, merchantChancePct, stolenValue, type HoardItem } from "@/lib/dragon";
 import { createClient } from "@/lib/supabase/client";
 import { MASTERY_TEXT, masteryWeapon, type MasteryProperty } from "@/lib/weapon-mastery";
 
@@ -494,6 +494,14 @@ function HoardTab({
         <p className="mt-1 text-sm text-neutral-300">
           {dragon.atLair ? "You are in your lair now." : "You are away from your lair."} Items you tick Hoard on in the Inventory move in when you
           enter the lair, and items you tick Take come out when you leave.
+        </p>
+        <p className="mt-1 text-sm text-neutral-200">
+          Hoard Bonus +{hoardBonus(dragon)}. Hoard Reach {hoardReach(dragon)} miles. Lair radius {AGES[dragon.age].lair}.
+        </p>
+        <p className="text-sm text-neutral-300">
+          Attunement slots used: {attunedCount(dragon)} of {attunementSlots(dragon)}.
+          {stolenValue(dragon) > 0 ? ` Stolen: ${gp(stolenValue(dragon))}.` : ""}
+          {isRobbed(dragon) ? " ROBBED: a quarter or more is gone." : ""}
         </p>
         <div className="mt-3 flex items-center gap-2">
           <input
