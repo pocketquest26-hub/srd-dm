@@ -1004,7 +1004,7 @@ export async function POST(request: Request) {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
       const response = await client.messages.create({
         model: MODEL,
-        max_tokens: 4000,
+        max_tokens: 8000,
         system,
         messages: withMessageCache(conversation),
         tools: TOOLS,
@@ -1032,6 +1032,23 @@ export async function POST(request: Request) {
       const toolUses = response.content.filter(
         (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
       );
+      // The reply ran out of room mid-report: the report may be cut off, so never trust it. Ask again, shorter.
+      if (response.stop_reason === "max_tokens") {
+        console.error("DM reply cut off at max_tokens");
+        const tooLong =
+          "Your last reply was cut off because it was too long, so it was not recorded. Call report_turn again, with the same rolls, and keep the narration tighter (about 450 words or fewer), keeping every report field the story needs.";
+        if (toolUses.length > 0) {
+          conversation.push({ role: "assistant", content: response.content });
+          conversation.push({
+            role: "user",
+            content: toolUses.map((t): Anthropic.ToolResultBlockParam => ({ type: "tool_result", tool_use_id: t.id, content: tooLong, is_error: true })),
+          });
+        } else {
+          conversation.push({ role: "assistant", content: response.content });
+          conversation.push({ role: "user", content: tooLong });
+        }
+        continue;
+      }
       const reportCall = toolUses.find((t) => t.name === "report_turn");
       const rollCalls = toolUses.filter((t) => t.name === "roll_dice");
 
