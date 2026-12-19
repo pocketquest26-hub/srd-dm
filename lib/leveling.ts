@@ -26,6 +26,8 @@ import {
 import { SPELLS_LOADED, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
+import { classProgression } from "@/lib/class-progression";
+import { classFeatureText, isHandledElsewhere } from "@/lib/class-feature-text";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import { isHybridSheet } from "@/lib/hybrid-growth";
@@ -741,14 +743,32 @@ export function applyLevelUp(
     });
     summary.push(`Subclass feature: ${f.name}.`);
   }
-  next.classFeatures.push({
-    name: `${cls.name} level ${entry.level}`,
-    description: plan.isNewClass
-      ? "First level in a new class: you gain only some of its starting proficiencies (see the class description in the SRD) and its level 1 features. The Dungeon Master applies them in play; detailed entries are coming in a later update."
-      : "You gain this level's class features from the SRD class table. The Dungeon Master applies them in play; detailed entries are coming in a later update.",
-    source: cls.name,
-  });
-  summary.push(`New ${cls.name} features for level ${entry.level} come from the SRD class table (detailed entries coming later).`);
+  {
+    // Each feature of this class level, with a plain summary of what it does (skipping ones handled by their own choices).
+    const row = classProgression(choice.classId).find((r) => r.level === entry.level);
+    const have = new Set(next.classFeatures.map((f) => f.name.toLowerCase()));
+    const unknown: string[] = [];
+    for (const name of row?.features ?? []) {
+      if (isHandledElsewhere(name)) continue;
+      const text = classFeatureText(choice.classId, name);
+      if (!text) {
+        unknown.push(name);
+        continue;
+      }
+      if (have.has(name.toLowerCase())) continue;
+      have.add(name.toLowerCase());
+      next.classFeatures.push({ name, description: text, source: `${cls.name} level ${entry.level}` });
+      summary.push(`New ${cls.name} feature: ${name}.`);
+    }
+    if (unknown.length > 0) {
+      next.classFeatures.push({
+        name: `${cls.name} level ${entry.level}`,
+        description: `You gain: ${unknown.join(", ")}. See the SRD class description; the Dungeon Master applies it in play.`,
+        source: cls.name,
+      });
+      summary.push(`New ${cls.name} features: ${unknown.join(", ")}.`);
+    }
+  }
 
   // Proficiencies from a first level in a new class (duplicates are never granted twice: you choose another)
   if (plan.isNewClass) {
