@@ -15,6 +15,8 @@ import type { PlaySheet } from "@/lib/campaign";
 import { rechargeLabel, resourcesFor } from "@/lib/resources";
 import DragonPanel from "@/components/DragonPanel";
 import ClassJourney from "@/components/ClassJourney";
+import { categoryOf } from "@/lib/item-info";
+import SubclassJourney from "@/components/SubclassJourney";
 import { AGES, COLORS } from "@/lib/dragon";
 
 const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -71,6 +73,7 @@ export default function SheetView({
   const species = SPECIES[sheet.speciesId];
   const sc = sheet.spellcasting;
   const hitDice = sheet.hitDice[0];
+  const questItems = sheet.equipment.filter((e) => categoryOf(e) === "Quest Item");
 
   return (
     <div>
@@ -230,9 +233,14 @@ export default function SheetView({
         <div className="mb-4 space-y-2">
           {(sheet.classLevels && sheet.classLevels.length > 0
             ? sheet.classLevels
-            : [{ classId: sheet.classId, level: sheet.level }]
+            : [{ classId: sheet.classId, level: sheet.level, subclass: sheet.subclass }]
           ).map((c) => (
-            <ClassJourney key={c.classId} classId={c.classId} level={c.level} />
+            <div key={c.classId} className="space-y-2">
+              <ClassJourney classId={c.classId} level={c.level} />
+              {(c as { subclass?: string }).subclass ? (
+                <SubclassJourney classId={c.classId} subclass={(c as { subclass?: string }).subclass as string} level={c.level} />
+              ) : null}
+            </div>
           ))}
         </div>
       )}
@@ -255,12 +263,11 @@ export default function SheetView({
         <p className="text-sm text-neutral-300">Tools: {sheet.toolProficiencies.join(", ")}</p>
       </Panel>
 
-      <Panel title="Equipment">
-        {sheet.equipment.length ? (
+      <Panel title="Notable equipment">
+        {questItems.length ? (
           <ul className="space-y-1 text-sm text-neutral-300">
-            {sheet.equipment.map((e) => (
+            {questItems.map((e) => (
               <li key={e.name}>
-                {e.equipped ? "● " : "○ "}
                 {e.name}
                 {e.quantity > 1 ? ` x${e.quantity}` : ""}
                 {e.notes ? ` (${e.notes})` : ""}
@@ -268,9 +275,8 @@ export default function SheetView({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-neutral-300">No gear.</p>
+          <p className="text-sm text-neutral-300">No quest items. Everything else you carry is in your Inventory.</p>
         )}
-        <p className="mt-1 text-xs text-neutral-500">● equipped / ○ carried</p>
         <p className="mt-2 text-sm text-neutral-300">
           Magic item attunement: {sheet.attunedItems.length} of 3
           {sheet.attunedItems.length ? ` (${sheet.attunedItems.join(", ")})` : ""}
@@ -278,9 +284,6 @@ export default function SheetView({
         <p className="mt-2 text-sm text-neutral-300">
           Coins: CP {sheet.coins.cp} / SP {sheet.coins.sp} / EP {sheet.coins.ep} / GP {sheet.coins.gp} / PP{" "}
           {sheet.coins.pp}
-        </p>
-        <p className="mt-1 text-xs text-neutral-500">
-          Armor Class assumes no armor. Class starting equipment comes in a later phase.
         </p>
       </Panel>
 
