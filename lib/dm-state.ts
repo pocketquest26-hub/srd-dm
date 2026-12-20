@@ -322,7 +322,11 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
 
   // Appearance changes are kept as a running list on the sheet
   const notes = [...(next.appearanceNotes ?? [])];
+  // The look only changes for armor and clothing, for looks the player describes, and for a dragon's age-up. Injuries and
+  // other passing states (wounds, blood, soot, bruises, smoke, tears) never belong here, whatever the AI sends.
+  const PASSING_STATE = /\b(wound\w*|bleed\w*|blood\w*|split|gash\w*|bruis\w*|burn\w*|smok\w*|scorch\w*|singe\w*|soot\w*|dent\w*|batter\w*|injur\w*|limp\w*|swollen|cracked|dirty|muddy|soaked|wet|sweaty|exhaust\w*|battle[- ]worn|from a (?:mace|blow|club|sword|arrow|bolt|spear|fist))\b/i;
   for (const n of stringList(changes.appearance_changes, 200)) {
+    if (PASSING_STATE.test(n)) continue;
     if (!notes.some((x) => x.toLowerCase() === n.toLowerCase())) notes.push(n);
   }
   if (notes.length > 0) next.appearanceNotes = notes.slice(-MAX_APPEARANCE_NOTES);

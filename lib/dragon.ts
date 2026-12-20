@@ -626,7 +626,30 @@ export function ageUp(sheet: PlaySheet): PlaySheet | null {
   if (!d || !ageUpCheck(d).ok) return null;
   const banked = d.banked + levelsAbove(d.age, d.xpInAge) + 1;
   const dragon: DragonState = { ...d, age: d.age + 1, xpInAge: 0, banked, swapsLeft: 2, brumatedDays: 0 };
-  return applyDragon({ ...sheet, dragon });
+  const grown = applyDragon({ ...sheet, dragon });
+  // The sheet's look follows the new body: older "Dragon form:" lines are replaced by one for the new age.
+  const kept = (grown.appearanceNotes ?? []).filter((n) => !n.startsWith("Dragon form:"));
+  return { ...grown, appearanceNotes: [...kept, ageUpLook(grown)].slice(-40) };
+}
+
+const CLAW_LOOK = [
+  "small hooked claws and needle teeth",
+  "sharper, longer claws and a longer snout",
+  "thick curved claws, heavy limbs and growing horns",
+  "long razor claws, a powerful neck and swept-back horns",
+  "great curved talons, thick plated scales and broad wings",
+  "massive talons, a heavy ridged skull and vast wings",
+  "enormous talons, scales like overlapping shields and a crown of horns",
+  "colossal talons, a mountainous frame and wings that darken the ground",
+];
+
+/** One sentence for the character's look after an age-up: new size, claws, build and breath. Written by the game. */
+export function ageUpLook(sheet: PlaySheet): string {
+  const d = sheet.dragon;
+  if (!d) return "";
+  const c = COLORS[d.color];
+  const age = AGES[d.age].name.toLowerCase();
+  return `Dragon form: a ${age} ${c.name.toLowerCase()} dragon, ${sheet.size.toLowerCase()} in size and about ${BODY_LENGTH_FT[d.age]} feet long, with ${CLAW_LOOK[d.age] ?? CLAW_LOOK[CLAW_LOOK.length - 1]}, and a ${c.breath.toLowerCase()} building in the chest.`;
 }
 
 /* ------------------------------------------------------------------ */
