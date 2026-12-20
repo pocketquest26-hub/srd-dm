@@ -802,7 +802,8 @@ function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: 
   const modifier = parts.reduce((t, m) => t + m.value, 0);
   const shownMod = parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("");
 
-  const mode = spec[3]?.toLowerCase().startsWith("adv") ? "advantage" : spec[3] ? "disadvantage" : "normal";
+  // Two d20s in one roll can only mean advantage or disadvantage, never a sum. If the AI forgot to say which, advantage is the usual reason (attacks from hiding).
+  const mode = spec[3]?.toLowerCase().startsWith("adv") ? "advantage" : spec[3] ? "disadvantage" : sides === 20 && dice.length >= 2 ? "advantage" : "normal";
   if (mode !== "normal" && sides === 20 && dice.length >= 2) {
     const [a, b] = dice;
     const kept = mode === "advantage" ? Math.max(a, b) : Math.min(a, b);
