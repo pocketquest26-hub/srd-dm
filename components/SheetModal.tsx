@@ -55,7 +55,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
         body: JSON.stringify({ campaignId: campaign.id, mode: "recreate", request }),
       });
       const d = (await res.json().catch(() => null)) as
-        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean })
+        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean; status?: number })
         | null;
       if (d?.blocked) {
         setPortraitMsg("Portraits have to be family-friendly, so that request was not used. Try describing something else.");
@@ -71,6 +71,8 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
         });
         setRecreating(false);
         setRequest("");
+      } else if (d?.failed && (d.status === 402 || d.status === 429)) {
+        setPortraitMsg("The portrait painter is busy or out of capacity right now. Nothing was used up, so please try again in a few minutes.");
       } else {
         setPortraitMsg("The portrait could not be made just now. Nothing was used up, so you can try again.");
       }

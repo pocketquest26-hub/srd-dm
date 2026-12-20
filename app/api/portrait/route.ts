@@ -65,17 +65,20 @@ async function bytesFromReply(res: Response): Promise<Uint8Array | null> {
 
 const POST_TIMEOUT_MS = 18000;
 
-async function call(apiKey: string, url: string, body: Record<string, unknown>): Promise<{ bytes: Uint8Array | null; status: number }> {
+let lastStatus = 0;
+
+async function call(apiKey: string, url: string, body: Record<string, unknown>, timeoutMs = POST_TIMEOUT_MS): Promise<{ bytes: Uint8Array | null; status: number }> {
   try {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(POST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.max(3000, timeoutMs)),
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       console.error("portrait: service refused", url, res.status, text.slice(0, 300));
+      lastStatus = res.status;
       return { bytes: null, status: res.status };
     }
     const copy = res.clone();
@@ -92,21 +95,22 @@ async function call(apiKey: string, url: string, body: Record<string, unknown>):
 }
 
 /** Paints a new picture from words alone. */
-async function paint(apiKey: string, prompt: string): Promise<Uint8Array | null> {
-  // First try with a tall picture shape. If the service does not accept that field, try again with just the prompt.
-  const first = await call(apiKey, ENDPOINT, { prompt, model: MODEL, aspect_ratio: "3:4" });
+async function paint(apiKey: string, prompt: string, deadline: number): Promise<Uint8Array | null> {
+  const left = () => deadline - Date.now();
+  // First try with a tall picture shape. If the service does not accept that field, or is slow, try again with just the prompt.
+  const first = await call(apiKey, ENDPOINT, { prompt, model: MODEL, aspect_ratio: "3:4" }, Math.min(25000, left()));
   if (first.bytes) return first.bytes;
-  if (first.status !== 400 && first.status !== 422) return null;
-  return (await call(apiKey, ENDPOINT, { prompt, model: MODEL })).bytes;
+  if (left() < 6000) return null;
+  return (await call(apiKey, ENDPOINT, { prompt, model: MODEL }, Math.min(25000, left()))).bytes;
 }
 
 /**
  * Changes the existing portrait so it stays the same person. The service lists an edit tool but does not say
  * what it expects, so this is a best guess. If it does not work, the caller paints from words instead.
  */
-async function editPicture(apiKey: string, imageUrl: string, prompt: string): Promise<Uint8Array | null> {
+async function editPicture(apiKey: string, imageUrl: string, prompt: string, timeoutMs: number): Promise<Uint8Array | null> {
   const instruction = `Keep the same person, face, pose, framing, background, setting, lighting and art style exactly as they are. Do not change the layout or the background. Change only what differs from this description, and keep the person fully clothed with no nudity: ${prompt}`.slice(0, 1800);
-  return (await call(apiKey, EDIT_ENDPOINT, { image_url: imageUrl, prompt: instruction, model: MODEL })).bytes;
+  return (await call(apiKey, EDIT_ENDPOINT, { image_url: imageUrl, prompt: instruction, model: MODEL }, timeoutMs)).bytes;
 }
 
 type Row = Pick<Campaign, "id" | "user_id" | "character_sheet"> & {
@@ -180,19 +184,21 @@ export async function POST(req: Request) {
   if (inFlight.has(campaignId)) return NextResponse.json({ ...unchanged, busy: true });
 
   inFlight.add(campaignId);
+  const startedAt = Date.now();
+  lastStatus = 0;
   try {
     let bytes: Uint8Array | null = null;
     if ((kind === "change" || kind === "recreate") && row.portrait_url) {
       // A look change keeps the same person, pose and background: edit the current picture, and only paint anew if that fails.
-      bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(sheetNow));
+      bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(sheetNow), 10000);
     }
     if (!bytes) {
-      bytes = await paint(apiKey, portraitPrompt(sheetNow));
+      bytes = await paint(apiKey, portraitPrompt(sheetNow), startedAt + 50000);
     }
     const type = bytes && bytes.length <= MAX_BYTES ? imageType(bytes) : null;
     if (!bytes || !type) {
-      console.error("portrait: gave up", kind, bytes ? `unreadable picture (${bytes.length} bytes)` : "no picture");
-      return NextResponse.json({ ...unchanged, failed: true });
+      console.error("portrait: gave up", kind, bytes ? `unreadable picture (${bytes.length} bytes)` : "no picture", "last status", lastStatus);
+      return NextResponse.json({ ...unchanged, failed: true, status: lastStatus });
     }
 
     const path = `${user.id}/${campaignId}-${hash}-${Date.now().toString(36)}.${type.ext}`;
