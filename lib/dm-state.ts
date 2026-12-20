@@ -583,6 +583,28 @@ export function applyTurn(
     const name = text(f.name, 60).toLowerCase();
     fightFoes = fightFoes.filter((x) => x.name.toLowerCase() !== name);
   }
+  // Weapon mastery effects on foes. Used or expired ones go first, then the new ones are added. They last until the
+  // attacker's next turn is over, which is one report from now.
+  const MASTERY = ["vex", "sap", "slow", "topple"];
+  let masteryMarks = (campaign.notes.masteryMarks ?? []).map((m) => ({ ...m }));
+  for (const u of list(report.mastery_used).slice(0, 20)) {
+    if (!isRecord(u)) continue;
+    const foe = text(u.foe, 60).toLowerCase();
+    const effect = text(u.effect, 12).toLowerCase();
+    masteryMarks = masteryMarks.filter((m) => !(m.foe.toLowerCase() === foe && m.effect === effect));
+  }
+  masteryMarks = masteryMarks.map((m) => ({ ...m, left: m.left - 1 })).filter((m) => m.left > 0);
+  for (const m of list(report.mastery_marks).slice(0, 20)) {
+    if (!isRecord(m)) continue;
+    const foe = text(m.foe, 60);
+    const effect = text(m.effect, 12).toLowerCase();
+    const by = text(m.by, 40);
+    if (!foe || !MASTERY.includes(effect)) continue;
+    masteryMarks = masteryMarks.filter((x) => !(x.foe.toLowerCase() === foe.toLowerCase() && x.effect === effect && x.by.toLowerCase() === by.toLowerCase()));
+    masteryMarks.push({ foe, effect, by, left: 1 });
+  }
+  if (report.fight_resolved === true) masteryMarks = [];
+  masteryMarks = masteryMarks.slice(-20);
   // The foes of a fight that just ended stay in the notes for a few turns, so the bodies can be searched completely.
   let fallenFoes = (campaign.notes.fallenFoes ?? []).map((f) => ({ ...f, left: f.left - 1 })).filter((f) => f.left > 0);
   if (report.fight_resolved === true) {
@@ -635,6 +657,8 @@ export function applyTurn(
   const groups = upsertNotes(campaign.notes.groups ?? [], report.group_updates);
   if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
   if (fightXp > 0) notes.fightXp = fightXp;
+  if (masteryMarks.length > 0) notes.masteryMarks = masteryMarks;
+  else delete notes.masteryMarks;
   if (fightFoes.length > 0) notes.fightFoes = fightFoes;
   if (fallenFoes.length > 0) notes.fallenFoes = fallenFoes;
   else delete notes.fallenFoes;
