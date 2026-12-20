@@ -46,7 +46,8 @@ export function lookText(sheet: PlaySheet): string {
   return cleanLook(`${sheet.appearance ?? ""} ${notes}`.replace(/\s+/g, " ").trim()).slice(0, 900);
 }
 
-const SAFE_TAIL = "Family-friendly, suitable for all ages: no nudity, no exposed chest or breasts, no sexual or suggestive content.";
+// Keep this wording positive. Naming forbidden things ("no nudity", "no breasts") makes the painting service's adult-content filter reject the whole prompt.
+const SAFE_TAIL = "Wholesome, family-friendly artwork suitable for all ages.";
 
 /** Bumped when the way portraits are framed or painted changes, so every older portrait is painted again. */
 export const PORTRAIT_VERSION = "v2";
@@ -105,12 +106,12 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
   const cls = CLASSES[sheet.classId]?.name ?? "adventurer";
   const gear = visibleGear(sheet);
   const parts = [
-    "Digital art fantasy character portrait, painterly style, soft dramatic lighting, plain dark background. WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the whole torso, both shoulders, the chest, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
+    "Digital art fantasy character portrait, painterly style, soft dramatic lighting, plain dark background. WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the upper body, both shoulders, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
     `A ${gender ? gender + " " : ""}${species} ${cls.toLowerCase()}.`,
     lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
     gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
     requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
-    "Fully clothed in modest fantasy clothing or armor that covers the whole torso, no text, no watermark.",
+    "Wearing sturdy, modest, high-necked fantasy clothing or armor, no text, no watermark.",
     SAFE_TAIL,
   ];
   return parts.filter(Boolean).join(" ").slice(0, 1800);

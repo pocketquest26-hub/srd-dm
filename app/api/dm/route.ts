@@ -1024,12 +1024,14 @@ export async function POST(request: Request) {
   let fallbackText = "";
   let auditPasses = 0;
   let turnCostCents = redoCostCents;
+  const turnStartedAt = Date.now();
+  let ranTooLong = false;
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
       const response = await client.messages.create({
         model: MODEL,
-        max_tokens: 8000,
+        max_tokens: 5500,
         system,
         messages: withMessageCache(conversation),
         tools: TOOLS,
@@ -1060,6 +1062,11 @@ export async function POST(request: Request) {
       // The reply ran out of room mid-report: the report may be cut off, so never trust it. Ask again, shorter.
       if (response.stop_reason === "max_tokens") {
         console.error("DM reply cut off at max_tokens");
+        // A cut-off this late leaves no time for a second try inside the 60 second limit: stop now instead of timing out.
+        if (Date.now() - turnStartedAt > 30000) {
+          ranTooLong = true;
+          break;
+        }
         const tooLong =
           "Your last reply was cut off because it was too long, so it was not recorded. Call report_turn again, with the same rolls, and keep the narration tighter (about 450 words or fewer), keeping every report field the story needs.";
         if (toolUses.length > 0) {
@@ -1166,6 +1173,9 @@ export async function POST(request: Request) {
   }
 
   // 7. Apply the turn report to the campaign state
+  if (ranTooLong && report === null) {
+    return fail("The Dungeon Master's reply ran too long and was dropped, so nothing was recorded. Please send your message again.", 502);
+  }
   let toApply: unknown = report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null);
   // Safety net: the player asked for a rest and enough time passed, but the DM forgot to report it.
   if (toApply && typeof toApply === "object") {

@@ -109,7 +109,7 @@ async function paint(apiKey: string, prompt: string, deadline: number): Promise<
  * what it expects, so this is a best guess. If it does not work, the caller paints from words instead.
  */
 async function editPicture(apiKey: string, imageUrl: string, prompt: string, timeoutMs: number): Promise<Uint8Array | null> {
-  const instruction = `Keep the same person, face, pose, framing, background, setting, lighting and art style exactly as they are. Do not change the layout or the background. Change only what differs from this description, and keep the person fully clothed with no nudity: ${prompt}`.slice(0, 1800);
+  const instruction = `Keep the same person, face, pose, framing, background, setting, lighting and art style exactly as they are. Do not change the layout or the background. Change only what differs from this description: ${prompt}`.slice(0, 1800);
   return (await call(apiKey, EDIT_ENDPOINT, { image_url: imageUrl, prompt: instruction, model: MODEL }, timeoutMs)).bytes;
 }
 
