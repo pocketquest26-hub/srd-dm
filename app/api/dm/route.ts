@@ -653,6 +653,29 @@ const FLOURISH_SEEDS = [
   "a sprint's last stride", "shoulders rolling", "fingers tightening on the grip", "a step that eats the distance",
 ];
 
+const WOUND_PLACES = [
+  "the shin", "the thigh", "the knee", "the calf", "the ankle", "the foot", "the hip", "the gut", "the flank", "the ribs",
+  "the sternum", "the collarbone", "the throat", "the jaw", "the cheek", "the temple", "the eye", "the ear", "the scalp", "the nose and teeth",
+  "the forearm", "the wrist", "the sword hand", "the fingers", "the elbow", "the upper arm", "the back of the knee", "the small of the back", "the kidney", "the neck",
+  "the shoulder", "the chest plate", "the helm", "the shield arm", "the belt and buckle", "the groin guard", "the heel", "the lip", "the brow", "the spine",
+];
+const WOUND_ENDINGS = [
+  "he staggers and the leg gives out", "she is hurled back off her feet", "he spins and drops", "he crawls, then stops", "she sags to her knees first",
+  "he stumbles over something and goes down hard", "she clutches the wound and keeps standing a moment too long", "he pitches face first", "he drops the weapon and stares at his hands",
+  "she is thrown against the wall", "he dies on his feet, then falls", "she lurches sideways, cursing", "he reels away and collapses against a cart or rock",
+  "she tries to scream and cannot", "he backs away, then sits down heavily", "she whirls twice and drops", "he sinks slowly, eyes still open", "she slams into the ground and slides",
+  "he topples like a cut tree", "she goes limp all at once", "he tries to fight on one-handed, then fails", "she staggers into her friends and falls with them", "he is lifted and flung aside",
+];
+
+function woundSeedText(): string {
+  const pick = (list: string[], n: number) => {
+    const set = new Set<string>();
+    while (set.size < n) set.add(list[randomInt(0, list.length)]);
+    return [...set];
+  };
+  return `[WOUND SEEDS for this turn's hits. Never quote them: places ${pick(WOUND_PLACES, 6).join(" | ")}. Endings ${pick(WOUND_ENDINGS, 5).join(" | ")}. Give each hit or kill a DIFFERENT place and a DIFFERENT ending from these, in your own words.]`;
+}
+
 function flourishSeedText(): string {
   const picks = new Set<string>();
   while (picks.size < 5) picks.add(FLOURISH_SEEDS[randomInt(0, FLOURISH_SEEDS.length)]);
@@ -988,7 +1011,7 @@ export async function POST(request: Request) {
       content: [
         { type: "text", text: playerText + redoNote },
         { type: "text", text: buildStateText(campaign, playerText) },
-        { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}` : "") },
+        { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}\n${woundSeedText()}` : "") },
       ],
     },
   ];
