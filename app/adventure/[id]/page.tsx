@@ -863,7 +863,7 @@ export default function AdventurePage() {
           const comp = (campaign.notes.companions ?? []).find((c) => c.id === levelingCompanion);
           if (!comp) return null;
           // The companion shares the player's experience, so they have earned the levels the player has
-          const virtual: Campaign = { ...campaign, character_sheet: { ...comp.sheet, xp: Math.max(comp.sheet.xp, campaign.character_sheet.xp) } };
+          const virtual: Campaign = { ...campaign, character_sheet: { ...comp.sheet, xp: Math.max(comp.sheet.xp, campaign.character_sheet.xp, xpForLevel(campaign.character_sheet.level) ?? 0) } };
           return (
             <LevelUpModal
               campaign={virtual}
