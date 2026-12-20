@@ -1173,7 +1173,7 @@ export function dragonStateLines(sheet: PlaySheet): string[] {
   lines.push(
     d.atLair
       ? "LAIR: the dragon is in its main lair now."
-      : "LAIR: the dragon is away from its lair (or has not reached it yet). Report dragon_changes.lair 'entered' when it arrives at its main lair and 'left' when it leaves it.",
+      : "LAIR: the dragon is away from its lair (or has not reached it yet). You MUST report dragon_changes.lair 'entered' in the same turn the dragon (and its party) arrives at its main lair, and 'left' in the same turn it leaves it; the game moves the hoard items only when you do.",
   );
   if (!sheet.equipment.some((e) => /\b(back)?pack\b/i.test(e.name))) {
     lines.push("NO BACKPACK ON THE SHEET: this dragon has no Backpack yet. Follow the rule HOW A DRAGON CARRIES THINGS: quietly add a Backpack (category Container) in equipment_changes this turn, with no scene and no narration about it.");

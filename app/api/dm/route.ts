@@ -1156,6 +1156,22 @@ export async function POST(request: Request) {
       if (kind) toApply = { ...rep, character_changes: { ...cc, rest_taken: kind } };
     }
   }
+  // Safety net: the dragon reached or left its lair in the story, but the DM forgot to report it. The game moves the hoard items.
+  if (toApply && typeof toApply === "object" && campaign.character_sheet.dragon) {
+    const rep = toApply as Record<string, unknown>;
+    const dc = (rep.dragon_changes && typeof rep.dragon_changes === "object" ? rep.dragon_changes : {}) as Record<string, unknown>;
+    if (dc.lair !== "entered" && dc.lair !== "left" && typeof rep.narration === "string") {
+      const atLair = Boolean(campaign.character_sheet.dragon.atLair);
+      const prose = rep.narration.replace(/\u27e6[^\u27e7]*\u27e7/g, " ").replace(/\{\{r\|[^}]*\}\}/g, " ");
+      const place = "(?:(?:your|its) (?:main )?(?:lair|hoard|den|cavern|roost)|the (?:main )?(?:lair|hoard))";
+      const unsure = /\b(if|when|once|until|toward|towards|on the way|before|could|would|will|plan|plans|planning|should|might|want|wants|intend|intends)\b/i;
+      const arrive = new RegExp(`\\b(?:arriv\\w+|reach\\w+|return\\w*|enter\\w*|step\\w*|settl\\w*|slip\\w*|glid\\w*|land\\w*|come\\w* home|came home)\\b[^.!?\\n]{0,80}\\b${place}`, "i");
+      const depart = new RegExp(`\\b(?:leav\\w+|left|depart\\w*|set(?:s|ting)? out|head\\w* out|fly\\w* (?:out|off|away)|flew (?:out|off|away)|exit\\w*|emerg\\w+)\\b[^.!?\\n]{0,80}\\b${place}`, "i");
+      const sentences = prose.split(/(?<=[.!?])\s+/);
+      const kind = !atLair && sentences.some((x) => arrive.test(x) && !unsure.test(x)) ? "entered" : atLair && sentences.some((x) => depart.test(x) && !unsure.test(x)) ? "left" : null;
+      if (kind) toApply = { ...rep, dragon_changes: { ...dc, lair: kind } };
+    }
+  }
   const turn = applyTurn(campaign, toApply, (max) => randomInt(max));
   if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
 
