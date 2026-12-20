@@ -1,6 +1,7 @@
 "use client";
 
 import { customSubclassesFor } from "@/lib/custom-subclasses";
+import { subclassFeatureList } from "@/lib/srd-subclasses";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -609,10 +610,26 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
                     >
                       <div className="font-semibold">{o.name}</div>
                       <p className="mt-1 text-xs text-neutral-300">{o.description}</p>
-                      {o.features.length > 0 && (
-                        <p className="mt-1 text-xs text-neutral-500">
-                          {o.features.map((f) => `${f.name} (${f.level})`).join(", ")}
-                        </p>
+                      {subclassName === o.name ? (
+                        <ul className="mt-2 space-y-2 border-t border-amber-400/30 pt-2 text-xs text-neutral-300">
+                          {subclassFeatureList(o.name).length === 0 && (
+                            <li className="text-neutral-500">The SRD&apos;s features for this subclass are added to your sheet when you level up.</li>
+                          )}
+                          {subclassFeatureList(o.name).map((f) => (
+                            <li key={`${f.level}-${f.name}`}>
+                              <span className="font-medium text-amber-100">
+                                Level {f.level}: {f.name}
+                              </span>
+                              . {f.description}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        o.features.length > 0 && (
+                          <p className="mt-1 text-xs text-neutral-500">
+                            {o.features.map((f) => `${f.name} (${f.level})`).join(", ")}
+                          </p>
+                        )
                       )}
                     </button>
                   ))}
