@@ -456,6 +456,29 @@ export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
   return { sheet: { ...sheet, equipment: keep, coins, dragon: next }, line };
 }
 
+/**
+ * While the dragon is in its lair, anything marked for the hoard (by a tick in the inventory or by the player telling
+ * the Dungeon Master to put it there) goes in right away. Names the DM lists in dragon_changes.deposit are marked first.
+ */
+export function depositAtLair(sheet: PlaySheet, changes: unknown): PlaySheet {
+  const d = sheet.dragon;
+  if (!d || !d.atLair) return sheet;
+  const rec = isRec(changes) ? changes : {};
+  const names = Array.isArray(rec.deposit) ? rec.deposit.filter((n): n is string => typeof n === "string").map((n) => n.trim().toLowerCase()).filter(Boolean).slice(0, 30) : [];
+  const gold = typeof rec.deposit_gold === "number" && Number.isFinite(rec.deposit_gold) ? Math.max(0, Math.min(1_000_000, Math.trunc(rec.deposit_gold))) : 0;
+  let equipment = sheet.equipment;
+  if (names.length > 0) {
+    equipment = equipment.map((e) => {
+      const en = baseName(e.name).toLowerCase();
+      return names.some((n) => en === n || en.includes(n) || n.includes(en)) ? { ...e, forHoard: true, equipped: false } : e;
+    });
+  }
+  const stash = Math.max(0, Math.trunc(d.coinsToStash ?? 0)) + gold;
+  const marked = equipment.some((e) => e.forHoard);
+  if (!marked && stash <= 0) return sheet;
+  return enterLair({ ...sheet, equipment, dragon: { ...d, coinsToStash: stash > 0 ? stash : undefined } }).sheet;
+}
+
 /** The dragon leaves its lair: everything marked Take comes out of the hoard into its pack. */
 export function leaveLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } {
   const d = sheet.dragon;
@@ -1173,7 +1196,7 @@ export function dragonStateLines(sheet: PlaySheet): string[] {
   lines.push(
     d.atLair
       ? "LAIR: the dragon is in its main lair now."
-      : "LAIR: the dragon is away from its lair (or has not reached it yet). You MUST report dragon_changes.lair 'entered' in the same turn the dragon (and its party) arrives at its main lair, and 'left' in the same turn it leaves it; the game moves the hoard items only when you do.",
+      : "LAIR: the dragon is away from its lair (or has not reached it yet). You MUST report dragon_changes.lair 'entered' in the same turn the dragon (and its party) arrives at its main lair, and 'left' in the same turn it leaves it; the game moves the hoard items only when you do. While the dragon is IN its lair, when the player tells you to put carried items or gold into the hoard, list them in dragon_changes.deposit (item names) and deposit_gold; the game moves them in at once and you never list them in equipment_changes or coin_changes.",
   );
   if (!sheet.equipment.some((e) => /\b(back)?pack\b/i.test(e.name))) {
     lines.push("NO BACKPACK ON THE SHEET: this dragon has no Backpack yet. Follow the rule HOW A DRAGON CARRIES THINGS: quietly add a Backpack (category Container) in equipment_changes this turn, with no scene and no narration about it.");

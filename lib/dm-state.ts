@@ -20,7 +20,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
-import { applyDragon, applyDragonChanges, merchantVisit } from "@/lib/dragon";
+import { applyDragon, applyDragonChanges, depositAtLair, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -724,7 +724,7 @@ export function applyTurn(
     // What the game told the Dungeon Master last turn has been seen: clear it before this turn's changes.
     const dr0 = finalSheet.dragon;
     if (dr0 && dr0.pendingHoard) finalSheet = { ...finalSheet, dragon: { ...dr0, pendingHoard: undefined } };
-    finalSheet = applyDragon(applyDragonChanges(finalSheet, report.dragon_changes));
+    finalSheet = depositAtLair(applyDragon(applyDragonChanges(finalSheet, report.dragon_changes)), report.dragon_changes);
     const dr1 = finalSheet.dragon;
     if (dr1 && dr1.hoardNarration) {
       narration = `${narration}\n\n${dr1.hoardNarration}`.slice(0, 6200);
