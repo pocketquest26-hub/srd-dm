@@ -20,7 +20,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
-import { applyDragon, applyDragonChanges, depositAtLair, merchantVisit } from "@/lib/dragon";
+import { applyDragon, applyDragonChanges, depositAtLair, enterLair, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -798,6 +798,31 @@ export function applyTurn(
     const dr0 = finalSheet.dragon;
     if (dr0 && dr0.pendingHoard) finalSheet = { ...finalSheet, dragon: { ...dr0, pendingHoard: undefined } };
     finalSheet = depositAtLair(applyDragon(applyDragonChanges(finalSheet, report.dragon_changes)), report.dragon_changes);
+    // Gear the player marked for the hoard on a companion's sheet goes in too, whenever the dragon is at its lair.
+    if (finalSheet.dragon?.atLair && notes.companions) {
+      const owners = notes.companions.filter((c) => c.sheet.equipment.some((e) => e.forHoard));
+      if (owners.length > 0) {
+        const marked = owners.flatMap((c) => c.sheet.equipment.filter((e) => e.forHoard));
+        const moved = enterLair({ ...finalSheet, equipment: marked });
+        const before = finalSheet.dragon;
+        const after = moved.sheet.dragon;
+        if (after) {
+          finalSheet = {
+            ...finalSheet,
+            dragon: {
+              ...after,
+              pendingHoard: [before?.pendingHoard, after.pendingHoard].filter(Boolean).join(" ") || undefined,
+              hoardNarration: [before?.hoardNarration, moved.line].filter(Boolean).join(" ") || undefined,
+            },
+          };
+          notes.companions = notes.companions.map((c) => {
+            if (!c.sheet.equipment.some((e) => e.forHoard)) return c;
+            const equipment = c.sheet.equipment.filter((e) => !e.forHoard);
+            return { ...c, sheet: refitCompanion({ ...c.sheet, equipment }, c.sheet.equipment) };
+          });
+        }
+      }
+    }
     const dr1 = finalSheet.dragon;
     if (dr1 && dr1.hoardNarration) {
       narration = `${narration}\n\n${dr1.hoardNarration}`.slice(0, 6200);

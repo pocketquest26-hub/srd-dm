@@ -750,6 +750,11 @@ export default function AdventurePage() {
             />
           )}
           {(noteFilter === "all" || noteFilter === "groups") && (
+            <p className="mb-4 rounded-lg border border-neutral-800 bg-neutral-900 p-3 text-xs text-neutral-400">
+              You can start a group of your own: a guild, an organization, a gang, or even a kingdom. Just tell the Dungeon Master what you want to build, and it will show up here.
+            </p>
+          )}
+          {(noteFilter === "all" || noteFilter === "groups") && (
             <NoteList title="Other groups" empty="No other groups recorded yet." entries={campaign.notes.groups ?? []} />
           )}
           {(noteFilter === "all" || noteFilter === "items") && (
