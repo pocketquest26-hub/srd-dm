@@ -921,6 +921,8 @@ export interface EquipmentItem {
   forSale?: boolean;
   /** A dragon has marked this item to be put in its hoard the next time it enters its lair. */
   forHoard?: boolean;
+  /** When only part of a stack is marked for sale or the hoard: how many. Missing means the whole stack. */
+  markQty?: number;
   /** Rarity of a magic item, as the SRD names them. Missing means an ordinary item. */
   rarity?: string;
 }

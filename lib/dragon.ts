@@ -436,9 +436,11 @@ export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
       keep.push(e);
       continue;
     }
-    const v = stackValueGp(e);
+    const whole = Math.max(1, e.quantity);
+    const q = e.markQty && e.markQty > 0 ? Math.min(whole, Math.trunc(e.markQty)) : whole;
+    if (q < whole) keep.push({ ...e, quantity: whole - q, forHoard: false, markQty: undefined });
+    const v = q < whole ? stackValueGp({ ...e, quantity: q }) : stackValueGp(e);
     const name = baseName(e.name);
-    const q = Math.max(1, e.quantity);
     const at = ledger.findIndex((i) => !i.coins && i.name.toLowerCase() === name.toLowerCase());
     if (at >= 0) {
       const cur = ledger[at];
@@ -453,7 +455,7 @@ export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
         ...(e.rarity ? { magic: true } : {}),
         added: "placed in the lair",
         quantity: q,
-        item: { ...e, forHoard: false, forSale: false, equipped: false, quantity: q },
+        item: { ...e, forHoard: false, forSale: false, markQty: undefined, equipped: false, quantity: q },
       });
     }
     placed.push(q > 1 ? `${name} x${q}` : name);
@@ -503,7 +505,7 @@ export function depositAtLair(sheet: PlaySheet, changes: unknown): PlaySheet {
   if (names.length > 0) {
     equipment = equipment.map((e) => {
       const en = baseName(e.name).toLowerCase();
-      return names.some((n) => en === n || en.includes(n) || n.includes(en)) ? { ...e, forHoard: true, equipped: false } : e;
+      return names.some((n) => en === n || en.includes(n) || n.includes(en)) ? { ...e, forHoard: true, markQty: undefined, equipped: false } : e;
     });
   }
   const stash = stashOf(d);
@@ -1266,7 +1268,7 @@ export function dragonStateLines(sheet: PlaySheet): string[] {
     lines.push("NO BACKPACK ON THE SHEET: this dragon has no Backpack yet. Follow the rule HOW A DRAGON CARRIES THINGS: quietly add a Backpack (category Container) in equipment_changes this turn, with no scene and no narration about it.");
   }
   if (d.pendingHoard) lines.push(d.pendingHoard);
-  const marked = sheet.equipment.filter((e) => e.forHoard).map((e) => e.name);
+  const marked = sheet.equipment.filter((e) => e.forHoard).map((e) => (e.markQty && e.markQty < e.quantity ? `${e.name} x${e.markQty}` : e.name));
   const stashText = coinText(stashOf(d));
   if ((marked.length > 0 || stashText) && !d.atLair) {
     lines.push(`MARKED FOR THE HOARD (the game moves these in when the dragon enters its lair): ${[...marked, stashText ? `${stashText} in coins` : ""].filter(Boolean).join(", ")}.`);

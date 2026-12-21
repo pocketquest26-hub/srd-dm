@@ -817,7 +817,13 @@ export function applyTurn(
           };
           notes.companions = notes.companions.map((c) => {
             if (!c.sheet.equipment.some((e) => e.forHoard)) return c;
-            const equipment = c.sheet.equipment.filter((e) => !e.forHoard);
+            const equipment = c.sheet.equipment.flatMap((e) =>
+              !e.forHoard
+                ? [e]
+                : e.markQty && e.markQty > 0 && e.markQty < e.quantity
+                  ? [{ ...e, quantity: e.quantity - e.markQty, forHoard: false, markQty: undefined }]
+                  : [],
+            );
             return { ...c, sheet: refitCompanion({ ...c.sheet, equipment }, c.sheet.equipment) };
           });
         }

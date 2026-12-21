@@ -93,7 +93,7 @@ function ItemTable({
   lines: ItemLine[];
   sort: SortState;
   onSort: (key: SortKey) => void;
-  onToggleSale: (line: ItemLine) => void;
+  onToggleSale: (line: ItemLine, change?: boolean) => void;
   onPick: (name: string) => void;
   onMastery: (p: MasteryProperty) => void;
 }) {
@@ -135,6 +135,16 @@ function ItemTable({
                 {l.name}
                 {l.quantity > 1 ? ` x${l.quantity}` : ""}
               </button>
+              {(hoardMode ? l.forHoard : l.forSale) && l.markQty ? (
+                <button
+                  type="button"
+                  onClick={() => onToggleSale(l, true)}
+                  className="ml-2 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-semibold text-amber-200"
+                  title="Change how many"
+                >
+                  {l.markQty} of {l.quantity} {hoardMode ? "to hoard" : "to sell"}
+                </button>
+              ) : null}
               {l.equipped && (
                 <span className="ml-2 inline-block rounded-full bg-amber-400 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-neutral-950">
                   Equipped
@@ -229,11 +239,17 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   ];
 
   /** Marks or unmarks one item for sale and saves it. */
-  async function toggleSale(line: ItemLine) {
+  async function toggleSale(line: ItemLine, count?: number) {
     setSaveError(null);
     const key = isDragon ? "forHoard" : "forSale";
     const flip = (equipment: typeof campaign.character_sheet.equipment) =>
-      equipment.map((item, i) => (i === line.itemIndex ? { ...item, [key]: !item[key] } : item));
+      equipment.map((item, i) => {
+        if (i !== line.itemIndex) return item;
+        const on = count !== undefined ? true : !item[key];
+        const { markQty: _drop, ...rest } = item;
+        void _drop;
+        return { ...rest, [key]: on, ...(on && count !== undefined && count < item.quantity ? { markQty: count } : {}) };
+      });
     try {
       const supabase = createClient();
       const patch =
@@ -264,6 +280,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   const [tab, setTab] = useState<"pack" | "hoard">("pack");
   const [coinInput, setCoinInput] = useState("");
   const [coinKind, setCoinKind] = useState<CoinKind>("gp");
+  const [picker, setPicker] = useState<{ line: ItemLine; count: number } | null>(null);
 
   /** Saves a change to the dragon's hoard record. */
   async function saveDragon(next: NonNullable<typeof dragon>) {
@@ -294,11 +311,59 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
     void saveDragon({ ...dragon, coinsToStash: undefined, stashCoins: any ? stash : undefined });
     setCoinInput("");
   }
+  /** Tapping the box: unmark it, or for a stack ask how many to set aside first. */
+  function requestToggle(line: ItemLine, change?: boolean) {
+    const marked = isDragon ? line.forHoard : line.forSale;
+    if ((!marked || change) && line.quantity > 1) {
+      setPicker({ line, count: marked && line.markQty ? line.markQty : line.quantity });
+      return;
+    }
+    void toggleSale(line);
+  }
   const load = partyLoad(party);
   const pct = load.capacity > 0 ? Math.min(100, Math.round((load.carried / load.capacity) * 100)) : 0;
 
   return (
     <div className="fixed inset-0 z-30 overflow-y-auto bg-neutral-950">
+      {picker && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-sm rounded-xl border border-amber-400/40 bg-neutral-900 p-4">
+            <h3 className="mb-1 text-sm font-bold text-amber-100">
+              {isDragon ? "How many for the hoard?" : "How many to sell?"}
+            </h3>
+            <p className="mb-3 text-xs text-neutral-400">{picker.line.name}, you have {picker.line.quantity}.</p>
+            <input
+              type="range"
+              min={1}
+              max={picker.line.quantity}
+              value={picker.count}
+              onChange={(e) => setPicker({ ...picker, count: Number(e.target.value) })}
+              className="w-full accent-amber-400"
+              aria-label="How many to set aside"
+            />
+            <div className="mt-2 flex justify-between text-sm">
+              <span className="text-neutral-200">Keep: {picker.line.quantity - picker.count}</span>
+              <span className="font-semibold text-amber-200">{isDragon ? "To hoard" : "To sell"}: {picker.count}</span>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setPicker(null)} className="flex-1 rounded-lg border border-neutral-700 py-2 text-sm text-neutral-300">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const p = picker;
+                  setPicker(null);
+                  void toggleSale(p.line, p.count);
+                }}
+                className="flex-1 rounded-lg bg-amber-400 py-2 text-sm font-bold text-neutral-950"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="mx-auto max-w-xl px-4 pb-12 pt-4">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-amber-100">Party Inventory</h2>
@@ -412,7 +477,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             {c.stored > c.holds && (
               <p className="mb-2 text-sm text-red-300">Over its limit: an overloaded magic bag can burst.</p>
             )}
-            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} hoardMode={isDragon} />
+            <ItemTable lines={c.contents} sort={sort} onSort={onSort} onToggleSale={requestToggle} onPick={onPickText} onMastery={goMastery} hoardMode={isDragon} />
           </section>
         ))}
 
@@ -424,7 +489,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
                 {lb(m.carried)} / {lb(m.capacity)} (STR {m.strength})
               </span>
             </div>
-            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={toggleSale} onPick={onPickText} onMastery={goMastery} hoardMode={isDragon} />
+            <ItemTable lines={m.lines.filter((l) => !l.storedIn || l.total > 0)} sort={sort} onSort={onSort} onToggleSale={requestToggle} onPick={onPickText} onMastery={goMastery} hoardMode={isDragon} />
             {m.coinsWeight > 0 && (
               <p className="mt-2 flex justify-between text-sm text-neutral-300">
                 <span>Coins</span>
