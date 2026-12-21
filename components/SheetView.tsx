@@ -48,7 +48,7 @@ function FeatureList({ items }: { items: { name: string; description: string; so
       {items.map((f) => (
         <li key={f.name}>
           <span className="font-medium text-neutral-100">{f.name}</span>
-          {f.source ? ` (${f.source})` : ""}: {f.description}
+          {f.source ? ` (${f.source === "True Dragon" ? "Dragon" : f.source})` : ""}: {f.description}
         </li>
       ))}
     </ul>

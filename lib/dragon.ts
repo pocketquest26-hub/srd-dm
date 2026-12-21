@@ -769,62 +769,62 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
   traits.push({
     name: `${age.name} ${c.name} Dragon`,
     description: `Size ${age.size}. Creature type Dragon. You have no class. Your difficulty rating is ${difficultyRating(d)}. You cannot wear armor or wield weapons in dragon form, and you wear no clothes (your gear is carried in your backpack); your natural Armor Class replaces armor and does not stack with it. Languages: Common and Draconic.`,
-    source: "True Dragon",
+    source: "Dragon",
   });
   traits.push({
     name: "Immunities",
     description: `Immune to ${c.damage} damage${c.immuneExtra ? ` and the ${c.immuneExtra}` : ""}.`,
-    source: "True Dragon",
+    source: "Dragon",
   });
-  if (c.special) traits.push({ name: c.special, description: `${c.name} dragon trait.`, source: "True Dragon" });
-  if (c.secondBreath) traits.push({ name: "Second breath", description: `${c.secondBreath} It is an extra Action option that shares your breath recharge.`, source: "True Dragon" });
+  if (c.special) traits.push({ name: c.special, description: `${c.name} dragon trait.`, source: "Dragon" });
+  if (c.secondBreath) traits.push({ name: "Second breath", description: `${c.secondBreath} It is an extra Action option that shares your breath recharge.`, source: "Dragon" });
   if (LEG_RES[d.age] > 0)
     traits.push({
       name: "Legendary Resistance",
       description: `${LEG_RES[d.age]} per day (${LEG_RES[d.age] + (d.age >= 4 ? 1 : 0)} in your lair). If you fail a saving throw, you can choose to succeed instead.`,
-      source: "True Dragon",
+      source: "Dragon",
       uses: { max: LEG_RES[d.age], current: LEG_RES[d.age], recharge: "Other" },
     });
   if (LEG_ACTIONS[d.age] > 0)
     traits.push({
       name: "Legendary Actions",
       description: `${LEG_ACTIONS[d.age]} uses (${LEG_ACTIONS[d.age] + 1} in your lair), all regained at the start of your turn. Right after another creature's turn you can spend one use: Pounce (move up to half your Speed and make one Rend attack), or Cast (cast one of your at-will template spells).`,
-      source: "True Dragon",
+      source: "Dragon",
     });
   if (d.age >= 4 && (c.atWill.length > 0 || c.daily.length > 0))
     traits.push({
       name: "Dragon spells",
       description: `Charisma spellcasting, spell save DC ${spellDc}, spell attack ${sign(pb + chaMod)}. At will: ${c.atWill.join(", ") || "none"}. 1 per day each: ${c.daily.join(", ") || "none"}.`,
-      source: "True Dragon",
+      source: "Dragon",
     });
   const learned = d.perks.filter((p) => perkBase(p) === "spell").map((p) => p.slice(6));
   if (learned.length > 0)
     traits.push({
       name: "Draconic Spells (perks)",
       description: `Charisma spellcasting, spell save DC ${spellDc}, spell attack ${sign(pb + chaMod)}. Cantrips are at will; other spells 1 per day each: ${learned.join(", ")}.`,
-      source: "True Dragon",
+      source: "Dragon",
     });
   traits.push({
     name: "Hoard Bonus",
     description: `Your hoard is worth ${hoardValue(d).toLocaleString("en-US")} gp, so your Hoard Bonus is ${sign(hb)} (adds to breath save DC, Rend damage, all your saving throws and your Perception checks to notice theft; never to attack rolls). Hoard Reach ${hoardReach(d)} miles. Beyond your Hoard Reach the bonus drops by 1.`,
-    source: "True Dragon",
+    source: "Dragon",
   });
   traits.push({
     name: "Lair",
     description: `Lair radius ${age.lair}. Home Sense: you feel creatures larger than Tiny crossing the lair's edge. Hoard Rest: a long rest on the hoard gives temporary hit points equal to 5 times your proficiency bonus and removes one more exhaustion level.${d.age >= 3 ? " Home Ground (once per long rest, bonus action): turn the ground into difficult terrain for creatures you choose, for 1 minute." : ""}${d.age >= 4 ? " Lair Resistance: one extra Legendary Resistance use in your lair." : ""}`,
-    source: "True Dragon",
+    source: "Dragon",
   });
   traits.push({
     name: "Attunement slots",
     description: `${attunedCount(d)} of ${attunementSlots(d)} used. Every permanent magic item in the hoard uses a slot, whether or not the SRD says it needs attunement.`,
-    source: "True Dragon",
+    source: "Dragon",
   });
 
   const feats: FeatureEntry[] = d.perks
     .filter((p) => perkBase(p) === "feat")
-    .map((p) => ({ name: p.slice(5), description: "Taken with the Draconic Feat perk.", source: "True Dragon" }));
+    .map((p) => ({ name: p.slice(5), description: "Taken with the Draconic Feat perk.", source: "Dragon" }));
   const perkLines: FeatureEntry[] = d.perks.length
-    ? [{ name: "Growth perks", description: d.perks.map(perkLabel).join("; "), source: "True Dragon" }]
+    ? [{ name: "Growth perks", description: d.perks.map(perkLabel).join("; "), source: "Dragon" }]
     : [];
 
   const resist: string[] = [`Immune: ${c.damage}`];
