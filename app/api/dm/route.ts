@@ -21,6 +21,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+const DM_EFFORT = ["low", "medium", "high"].includes(process.env.DM_EFFORT ?? "") ? process.env.DM_EFFORT : undefined;
 const MAX_MESSAGE_LENGTH = 1500;
 const HISTORY_LIMIT = 14; // most recent stored messages sent to the AI until the DM has written its first recap
 const HISTORY_KEEP_MIN = 6; // with a recap: always send at least this many recent messages...
@@ -1039,6 +1040,8 @@ export async function POST(request: Request) {
         system,
         messages: withMessageCache(conversation),
         tools: TOOLS,
+        // Thinking depth for the model. Left out unless DM_EFFORT is set (low, medium, high), so the live app is unchanged.
+        ...(DM_EFFORT ? ({ output_config: { effort: DM_EFFORT } } as Record<string, unknown>) : {}),
       });
       const usage = {
         input: response.usage.input_tokens ?? 0,
