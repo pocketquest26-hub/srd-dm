@@ -262,11 +262,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ pending: true, url: pub.publicUrl, hash, portrait_changed_on: today, portrait_changes_today: usedToday + 1 });
     }
     const update: Record<string, unknown> = { portrait_url: pub.publicUrl, portrait_hash: hash };
-    if (kind === "change") {
-      const usedToday = row.portrait_changed_on === today ? (row.portrait_changes_today ?? 0) : 0;
-      update.portrait_changed_on = today;
-      update.portrait_changes_today = usedToday + 1;
-    }
     const { error: saveErr } = await supabase.from("campaigns").update(update).eq("id", campaignId);
     if (saveErr) console.error("portrait: save failed", saveErr.message);
 
