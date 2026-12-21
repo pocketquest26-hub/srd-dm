@@ -109,10 +109,6 @@ export interface AgeDef {
   entryLevel: number;
   /** XP cost of the first level step; each next step costs 10% more. */
   firstStep: number;
-  /** Level a dragon must reach to age up INTO this age, when that is lower than entryLevel (the age-up itself then lifts the level to entryLevel). */
-  ageUpLevel?: number;
-  /** XP needed inside the age to qualify for the next age (null for the last age). */
-  qualifyXp: number | null;
   /** Minimum hoard value (gp) and brumation days needed to become this age. */
   hoardMin: number;
   brumationDays: number;
@@ -123,14 +119,14 @@ export interface AgeDef {
 }
 
 export const AGES: AgeDef[] = [
-  { name: "Hatchling", size: "Small", entryLevel: 1, firstStep: 300, qualifyXp: 2000, hoardMin: 0, brumationDays: 0, brumationLabel: "none", reach: 24, lair: "60 ft (a nest)" },
-  { name: "Baby Dragon", size: "Medium", entryLevel: 4, ageUpLevel: 3, firstStep: 1200, qualifyXp: 4000, hoardMin: 2000, brumationDays: 30, brumationLabel: "1 month", reach: 48, lair: "120 ft" },
-  { name: "Adolescent", size: "Medium", entryLevel: 7, firstStep: 2400, qualifyXp: 5000, hoardMin: 10000, brumationDays: 365, brumationLabel: "1 year", reach: 56, lair: "300 ft" },
-  { name: "Young", size: "Large", entryLevel: 9, firstStep: 5000, qualifyXp: 23000, hoardMin: 40000, brumationDays: 5475, brumationLabel: "15 years", reach: 64, lair: "600 ft" },
-  { name: "Adult", size: "Huge", entryLevel: 13, firstStep: 10000, qualifyXp: 46000, hoardMin: 150000, brumationDays: 9125, brumationLabel: "25 years", reach: 80, lair: "half a mile" },
-  { name: "Elder", size: "Huge", entryLevel: 17, firstStep: 20000, qualifyXp: 93000, hoardMin: 500000, brumationDays: 18250, brumationLabel: "50 years", reach: 96, lair: "1 mile" },
-  { name: "Ancient", size: "Gargantuan", entryLevel: 21, firstStep: 40000, qualifyXp: 187000, hoardMin: 1500000, brumationDays: 27375, brumationLabel: "75 years", reach: 112, lair: "3 miles" },
-  { name: "Legendary", size: "Gargantuan", entryLevel: 25, firstStep: 80000, qualifyXp: null, hoardMin: 5000000, brumationDays: 36500, brumationLabel: "100 years", reach: 128, lair: "6 miles" },
+  { name: "Hatchling", size: "Small", entryLevel: 1, firstStep: 300, hoardMin: 0, brumationDays: 0, brumationLabel: "none", reach: 24, lair: "60 ft (a nest)" },
+  { name: "Baby Dragon", size: "Medium", entryLevel: 3, firstStep: 1200, hoardMin: 1000, brumationDays: 30, brumationLabel: "1 month", reach: 48, lair: "120 ft" },
+  { name: "Adolescent", size: "Medium", entryLevel: 6, firstStep: 2400, hoardMin: 5000, brumationDays: 365, brumationLabel: "1 year", reach: 56, lair: "300 ft" },
+  { name: "Young", size: "Large", entryLevel: 9, firstStep: 5000, hoardMin: 25000, brumationDays: 5475, brumationLabel: "15 years", reach: 64, lair: "600 ft" },
+  { name: "Adult", size: "Huge", entryLevel: 13, firstStep: 10000, hoardMin: 150000, brumationDays: 9125, brumationLabel: "25 years", reach: 80, lair: "half a mile" },
+  { name: "Elder", size: "Huge", entryLevel: 17, firstStep: 20000, hoardMin: 750000, brumationDays: 18250, brumationLabel: "50 years", reach: 96, lair: "1 mile" },
+  { name: "Ancient", size: "Gargantuan", entryLevel: 21, firstStep: 40000, hoardMin: 3000000, brumationDays: 27375, brumationLabel: "75 years", reach: 112, lair: "3 miles" },
+  { name: "Legendary", size: "Gargantuan", entryLevel: 25, firstStep: 80000, hoardMin: 15000000, brumationDays: 36500, brumationLabel: "100 years", reach: 128, lair: "6 miles" },
 ];
 
 /** XP cost of step n (1 = first) inside an age: the first step times 1.1 for every step before it, to the nearest 10. */
@@ -644,7 +640,7 @@ export function ageUpCheck(d: DragonState): AgeUpCheck {
   const next = AGES[d.age + 1];
   if (!next) return { ok: false, next: null, needs: [] };
   const needs: string[] = [];
-  const needLevel = next.ageUpLevel ?? next.entryLevel;
+  const needLevel = next.entryLevel;
   if (dragonLevel(d) < needLevel) needs.push(`Reach level ${needLevel} (you are level ${dragonLevel(d)}).`);
   const hv = hoardValue(d);
   if (hv < next.hoardMin) needs.push(`A hoard worth at least ${next.hoardMin.toLocaleString("en-US")} gp (yours is ${hv.toLocaleString("en-US")} gp).`);
