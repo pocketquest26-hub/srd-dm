@@ -26,6 +26,8 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
   const [request, setRequest] = useState("");
   const [busy, setBusy] = useState(false);
   const [portraitMsg, setPortraitMsg] = useState<string | null>(null);
+  // A freshly painted portrait waiting for the player to keep it or keep the old one.
+  const [pending, setPending] = useState<{ url: string; request: string } | null>(null);
   const recreatedToday = campaign.portrait_recreated_on === utcDay();
 
   /** Tap to use (or give back) one use of a dragon counter. Saved to the character sheet right away. */
@@ -55,22 +57,17 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
         body: JSON.stringify({ campaignId: campaign.id, mode: "recreate", request }),
       });
       const d = (await res.json().catch(() => null)) as
-        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean; status?: number })
+        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean; status?: number; pending?: boolean })
         | null;
       if (d?.blocked) {
         setPortraitMsg("Portraits have to be family-friendly, so that request was not used. Try describing something else.");
       } else if (d?.limited === "recreate") {
         onPortrait({ portrait_recreated_on: utcDay() });
         setPortraitMsg("You already recreated this portrait today. Try again tomorrow.");
-      } else if (d?.url && !d.failed && d.portrait_recreated_on) {
-        onPortrait({
-          portrait_url: d.url,
-          portrait_hash: d.hash ?? null,
-          portrait_recreated_on: d.portrait_recreated_on,
-          ...(d.character_sheet ? { character_sheet: d.character_sheet } : {}),
-        });
+      } else if (d?.url && d.pending && !d.failed && d.portrait_recreated_on) {
+        onPortrait({ portrait_recreated_on: d.portrait_recreated_on });
+        setPending({ url: d.url, request });
         setRecreating(false);
-        setRequest("");
       } else if (d?.failed && (d.status === 402 || d.status === 429)) {
         setPortraitMsg("The portrait painter is busy or out of capacity right now. Nothing was used up, so please try again in a few minutes.");
       } else {
@@ -78,6 +75,33 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
       }
     } catch {
       setPortraitMsg("The portrait could not be made just now. Nothing was used up, so you can try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function choose(keepNew: boolean) {
+    if (!pending) return;
+    setBusy(true);
+    setPortraitMsg(null);
+    try {
+      const res = await fetch("/api/portrait", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId: campaign.id, mode: keepNew ? "accept" : "discard", newUrl: pending.url, request: pending.request }),
+      });
+      const d = (await res.json().catch(() => null)) as (Partial<Campaign> & { url?: string | null; hash?: string | null; failed?: boolean }) | null;
+      if (!res.ok || d?.failed) {
+        setPortraitMsg("That did not save. Please try again.");
+        return;
+      }
+      if (keepNew && d?.url) {
+        onPortrait({ portrait_url: d.url, portrait_hash: d.hash ?? null, ...(d.character_sheet ? { character_sheet: d.character_sheet } : {}) });
+      }
+      setPending(null);
+      setRequest("");
+    } catch {
+      setPortraitMsg("That did not save. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -123,6 +147,35 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
               Recreate portrait
             </button>
             {recreatedToday && <p className="mt-1 text-xs text-neutral-400">Already recreated today. Available again tomorrow.</p>}
+          </div>
+        )}
+        {pending && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4">
+            <div className="w-full max-w-lg rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100">
+              <p className="text-base font-semibold">Which portrait do you want to keep?</p>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="text-center">
+                  <p className="mb-1 text-xs font-semibold text-neutral-300">Old</p>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {campaign.portrait_url && <img src={campaign.portrait_url} alt="Old portrait" className="max-h-64 w-full rounded-xl border border-neutral-700 object-cover" />}
+                </div>
+                <div className="text-center">
+                  <p className="mb-1 text-xs font-semibold text-amber-200">New</p>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={pending.url} alt="New portrait" className="max-h-64 w-full rounded-xl border border-amber-700 object-cover" />
+                </div>
+              </div>
+              <p className="mt-3 text-xs text-neutral-400">Today&apos;s recreate is used either way. Keeping the old one leaves your character&apos;s description as it was.</p>
+              {portraitMsg && <p className="mt-2 text-xs text-red-300">{portraitMsg}</p>}
+              <div className="mt-4 flex gap-2">
+                <button type="button" disabled={busy} onClick={() => choose(false)} className="flex-1 rounded-xl border border-neutral-600 px-4 py-2 font-semibold disabled:opacity-50">
+                  Keep old
+                </button>
+                <button type="button" disabled={busy} onClick={() => choose(true)} className="flex-1 rounded-xl bg-amber-400 px-4 py-2 font-bold text-neutral-950 disabled:opacity-50">
+                  {busy ? "Saving..." : "Keep new"}
+                </button>
+              </div>
+            </div>
           </div>
         )}
         {recreating && (
