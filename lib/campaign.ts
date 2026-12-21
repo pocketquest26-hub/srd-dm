@@ -105,6 +105,8 @@ export interface CampaignNotes {
   defaultAttacks?: Record<string, string>;
   /** Characters travelling with the player. Their sheets are built by the game. */
   companions?: Companion[];
+  /** What the party has been told (captives, hideouts, who knows what). Kept by the game. */
+  intel?: IntelEntry[];
   /** A place where the party can sell things right now (set by the Dungeon Master, used by the sell window). */
   trade?: { id: number; merchant: string; place: string; rapport: number };
   /** What the game did in the sell window, told to the Dungeon Master once on the next turn. */
@@ -146,6 +148,27 @@ export interface Place {
   visited?: boolean;
   /** What has changed since the plan. */
   state?: string;
+  /** What has happened here that must stay true: fights, deaths, damage. Kept by the game. */
+  record?: PlaceRecord;
+}
+
+/** Short facts about a place so the story stays consistent when the party returns or hears of it. */
+export interface PlaceRecord {
+  battles: number;
+  /** Enemies killed here in all fights. */
+  slain: number;
+  /** Named or unusual enemies killed here. */
+  named?: string[];
+  /** Lasting damage: burned down, flooded, collapsed. */
+  damage?: string[];
+}
+
+/** Something the party was told (where captives are held, who knows what), kept so it is never forgotten or contradicted. */
+export interface IntelEntry {
+  subject: string;
+  detail: string;
+  where?: string;
+  status?: "open" | "done";
 }
 
 /** A business, holding, or kingdom the player owns (a home used for storage is a BaseStash instead). */

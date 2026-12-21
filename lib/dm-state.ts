@@ -9,6 +9,8 @@
 import { clampDifficulty } from "@/lib/encounters";
 import type { Campaign, CampaignNotes, Loadout, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
+import { applyIntel } from "@/lib/intel";
+import { addFightToPlace } from "@/lib/world";
 import { findResource, resourcesFor, usedAfterRest } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
@@ -28,6 +30,11 @@ const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
 const MAX_APPEARANCE_NOTES = 40;
 const MAX_EQUIPMENT = 80;
+
+function tracked_slain(foes: { count: number; down?: number; away?: number }[]): number {
+  const tracked = foes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
+  return foes.reduce((t, f) => t + (tracked ? (f.down ?? 0) : f.count), 0);
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -640,6 +647,7 @@ export function applyTurn(
   }
   if (report.fight_resolved === true) masteryMarks = [];
   masteryMarks = masteryMarks.slice(-20);
+  let slainThisFight = 0;
   // The foes of a fight that just ended stay in the notes for a few turns, so the bodies can be searched completely.
   let fallenFoes = (campaign.notes.fallenFoes ?? []).map((f) => ({ ...f, left: f.left - 1 })).filter((f) => f.left > 0);
   if (report.fight_resolved === true) {
@@ -650,6 +658,7 @@ export function applyTurn(
         ? fightFoes.filter((f) => (f.down ?? 0) > 0).map((f) => ({ name: f.name, count: f.down ?? 0, left: 15, ...(f.where ? { where: f.where } : {}) }))
         : fightFoes.map((f) => ({ name: f.name, count: f.count, left: 15 }));
     }
+    slainThisFight = tracked_slain(fightFoes);
     fightFoes = [];
   }
   fightFoes = fightFoes.slice(-20);
@@ -824,7 +833,16 @@ export function applyTurn(
 
   // Regional map and the player's properties.
   const world = applyWorld(campaign.notes.world, report.world_changes);
-  if (world) notes.world = world;
+  if (world) {
+    notes.world = world;
+    if (report.fight_resolved === true) {
+      const named = list(report.deaths).filter(isRecord).map((d) => text(d.name, 60)).filter(Boolean);
+      addFightToPlace(world, slainThisFight, named.slice(0, 6));
+    }
+  }
+  // What the party has been told: leads are kept, never doubled, and updated when more is learned.
+  const intel = applyIntel(campaign.notes.intel, report.intel_updates);
+  if (intel.length > 0) notes.intel = intel;
 
   // Groups the player runs: the game does their weekly math, then applies the AI's orders and any gold collected.
   const ticked = tickDomain(campaign.notes.domain, clock, rand);

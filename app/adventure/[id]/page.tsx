@@ -19,6 +19,7 @@ import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
 import TradeModal from "@/components/TradeModal";
 import { looseCount } from "@/lib/domain";
+import { recordText } from "@/lib/world";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
 import PortraitChoice from "@/components/PortraitChoice";
@@ -772,7 +773,14 @@ export default function AdventurePage() {
               empty="No places recorded yet."
               entries={(campaign.notes.world?.places ?? [])
                 .filter((p) => p.visited || p.id === campaign.notes.world?.current)
-                .map((p) => ({ title: p.name, details: [p.note, p.state].filter(Boolean).join(" ") }))}
+                .map((p) => ({ title: p.name, details: [p.note, p.state, recordText(p) ? `Record: ${recordText(p)}.` : ""].filter(Boolean).join(" ") }))}
+            />
+          )}
+          {(noteFilter === "all" || noteFilter === "places" || noteFilter === "events") && (campaign.notes.intel?.length ?? 0) > 0 && (
+            <NoteList
+              title="Leads and what you have learned"
+              empty=""
+              entries={(campaign.notes.intel ?? []).map((e) => ({ title: `${e.status === "done" ? "Settled: " : ""}${e.subject}${e.where ? ` (${e.where})` : ""}`, details: e.detail }))}
             />
           )}
           {(noteFilter === "all" || noteFilter === "groups") && (

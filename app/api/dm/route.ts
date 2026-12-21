@@ -343,6 +343,21 @@ const TOOLS: Anthropic.Tool[] = [
             clear: { type: "array", items: { type: "string" }, description: "Names of characters whose Default Attack is removed." },
           },
         },
+        intel_updates: {
+          type: "array",
+          description:
+            "What the party has just been told or discovered that must stay consistent (where captives or prisoners are held, who is hiding where, the location of a hideout, who knows what). One entry per subject; use the SAME subject text to update or finish it (status done once resolved). Never report the same fact twice.",
+          items: {
+            type: "object",
+            properties: {
+              subject: { type: "string", description: "Short label, such as 'Captives from the north cellar'." },
+              detail: { type: "string", description: "One short sentence of what is known, including who said it." },
+              where: { type: "string", description: "The place it concerns." },
+              status: { type: "string", enum: ["open", "done"] },
+            },
+            required: ["subject", "detail"],
+          },
+        },
         trading: {
           type: "object",
           description:
@@ -444,7 +459,7 @@ const TOOLS: Anthropic.Tool[] = [
               type: "array",
               items: {
                 type: "object",
-                properties: { id: { type: "string" }, note: { type: "string" }, state: { type: "string", description: "What changed, in a few words." } },
+                properties: { id: { type: "string" }, note: { type: "string" }, state: { type: "string", description: "What changed, in a few words." }, damage: { type: "string", description: "Lasting damage the party caused or saw here (burned down, flooded, collapsed), a few words. Leave out if none." } },
                 required: ["id"],
               },
             },
