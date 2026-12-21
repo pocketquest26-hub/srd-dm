@@ -107,6 +107,12 @@ export interface CampaignNotes {
   companions?: Companion[];
   /** What the party has been told (captives, hideouts, who knows what). Kept by the game. */
   intel?: IntelEntry[];
+  /** The main quest and side quests the player sees in the Notes tab. Kept by the game. */
+  quests?: Quest[];
+  /** Where every named person is (hidden from the player). Kept by the game. */
+  cast?: CastEntry[];
+  /** The last game day the Dungeon Master did its consistency review. */
+  reviewDay?: number;
   /** A place where the party can sell things right now (set by the Dungeon Master, used by the sell window). */
   trade?: { id: number; merchant: string; place: string; rapport: number };
   /** What the game did in the sell window, told to the Dungeon Master once on the next turn. */
@@ -427,4 +433,29 @@ export function buildOpeningScene(
     currentScene: situation.sceneTitle,
     lastNarration: `${intro}\n\n${situation.narration}`,
   };
+}
+/** A goal the party is working on. The main quest comes first; side quests follow in the order they were given. */
+export interface Quest {
+  id: string;
+  title: string;
+  kind: "main" | "side";
+  /** What to do, in a sentence or two. */
+  detail: string;
+  status: "active" | "done" | "abandoned";
+  /** Experience paid to the party when the quest is finished. */
+  xp: number;
+  /** Who gave it. */
+  from?: string;
+  /** Subjects of leads (and names of places or people) this quest is tied to; they are settled when it is done or dropped. */
+  links?: string[];
+  /** Major progress points, each worth experience once. */
+  milestones?: { text: string; xp: number; done?: boolean }[];
+}
+
+/** Where a named person is, kept by the game and never shown to the player. */
+export interface CastEntry {
+  name: string;
+  status: "alive" | "dead" | "captive" | "fled" | "away" | "unknown";
+  where?: string;
+  note?: string;
 }

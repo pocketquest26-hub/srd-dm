@@ -10,6 +10,7 @@ import { clampDifficulty } from "@/lib/encounters";
 import type { Campaign, CampaignNotes, Loadout, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
 import { applyIntel } from "@/lib/intel";
+import { applyCast, applyQuests, settleIntel } from "@/lib/quests";
 import { addFightToPlace } from "@/lib/world";
 import { findResource, resourcesFor, usedAfterRest } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
@@ -625,6 +626,19 @@ export function applyTurn(
     fightXp = 0;
   }
 
+  // Quests: the AI reports them, the game keeps the list and pays each experience award once, to everyone in the party.
+  const questResult = applyQuests(campaign.notes.quests, report.quest_updates, campaign.character_sheet.level);
+  if (questResult.awards.length > 0) {
+    const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
+    const total = questResult.awards.reduce((t, a) => t + a.xp, 0);
+    const share = Math.floor(total / partySize);
+    if (share > 0) {
+      const cc1 = isRecord(report.character_changes) ? report.character_changes : {};
+      report.character_changes = { ...cc1, xp_gained: (int(cc1.xp_gained) ?? 0) + share };
+      narration = `${narration}\n\n${questResult.awards.map((a) => `Quest progress: ${a.text}.`).join(" ")} ${partySize > 1 ? "Each of you earns" : "You earn"} ${share.toLocaleString("en-US")} experience.`.slice(0, 6200);
+    }
+  }
+
   // Weapon mastery effects on foes. Used or expired ones go first, then the new ones are added. They last until the
   // attacker's next turn is over, which is one report from now.
   const MASTERY = ["vex", "sap", "slow", "topple"];
@@ -841,8 +855,12 @@ export function applyTurn(
     }
   }
   // What the party has been told: leads are kept, never doubled, and updated when more is learned.
-  const intel = applyIntel(campaign.notes.intel, report.intel_updates);
+  const intel = settleIntel(applyIntel(campaign.notes.intel, report.intel_updates), questResult.settle) ?? [];
   if (intel.length > 0) notes.intel = intel;
+  if (questResult.quests.length > 0) notes.quests = questResult.quests;
+  notes.reviewDay = Math.max(campaign.notes.reviewDay ?? 0, getClock(campaign.notes).day);
+  const cast = applyCast(campaign.notes.cast, report.cast_updates, (notes.deaths ?? []).map((d) => d.name));
+  if (cast.length > 0) notes.cast = cast;
 
   // Groups the player runs: the game does their weekly math, then applies the AI's orders and any gold collected.
   const ticked = tickDomain(campaign.notes.domain, clock, rand);

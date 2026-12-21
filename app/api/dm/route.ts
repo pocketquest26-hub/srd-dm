@@ -343,6 +343,40 @@ const TOOLS: Anthropic.Tool[] = [
             clear: { type: "array", items: { type: "string" }, description: "Names of characters whose Default Attack is removed." },
           },
         },
+        quest_updates: {
+          type: "array",
+          description:
+            "The main quest and side quests the player sees in Notes. Use the same title to update one. status done when finished. xp is paid by the game once on done; milestones add major progress points with XP; milestones_done lists the texts of milestones just reached.",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              kind: { type: "string", enum: ["main", "side"] },
+              detail: { type: "string", description: "One or two short sentences: what to do." },
+              from: { type: "string", description: "Who gave it." },
+              xp: { type: "integer" },
+              status: { type: "string", enum: ["active", "done"] },
+              links: { type: "array", items: { type: "string" }, description: "Subjects of related leads, or place or person names." },
+              milestones: { type: "array", items: { type: "object", properties: { text: { type: "string" }, xp: { type: "integer" } }, required: ["text", "xp"] } },
+              milestones_done: { type: "array", items: { type: "string" } },
+            },
+            required: ["title"],
+          },
+        },
+        cast_updates: {
+          type: "array",
+          description: "Where each named person is (hidden from the player). Report each named person you introduce, and any change: moved, captured, fled, killed.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              status: { type: "string", enum: ["alive", "dead", "captive", "fled", "away", "unknown"] },
+              where: { type: "string" },
+              note: { type: "string", description: "Under 12 words." },
+            },
+            required: ["name", "status"],
+          },
+        },
         intel_updates: {
           type: "array",
           description:

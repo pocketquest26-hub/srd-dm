@@ -112,7 +112,7 @@ export default function AdventurePage() {
     };
   }, []);
   const [tab, setTab] = useState<Tab>("adventure");
-  const [noteFilter, setNoteFilter] = useState<"all" | "people" | "places" | "groups" | "items" | "events">("all");
+  const [noteFilter, setNoteFilter] = useState<"all" | "quests" | "people" | "places" | "groups" | "items" | "events">("all");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showGrowth, setShowGrowth] = useState(false);
@@ -122,6 +122,7 @@ export default function AdventurePage() {
   const [showInventory, setShowInventory] = useState(false);
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
   const [showTrade, setShowTrade] = useState(false);
+  const [abandonId, setAbandonId] = useState<string | null>(null);
   const seenTrade = useRef<number | null>(null);
   const tradeId = campaign?.notes.trade?.id ?? null;
   const hasSaleStacks = Boolean(
@@ -357,6 +358,20 @@ export default function AdventurePage() {
     else if (lastPromptRef.current) lastPromptRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     else lastDmRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [messages, sending, tab]);
+
+  async function abandonQuest(questId: string) {
+    if (!campaign) return;
+    const quests = (campaign.notes.quests ?? []).map((q) => (q.id === questId ? { ...q, status: "abandoned" as const } : q));
+    setAbandonId(null);
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("campaigns")
+      .update({ notes: { ...campaign.notes, quests }, updated_at: new Date().toISOString() })
+      .eq("id", campaign.id)
+      .select("*")
+      .single();
+    if (!error && data) setCampaign(data as Campaign);
+  }
 
   async function send() {
     const text = input.trim();
@@ -734,7 +749,7 @@ export default function AdventurePage() {
       {tab === "notes" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
           <div className="mb-4 flex flex-wrap gap-2">
-            {(["all", "people", "places", "groups", "items", "events"] as const).map((f) => (
+            {(["all", "quests", "people", "places", "groups", "items", "events"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -747,6 +762,63 @@ export default function AdventurePage() {
               </button>
             ))}
           </div>
+          {(noteFilter === "all" || noteFilter === "quests") && (
+            <Panel title="Quests">
+              {(campaign.notes.quests ?? []).filter((q) => q.status !== "abandoned").length === 0 ? (
+                <p className="text-sm text-neutral-500">No quests yet. The Dungeon Master adds them as the story gives you goals.</p>
+              ) : (
+                <ul className="space-y-3 text-sm text-neutral-300">
+                  {[...(campaign.notes.quests ?? [])]
+                    .filter((q) => q.status !== "abandoned")
+                    .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || Number(b.kind === "main") - Number(a.kind === "main"))
+                    .map((q) => (
+                      <li key={q.id} className={q.status === "done" ? "opacity-60" : ""}>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-medium text-neutral-100">
+                            {q.kind === "main" ? "Main: " : ""}
+                            {q.title}
+                            {q.status === "done" ? " (done)" : ""}
+                          </span>
+                          {q.xp > 0 && <span className="shrink-0 text-xs text-amber-200">{q.xp} XP</span>}
+                        </div>
+                        <p>{q.detail}</p>
+                        {q.from && <p className="text-xs text-neutral-500">From {q.from}</p>}
+                        {(q.milestones ?? []).length > 0 && (
+                          <ul className="mt-1 space-y-0.5 text-xs text-neutral-400">
+                            {(q.milestones ?? []).map((m) => (
+                              <li key={m.text}>
+                                {m.done ? "\u2713 " : "\u25CB "}
+                                {m.text}
+                                {m.xp > 0 ? ` (${m.xp} XP)` : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {q.kind === "side" && q.status === "active" && (
+                          <div className="mt-1">
+                            {abandonId === q.id ? (
+                              <span className="text-xs text-red-300">
+                                Abandon this quest?{" "}
+                                <button type="button" onClick={() => void abandonQuest(q.id)} className="font-semibold underline">
+                                  Yes, abandon
+                                </button>{" "}
+                                <button type="button" onClick={() => setAbandonId(null)} className="underline">
+                                  Keep it
+                                </button>
+                              </span>
+                            ) : (
+                              <button type="button" onClick={() => setAbandonId(q.id)} className="rounded-full border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400">
+                                Abandon
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </Panel>
+          )}
           {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.domain?.orgs.length ?? 0) > 0 && (
             <Panel title="Your groups">
               <ul className="space-y-2 text-sm text-neutral-300">
@@ -774,13 +846,6 @@ export default function AdventurePage() {
               entries={(campaign.notes.world?.places ?? [])
                 .filter((p) => p.visited || p.id === campaign.notes.world?.current)
                 .map((p) => ({ title: p.name, details: [p.note, p.state, recordText(p) ? `Record: ${recordText(p)}.` : ""].filter(Boolean).join(" ") }))}
-            />
-          )}
-          {(noteFilter === "all" || noteFilter === "places" || noteFilter === "events") && (campaign.notes.intel?.length ?? 0) > 0 && (
-            <NoteList
-              title="Leads and what you have learned"
-              empty=""
-              entries={(campaign.notes.intel ?? []).map((e) => ({ title: `${e.status === "done" ? "Settled: " : ""}${e.subject}${e.where ? ` (${e.where})` : ""}`, details: e.detail }))}
             />
           )}
           {(noteFilter === "all" || noteFilter === "groups") && (
