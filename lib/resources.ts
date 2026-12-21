@@ -235,6 +235,16 @@ const DEFS: ResourceDef[] = [
 
   // Rogue
   {
+    id: "tormented-souls",
+    name: "Tormented Souls (Ghostblade)",
+    recharge: "short-one",
+    max: (s) => {
+      const has = (s.classFeatures ?? []).some((f) => f.name.startsWith("Tormented Souls"));
+      const rogue = lv(s, "rogue");
+      return has && rogue >= 3 ? Math.min(10, 3 + Math.floor((rogue - 3) / 2)) : 0;
+    },
+  },
+  {
     id: "stroke-of-luck",
     name: "Stroke of Luck",
     recharge: "short",
@@ -319,6 +329,17 @@ export function resourcesFor(sheet: PlaySheet): ResourceStatus[] {
   return out;
 }
 
+/** What a rest gives back, as a new resourceUsed record (the same rules the player's sheet follows). */
+export function usedAfterRest(sheet: PlaySheet, kind: "short" | "long"): Record<string, number> {
+  const used = { ...(sheet.resourceUsed ?? {}) };
+  for (const r of resourcesFor(sheet)) {
+    if (kind === "long" || r.recharge === "short") used[r.id] = 0;
+    else if (r.recharge === "short-one") used[r.id] = Math.max(0, r.used - 1);
+    else if (r.recharge === "short-pb") used[r.id] = Math.max(0, r.used - (sheet.level >= 10 ? 2 : 1));
+  }
+  return used;
+}
+
 /** Finds a resource by id or by name, so the AI does not have to use the exact words. */
 export function findResource(sheet: PlaySheet, key: string): ResourceStatus | null {
   const k = key.trim().toLowerCase();
@@ -341,6 +362,12 @@ export function rechargeLabel(r: Recharge): string {
 }
 
 /** A short line for the AI's prompt: what is available now. */
+export function companionResourcesLine(name: string, sheet: PlaySheet): string | null {
+  const all = resourcesFor(sheet);
+  if (all.length === 0) return null;
+  return `    Limited-use resources (${name}; report with resources_used and character "${name}"): ${all.map((r) => `${r.name} ${r.max - r.used}/${r.max}`).join("; ")}`;
+}
+
 export function resourcesPromptLine(sheet: PlaySheet): string | null {
   const all = resourcesFor(sheet);
   if (all.length === 0) return null;

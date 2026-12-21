@@ -9,7 +9,7 @@
 import { clampDifficulty } from "@/lib/encounters";
 import type { Campaign, CampaignNotes, Loadout, NoteEntry, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
-import { findResource, resourcesFor } from "@/lib/resources";
+import { findResource, resourcesFor, usedAfterRest } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { offerMasterySwap } from "@/lib/weapon-mastery";
@@ -258,6 +258,8 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   // Class resources spent (or given back), such as Focus Points
   for (const u of list(changes.resources_used)) {
     if (!isRecord(u)) continue;
+    const who = text(u.character, 60).toLowerCase();
+    if (who && who !== next.name.toLowerCase()) continue; // a companion's: handled with the party
     const res = findResource(next, text(u.name, 60));
     const count = int(u.count);
     if (!res || count === null) continue;
@@ -748,6 +750,28 @@ export function applyTurn(
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
   const changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
+  // Companions' limited-use resources (such as Mara's tormented souls): spent as the story reports, restored on rests.
+  if (notes.companions && notes.companions.length > 0) {
+    const cc = isRecord(report.character_changes) ? report.character_changes : {};
+    const spent = list(cc.resources_used).filter(isRecord);
+    const rest = cc.rest_taken === "short" || cc.rest_taken === "long" ? (cc.rest_taken as "short" | "long") : null;
+    if (rest || spent.length > 0) {
+      notes.companions = notes.companions.map((c) => {
+        if (!c.inParty) return c;
+        let sheet = c.sheet;
+        if (rest) sheet = { ...sheet, resourceUsed: usedAfterRest(sheet, rest) };
+        for (const u of spent) {
+          if (text(u.character, 60).toLowerCase() !== sheet.name.toLowerCase()) continue;
+          const res = findResource(sheet, text(u.name, 60));
+          const count = int(u.count);
+          if (!res || count === null) continue;
+          const used = Math.min(res.max, Math.max(0, res.used + Math.max(-20, Math.min(20, count))));
+          sheet = { ...sheet, resourceUsed: { ...(sheet.resourceUsed ?? {}), [res.id]: used } };
+        }
+        return sheet === c.sheet ? c : { ...c, sheet };
+      });
+    }
+  }
   if (sleepResult === "failed") changedSheet.exhaustionLevel = Math.min(6, (changedSheet.exhaustionLevel ?? 0) + 1);
 
   // Home or base: storage moves between the character and the base, and the game rolls for thieves.

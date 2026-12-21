@@ -605,7 +605,7 @@ const TOOLS: Anthropic.Tool[] = [
                 "Class resources used this turn (Rage, Channel Divinity, Second Wind, Focus Points, Lay on Hands HP, and so on). Use the exact name from the CLASS AND SPECIES RESOURCES line. Use a negative count to give some back.",
               items: {
                 type: "object",
-                properties: { name: { type: "string" }, count: { type: "integer" } },
+                properties: { name: { type: "string" }, count: { type: "integer" }, character: { type: "string", description: "A party companion's name when it is theirs; leave out for the player's character." } },
                 required: ["name", "count"],
               },
             },
