@@ -89,6 +89,8 @@ export interface CampaignNotes {
   fightFoes?: { name: string; ac: number; count: number; xp?: number; down?: number; away?: number; where?: string }[];
   /** Weapon mastery effects (Vex, Sap, Slow, Topple) currently on foes, so the AI honors them on the next attack or turn. */
   masteryMarks?: { foe: string; effect: string; by: string; left: number }[];
+  /** People and creatures the story has killed, by name, so nobody who died is ever narrated alive again. Kept by the game. */
+  deaths?: { name: string; where?: string }[];
   /** Foes of the fight that just ended, kept for a few turns so a search of the bodies is complete and exact. Kept by the game. */
   fallenFoes?: { name: string; count: number; left: number; where?: string }[];
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */

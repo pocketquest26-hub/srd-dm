@@ -701,6 +701,16 @@ export function applyTurn(
   if (fightFoes.length > 0) notes.fightFoes = fightFoes;
   if (fallenFoes.length > 0) notes.fallenFoes = fallenFoes;
   else delete notes.fallenFoes;
+  // The death ledger: everyone the story has killed stays dead, whatever the recap or the narration later says.
+  const deaths = (campaign.notes.deaths ?? []).map((d) => ({ ...d }));
+  for (const dd of list(report.deaths).slice(0, 20)) {
+    if (!isRecord(dd)) continue;
+    const name = text(dd.name, 80);
+    if (!name || deaths.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue;
+    const where = text(dd.where, 60);
+    deaths.push({ name, ...(where ? { where } : {}) });
+  }
+  if (deaths.length > 0) notes.deaths = deaths.slice(-80);
   // The AI's private memory of the story so far (keeps the old one when it sends none).
   const diff = clampDifficulty(campaign.notes.difficulty);
   const nextDiff = report.difficulty_change === "increase" ? diff + 1 : report.difficulty_change === "decrease" ? diff - 1 : diff;

@@ -512,6 +512,11 @@ const TOOLS: Anthropic.Tool[] = [
         group_updates: { type: "array", items: noteItem },
         npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },
+        deaths: {
+          type: "array",
+          description: "DEATH LEDGER. Every named person, and every individually described person or creature, that dies in the story this turn (killed by the party, by an ally, by the enemy, by fire or any other cause): the name or short description, and where. Report each death ONCE, the turn it happens, even if it is also in fight_foe_status. The game keeps this list forever and shows it to you every turn; the dead stay dead.",
+          items: { type: "object", properties: { name: { type: "string", description: "Name or short description, such as the gray-gloved buyer, or the guard with the pipe." }, where: { type: "string", description: "Where they died, a few words." } }, required: ["name"] },
+        },
         event_log: {
           type: "array",
           items: {
