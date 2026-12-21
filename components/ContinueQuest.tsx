@@ -90,10 +90,10 @@ export default function ContinueQuest() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex min-h-[96px] w-full flex-col items-center justify-center gap-1 rounded-2xl bg-amber-400 px-6 py-5 text-center text-neutral-950 shadow-lg"
+        className="flex w-full flex-col items-center justify-center gap-0.5 rounded-xl bg-[#e9b45c] px-5 py-3.5 text-center text-[#2a1706] shadow-lg"
       >
-        <span className="text-2xl font-bold">Continue Your Quest</span>
-        <span className="text-sm font-medium text-neutral-800">
+        <span className="text-[17px] font-semibold">Continue Your Quest</span>
+        <span className="text-xs font-medium text-[#4a3010]">
           {open ? "Tap to hide your saved characters" : "See your saved characters"}
         </span>
       </button>
