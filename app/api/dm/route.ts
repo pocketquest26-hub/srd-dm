@@ -354,6 +354,7 @@ const TOOLS: Anthropic.Tool[] = [
               kind: { type: "string", enum: ["main", "side"] },
               detail: { type: "string", description: "One or two short sentences: what to do." },
               from: { type: "string", description: "Who gave it." },
+              where: { type: "string", description: "The place the party was when it was given." },
               xp: { type: "integer" },
               status: { type: "string", enum: ["active", "done"] },
               links: { type: "array", items: { type: "string" }, description: "Subjects of related leads, or place or person names." },

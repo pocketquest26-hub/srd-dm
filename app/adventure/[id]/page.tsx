@@ -123,6 +123,7 @@ export default function AdventurePage() {
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
   const [showTrade, setShowTrade] = useState(false);
   const [abandonId, setAbandonId] = useState<string | null>(null);
+  const [questMsg, setQuestMsg] = useState<string | null>(null);
   const seenTrade = useRef<number | null>(null);
   const tradeId = campaign?.notes.trade?.id ?? null;
   const hasSaleStacks = Boolean(
@@ -367,6 +368,29 @@ export default function AdventurePage() {
     const { data, error } = await supabase
       .from("campaigns")
       .update({ notes: { ...campaign.notes, quests }, updated_at: new Date().toISOString() })
+      .eq("id", campaign.id)
+      .select("*")
+      .single();
+    if (!error && data) setCampaign(data as Campaign);
+  }
+
+  async function takeUpQuest(questId: string) {
+    if (!campaign) return;
+    const q = (campaign.notes.quests ?? []).find((x) => x.id === questId);
+    if (!q) return;
+    const roll = 1 + Math.floor(Math.random() * 20);
+    const ok = roll >= 8;
+    const quests = (campaign.notes.quests ?? []).map((x) => (x.id === questId ? (ok ? { ...x, status: "active" as const } : { ...x, unavailable: true }) : x));
+    const notes = { ...campaign.notes, quests, questReclaim: [...(campaign.notes.questReclaim ?? []), { title: q.title, ok, roll }] };
+    setQuestMsg(
+      ok
+        ? `You rolled ${roll}: "${q.title}" is still available and is active again.`
+        : `You rolled ${roll}: "${q.title}" is no longer available. The Dungeon Master will tell you why in the story.`,
+    );
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("campaigns")
+      .update({ notes, updated_at: new Date().toISOString() })
       .eq("id", campaign.id)
       .select("*")
       .single();
@@ -764,59 +788,93 @@ export default function AdventurePage() {
           </div>
           {(noteFilter === "all" || noteFilter === "quests") && (
             <Panel title="Quests">
-              {(campaign.notes.quests ?? []).filter((q) => q.status !== "abandoned").length === 0 ? (
-                <p className="text-sm text-neutral-500">No quests yet. The Dungeon Master adds them as the story gives you goals.</p>
-              ) : (
-                <ul className="space-y-3 text-sm text-neutral-300">
-                  {[...(campaign.notes.quests ?? [])]
-                    .filter((q) => q.status !== "abandoned")
-                    .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || Number(b.kind === "main") - Number(a.kind === "main"))
-                    .map((q) => (
-                      <li key={q.id} className={q.status === "done" ? "opacity-60" : ""}>
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-medium text-neutral-100">
-                            {q.kind === "main" ? "Main: " : ""}
-                            {q.title}
-                            {q.status === "done" ? " (done)" : ""}
+              {(() => {
+                const all = campaign.notes.quests ?? [];
+                const active = [...all.filter((q) => q.status === "active")].sort((x, y) => Number(y.kind === "main") - Number(x.kind === "main"));
+                const done = all.filter((q) => q.status === "done");
+                const dropped = all.filter((q) => q.status === "abandoned");
+                if (all.length === 0) {
+                  return <p className="text-sm text-neutral-500">No quests yet. The Dungeon Master adds them as the story gives you goals.</p>;
+                }
+                const card = (q: (typeof all)[number], muted: boolean) => (
+                  <li key={q.id} className={muted ? "opacity-60" : ""}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-medium text-neutral-100">
+                        {muted && q.status === "done" ? "\u2713 " : ""}
+                        {q.kind === "main" ? "Main: " : ""}
+                        {q.title}
+                      </span>
+                      {q.xp > 0 && <span className="shrink-0 text-xs text-amber-200">{q.xp} XP</span>}
+                    </div>
+                    <p>{q.detail}</p>
+                    {q.from && (
+                      <p className="text-xs text-neutral-500">
+                        Given by {q.from}
+                        {q.where ? ` at ${q.where}` : ""}
+                      </p>
+                    )}
+                    {(q.milestones ?? []).length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-xs">
+                        {(q.milestones ?? []).map((m) => (
+                          <li key={m.text} className={m.done ? "text-neutral-500" : "text-neutral-300"}>
+                            {m.done ? "\u2713 " : "\u25CB "}
+                            {m.text}
+                            {m.xp > 0 ? ` (${m.xp} XP)` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {q.status === "active" && q.kind === "side" && (
+                      <div className="mt-1">
+                        {abandonId === q.id ? (
+                          <span className="text-xs text-red-300">
+                            Abandon this quest?{" "}
+                            <button type="button" onClick={() => void abandonQuest(q.id)} className="font-semibold underline">
+                              Yes, abandon
+                            </button>{" "}
+                            <button type="button" onClick={() => setAbandonId(null)} className="underline">
+                              Keep it
+                            </button>
                           </span>
-                          {q.xp > 0 && <span className="shrink-0 text-xs text-amber-200">{q.xp} XP</span>}
-                        </div>
-                        <p>{q.detail}</p>
-                        {q.from && <p className="text-xs text-neutral-500">From {q.from}</p>}
-                        {(q.milestones ?? []).length > 0 && (
-                          <ul className="mt-1 space-y-0.5 text-xs text-neutral-400">
-                            {(q.milestones ?? []).map((m) => (
-                              <li key={m.text}>
-                                {m.done ? "\u2713 " : "\u25CB "}
-                                {m.text}
-                                {m.xp > 0 ? ` (${m.xp} XP)` : ""}
-                              </li>
-                            ))}
-                          </ul>
+                        ) : (
+                          <button type="button" onClick={() => setAbandonId(q.id)} className="rounded-full border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400">
+                            Abandon
+                          </button>
                         )}
-                        {q.kind === "side" && q.status === "active" && (
-                          <div className="mt-1">
-                            {abandonId === q.id ? (
-                              <span className="text-xs text-red-300">
-                                Abandon this quest?{" "}
-                                <button type="button" onClick={() => void abandonQuest(q.id)} className="font-semibold underline">
-                                  Yes, abandon
-                                </button>{" "}
-                                <button type="button" onClick={() => setAbandonId(null)} className="underline">
-                                  Keep it
-                                </button>
-                              </span>
-                            ) : (
-                              <button type="button" onClick={() => setAbandonId(q.id)} className="rounded-full border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400">
-                                Abandon
-                              </button>
-                            )}
-                          </div>
+                      </div>
+                    )}
+                    {q.status === "abandoned" && (
+                      <div className="mt-1 text-xs">
+                        {q.unavailable ? (
+                          <span className="text-neutral-500">No longer available.</span>
+                        ) : (
+                          <button type="button" onClick={() => void takeUpQuest(q.id)} className="rounded-full border border-neutral-600 px-2 py-0.5 text-neutral-300">
+                            Take up again (roll the dice)
+                          </button>
                         )}
-                      </li>
-                    ))}
-                </ul>
-              )}
+                      </div>
+                    )}
+                  </li>
+                );
+                return (
+                  <div className="space-y-4 text-sm text-neutral-300">
+                    {questMsg && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-100">{questMsg}</p>}
+                    {active.length > 0 ? <ul className="space-y-3">{active.map((q) => card(q, false))}</ul> : <p className="text-neutral-500">No active quests.</p>}
+                    {done.length > 0 && (
+                      <div>
+                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Completed</h4>
+                        <ul className="space-y-3">{done.map((q) => card(q, true))}</ul>
+                      </div>
+                    )}
+                    {dropped.length > 0 && (
+                      <div>
+                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Abandoned</h4>
+                        <ul className="space-y-3">{dropped.map((q) => card(q, true))}</ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </Panel>
           )}
           {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.domain?.orgs.length ?? 0) > 0 && (

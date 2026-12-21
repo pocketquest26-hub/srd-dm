@@ -34,12 +34,12 @@ export interface QuestAward {
   xp: number;
 }
 
-/** Side quests pay up to 40 XP per level of the character; milestones and the main quest up to 80 per level. */
-function capSide(level: number): number {
-  return Math.max(25, 40 * level);
+/** Side quests pay 10 to 50 XP per level of the character; main-quest milestones 50 to 100 per level. Anything above is cut down, anything below is raised. */
+function sideXp(xp: number, level: number): number {
+  return xp <= 0 ? 0 : Math.max(10 * level, Math.min(50 * level, xp));
 }
-function capMajor(level: number): number {
-  return Math.max(50, 80 * level);
+function majorXp(xp: number, level: number): number {
+  return xp <= 0 ? 0 : Math.max(50 * level, Math.min(100 * level, xp));
 }
 
 export function applyQuests(
@@ -63,7 +63,9 @@ export function applyQuests(
     const from = txt(raw.from, 60);
     const links = Array.isArray(raw.links) ? raw.links.map((l) => txt(l, 80)).filter(Boolean).slice(0, 6) : undefined;
     const xpIn = whole(raw.xp);
-    const cap = wantsMain || (at >= 0 && quests[at].kind === "main") ? capMajor(level) : capSide(level);
+    const major = wantsMain || (at >= 0 && quests[at].kind === "main");
+    const clampXp = (xp: number) => (major ? majorXp(xp, level) : sideXp(xp, level));
+    const where = txt(raw.where, 60);
 
     if (at < 0) {
       if (!detail || quests.length >= MAX_QUESTS) continue;
@@ -73,8 +75,9 @@ export function applyQuests(
         kind: wantsMain ? "main" : "side",
         detail,
         status: "active",
-        xp: Math.max(0, Math.min(cap, xpIn ?? 0)),
+        xp: clampXp(xpIn ?? 0),
         ...(from ? { from } : {}),
+        ...(where ? { where } : {}),
         ...(links && links.length > 0 ? { links } : {}),
       };
       if (wantsMain) quests.unshift(q);
@@ -85,7 +88,9 @@ export function applyQuests(
       if (q.status === "abandoned") continue; // the player dropped it: it stays dropped
       if (detail) q.detail = detail;
       if (links && links.length > 0) q.links = links;
-      if (xpIn !== null && q.status === "active") q.xp = Math.max(0, Math.min(cap, xpIn));
+      if (xpIn !== null && q.status === "active") q.xp = clampXp(xpIn);
+      if (where && !q.where) q.where = where;
+      if (from && !q.from) q.from = from;
     }
 
     const q = quests[at];
@@ -96,7 +101,7 @@ export function applyQuests(
         if (!isRec(m)) continue;
         const text = txt(m.text, 90);
         if (!text || ms.some((x) => normKey(x.text) === normKey(text)) || ms.length >= MAX_MILESTONES) continue;
-        ms.push({ text, xp: Math.max(0, Math.min(capMajor(level), whole(m.xp) ?? 0)) });
+        ms.push({ text, xp: majorXp(whole(m.xp) ?? 0, level) });
       }
       if (ms.length > 0) q.milestones = ms;
     }
@@ -125,6 +130,15 @@ export function settleIntel(intel: IntelEntry[] | undefined, subjects: string[])
   return intel.map((e) => (keys.includes(normKey(e.subject)) ? { ...e, status: "done" as const } : e));
 }
 
+export function reclaimPromptLines(reclaim: { title: string; ok: boolean; roll: number }[] | undefined): string[] {
+  if (!reclaim || reclaim.length === 0) return [];
+  return reclaim.map((r) =>
+    r.ok
+      ? `QUEST TAKEN UP AGAIN (the game rolled ${r.roll}: it is still available): the player took up the dropped quest "${r.title}" again. Work it back into the story naturally; it is active again.`
+      : `QUEST NO LONGER AVAILABLE (the game rolled ${r.roll}: it is gone): the player tried to take up the dropped quest "${r.title}" again, but it can no longer be done. In this turn's narration make up a short, believable reason (someone else finished it, the person left or died, the place changed, the chance passed) that fits the story and the records, and do not offer it again.`,
+  );
+}
+
 export function questPromptLines(quests: Quest[] | undefined): string[] {
   if (!quests || quests.length === 0) {
     return [
@@ -133,11 +147,11 @@ export function questPromptLines(quests: Quest[] | undefined): string[] {
   }
   const active = quests.filter((q) => q.status === "active");
   const done = quests.filter((q) => q.status === "done");
-  const dropped = quests.filter((q) => q.status === "abandoned");
+  const dropped = quests.filter((q) => q.status === "abandoned" && !q.unavailable);
   const lines = ["QUESTS (kept by the game and shown to the player in Notes; XP is paid by the game when you report a quest or milestone done):"];
   for (const q of active) {
     const ms = (q.milestones ?? []).map((m) => `${m.done ? "[done]" : "[open]"} ${m.text} (${m.xp} XP)`).join("; ");
-    lines.push(`  - ${q.kind === "main" ? "MAIN" : "side"}: ${q.title}${q.from ? ` (from ${q.from})` : ""}: ${q.detail} [${q.xp} XP]${ms ? ` Milestones: ${ms}` : ""}`);
+    lines.push(`  - ${q.kind === "main" ? "MAIN" : "side"}: ${q.title}${q.from ? ` (from ${q.from}${q.where ? ` at ${q.where}` : ""})` : ""}: ${q.detail} [${q.xp} XP]${ms ? ` Milestones: ${ms}` : ""}`);
   }
   if (done.length > 0) lines.push(`  Finished: ${done.map((q) => q.title).join("; ")}`);
   if (dropped.length > 0) lines.push(`  Dropped by the player (do not offer these again unless the player asks): ${dropped.map((q) => q.title).join("; ")}`);

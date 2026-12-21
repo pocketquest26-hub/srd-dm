@@ -107,6 +107,8 @@ export interface CampaignNotes {
   companions?: Companion[];
   /** What the party has been told (captives, hideouts, who knows what). Kept by the game. */
   intel?: IntelEntry[];
+  /** Dropped quests the player just tried to take up again, with the dice result, told to the Dungeon Master once. */
+  questReclaim?: { title: string; ok: boolean; roll: number }[];
   /** The main quest and side quests the player sees in the Notes tab. Kept by the game. */
   quests?: Quest[];
   /** Where every named person is (hidden from the player). Kept by the game. */
@@ -446,6 +448,10 @@ export interface Quest {
   xp: number;
   /** Who gave it. */
   from?: string;
+  /** The place the party was when it was given. */
+  where?: string;
+  /** Set when the player tried to take a dropped quest up again and the dice said it is gone. */
+  unavailable?: boolean;
   /** Subjects of leads (and names of places or people) this quest is tied to; they are settled when it is done or dropped. */
   links?: string[];
   /** Major progress points, each worth experience once. */
