@@ -632,6 +632,16 @@ export default function AdventurePage() {
             </div>
           </section>
 
+          <div className="flex shrink-0 justify-end border-t border-neutral-800 bg-neutral-950 px-3 py-1">
+            <Link
+              href="/tokens"
+              className="rounded-full border border-neutral-700 bg-neutral-900 px-3 py-0.5 text-center text-xs font-semibold text-amber-200"
+              aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
+            >
+              {PLACEHOLDER_TOKENS} tokens
+            </Link>
+          </div>
+
           {/* BOTTOM: the input box */}
           <section className="shrink-0 border-t border-amber-400/30 bg-neutral-950">
             <div className="shrink-0 border-t border-neutral-800 p-3">
@@ -670,13 +680,6 @@ export default function AdventurePage() {
                 />
                 </div>
                 <div className="flex shrink-0 flex-col items-stretch gap-1.5">
-                  <Link
-                    href="/tokens"
-                    className="rounded-full border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold text-amber-200"
-                    aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
-                  >
-                    {PLACEHOLDER_TOKENS} tokens
-                  </Link>
                   <button
                     type="button"
                     onClick={send}
