@@ -47,7 +47,7 @@ export function applyQuests(
   change: unknown,
   level: number,
 ): { quests: Quest[]; awards: QuestAward[]; settle: string[] } {
-  const quests = (previous ?? []).map((q) => ({ ...q, milestones: q.milestones?.map((m) => ({ ...m })) }));
+  const quests: Quest[] = (previous ?? []).map((q) => ({ ...q, ...(q.milestones ? { milestones: q.milestones.map((m) => ({ ...m })) } : {}) }));
   const awards: QuestAward[] = [];
   const settle: string[] = [];
   if (!Array.isArray(change)) return { quests, awards, settle };
