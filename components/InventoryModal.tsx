@@ -116,8 +116,10 @@ function ItemTable({
             {sort.key === h.key ? (sort.desc ? " \u25BC" : " \u25B2") : ""}
           </button>
         ))}
-        <span className="text-center" title={hoardMode ? "Mark items to sell (blue) or to put in your hoard (amber) when you enter your lair" : "Mark items to sell (blue) or to store at camp (amber)"}>
-          {hoardMode ? "Sell/Hoard" : "Sell/Store"}
+        <span className="text-center text-[9px] leading-tight tracking-normal" title={hoardMode ? "Mark items to sell (blue) or to put in your hoard (amber) when you enter your lair" : "Mark items to sell (blue) or to store at camp (amber)"}>
+          Sell/
+          <br />
+          {hoardMode ? "Hoard" : "Store"}
         </span>
       </div>
       <ul>
@@ -336,8 +338,9 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             <p className="mb-3 text-xs text-neutral-400">{picker.line.name}, you have {picker.line.quantity}.</p>
             <input
               type="range"
-              min={1}
+              min={picker.line.quantity === 1 ? 0 : 1}
               max={picker.line.quantity}
+              disabled={picker.line.quantity === 1}
               value={picker.count}
               onChange={(e) => setPicker({ ...picker, count: Number(e.target.value) })}
               className="w-full accent-amber-400"
