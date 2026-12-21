@@ -343,6 +343,18 @@ const TOOLS: Anthropic.Tool[] = [
             clear: { type: "array", items: { type: "string" }, description: "Names of characters whose Default Attack is removed." },
           },
         },
+        trading: {
+          type: "object",
+          description:
+            "Whether the party can sell goods right now. here true when they are with a buyer (shop, market, fence, traveling merchant); here false when they leave. rapport -2 to 4 from the place note.",
+          properties: {
+            here: { type: "boolean" },
+            merchant: { type: "string" },
+            place: { type: "string" },
+            rapport: { type: "integer" },
+          },
+          required: ["here"],
+        },
         base_changes: {
           type: "object",
           description:

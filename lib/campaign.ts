@@ -105,6 +105,10 @@ export interface CampaignNotes {
   defaultAttacks?: Record<string, string>;
   /** Characters travelling with the player. Their sheets are built by the game. */
   companions?: Companion[];
+  /** A place where the party can sell things right now (set by the Dungeon Master, used by the sell window). */
+  trade?: { id: number; merchant: string; place: string; rapport: number };
+  /** What the game did in the sell window, told to the Dungeon Master once on the next turn. */
+  tradeNote?: string;
   /** A home, camp, or other base with a Storage section. Kept by the game. */
   base?: BaseStash;
   /** Game difficulty: -2 Gentle, -1 Easy, 0 Normal, 1 Hard, 2 Brutal. Changes encounter budgets. */

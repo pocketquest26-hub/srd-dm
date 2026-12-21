@@ -130,7 +130,7 @@ export function applyWorld(previous: World | undefined, change: unknown): World 
     if (!place) continue;
     const note = txt(u.note, 220);
     if (note) place.note = note;
-    const state = txt(u.state, 140);
+    const state = txt(u.state, 300);
     if (state) place.state = state;
   }
 

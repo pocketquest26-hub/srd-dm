@@ -225,6 +225,7 @@ export function sheetForDm(sheet: PlaySheet): Rec {
       const bits = [str(e.name)];
       if (qty > 1) bits.push(`x${qty}`);
       if (e.equipped === true) bits.push("[equipped]");
+      if (e.forStore === true) bits.push("[to store at camp]");
       if (e.forSale === true) bits.push(typeof e.markQty === "number" && e.markQty < qty ? `[${e.markQty} for sale]` : "[for sale]");
       if (str(e.storedIn)) bits.push(`(in ${str(e.storedIn)})`);
       const notes = str(e.notes);

@@ -760,6 +760,39 @@ export function applyTurn(
     rand,
   );
   if (baseResult.base) notes.base = baseResult.base;
+  // Companions' stacks marked for the camp go in too while the party is at the base.
+  if (notes.base?.playerHere && party.companions.some((c) => c.sheet.equipment.some((e) => e.forStore))) {
+    const base = notes.base;
+    notes.companions = (notes.companions ?? party.companions).map((c) => {
+      if (!c.sheet.equipment.some((e) => e.forStore)) return c;
+      const keep: typeof c.sheet.equipment = [];
+      for (const e of c.sheet.equipment) {
+        if (!e.forStore) {
+          keep.push(e);
+          continue;
+        }
+        const at = base.items.findIndex((i) => i.name.toLowerCase() === e.name.toLowerCase());
+        if (at >= 0) base.items[at] = { ...base.items[at], quantity: base.items[at].quantity + e.quantity };
+        else if (base.items.length < 200) base.items.push({ ...e, forStore: false, equipped: false, storedIn: undefined });
+        else keep.push(e);
+      }
+      return { ...c, sheet: { ...c.sheet, equipment: keep } };
+    });
+  }
+  // Where the party can sell: set by the Dungeon Master, used by the sell window.
+  {
+    const t = report.trading;
+    const prev = campaign.notes.trade;
+    if (isRecord(t) && t.here === true) {
+      const merchant = text(t.merchant, 60) || prev?.merchant || "a buyer";
+      const place = text(t.place, 60) || prev?.place || "";
+      const rapport = Math.max(-2, Math.min(4, int(t.rapport) ?? prev?.rapport ?? 0));
+      const same = prev && prev.merchant === merchant && prev.place === place;
+      notes.trade = { id: same ? prev.id : (prev?.id ?? 0) + 1, merchant, place, rapport };
+    } else if (prev && !(isRecord(t) && t.here === false)) {
+      notes.trade = prev;
+    }
+  }
 
   // Dungeon blueprint: kept between turns, updated as the party moves through it.
   const dungeon = applyDungeon(campaign.notes.dungeon, report.dungeon_changes);

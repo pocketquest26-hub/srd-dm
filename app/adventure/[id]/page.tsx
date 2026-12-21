@@ -17,6 +17,7 @@ import PartyMasteryModal from "@/components/PartyMasteryModal";
 import { masteryWaiting } from "@/lib/weapon-mastery";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
+import TradeModal from "@/components/TradeModal";
 import { looseCount } from "@/lib/domain";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
@@ -119,6 +120,20 @@ export default function AdventurePage() {
   const [laterAtLevel, setLaterAtLevel] = useState<number | null>(null);
   const [showInventory, setShowInventory] = useState(false);
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
+  const [showTrade, setShowTrade] = useState(false);
+  const seenTrade = useRef<number | null>(null);
+  const tradeId = campaign?.notes.trade?.id ?? null;
+  const hasSaleStacks = Boolean(
+    campaign &&
+      (campaign.character_sheet.equipment.some((e) => e.forSale) ||
+        (campaign.notes.companions ?? []).some((c) => c.inParty && c.sheet.equipment.some((e) => e.forSale))),
+  );
+  useEffect(() => {
+    if (tradeId !== null && tradeId !== seenTrade.current && hasSaleStacks) {
+      seenTrade.current = tradeId;
+      setShowTrade(true);
+    }
+  }, [tradeId, hasSaleStacks]);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
@@ -687,6 +702,15 @@ export default function AdventurePage() {
                     <br />
                     {PLACEHOLDER_TOKENS}
                   </Link>
+                  {campaign.notes.trade && (
+                    <button
+                      type="button"
+                      onClick={() => setShowTrade(true)}
+                      className="mt-1 rounded-xl border border-sky-500/60 bg-sky-500/10 px-2 py-1 text-center text-xs font-semibold text-sky-200"
+                    >
+                      Sell
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -894,6 +918,10 @@ export default function AdventurePage() {
             setShowInventory(false);
           }}
         />}
+
+      {showTrade && campaign.notes.trade && (
+        <TradeModal campaign={campaign} onChange={(c) => setCampaign(c)} onClose={() => setShowTrade(false)} />
+      )}
 
       {showCompanionLevels && (
         <CompanionLevelUps

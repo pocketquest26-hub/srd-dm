@@ -6,6 +6,7 @@ import { rarityRank, rarityTextClass } from "@/lib/item-info";
 import { useState } from "react";
 import { AGES, COIN_KINDS, COIN_NAME, coinText, stashOf, type CoinKind, attunedCount, attunementSlots, hoardBonus, hoardReach, isRobbed, merchantChancePct, stolenValue, type HoardItem } from "@/lib/dragon";
 import { createClient } from "@/lib/supabase/client";
+import { markStack, unmarkStack, type MarkKind } from "@/lib/trade";
 import { MASTERY_TEXT, masteryWeapon, type MasteryProperty } from "@/lib/weapon-mastery";
 
 interface Props {
@@ -115,8 +116,8 @@ function ItemTable({
             {sort.key === h.key ? (sort.desc ? " \u25BC" : " \u25B2") : ""}
           </button>
         ))}
-        <span className="text-center" title={hoardMode ? "Mark items to put in your hoard when you enter your lair" : "Mark items to sell to a merchant"}>
-          {hoardMode ? "Hoard" : "Sell"}
+        <span className="text-center" title={hoardMode ? "Mark items to put in your hoard when you enter your lair" : "Mark items to sell (blue) or to store at camp (amber)"}>
+          {hoardMode ? "Hoard" : "Sell/Store"}
         </span>
       </div>
       <ul>
@@ -145,6 +146,8 @@ function ItemTable({
                   {l.markQty} of {l.quantity} {hoardMode ? "to hoard" : "to sell"}
                 </button>
               ) : null}
+              {!hoardMode && l.forSale && <span className="ml-2 rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-200">To sell</span>}
+              {!hoardMode && l.forStore && <span className="ml-2 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-semibold text-amber-200">To camp</span>}
               {l.equipped && (
                 <span className="ml-2 inline-block rounded-full bg-amber-400 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-neutral-950">
                   Equipped
@@ -163,10 +166,10 @@ function ItemTable({
             <span className="text-right text-xs text-neutral-400">{weightText(l)}</span>
             <input
               type="checkbox"
-              checked={hoardMode ? l.forHoard : l.forSale}
+              checked={hoardMode ? l.forHoard : l.forSale || Boolean(l.forStore)}
               onChange={() => onToggleSale(l)}
-              aria-label={hoardMode ? `Put ${l.name} in the hoard` : `Sell ${l.name} to a merchant`}
-              className="mx-auto mt-0.5 h-5 w-5 accent-amber-400"
+              aria-label={hoardMode ? `Put ${l.name} in the hoard` : `Sell or store ${l.name}`}
+              className={`mx-auto mt-0.5 h-5 w-5 ${hoardMode ? "accent-amber-400" : l.forStore ? "accent-amber-500" : "accent-sky-500"}`}
             />
           </li>
         ))}
@@ -280,7 +283,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   const [tab, setTab] = useState<"pack" | "hoard">("pack");
   const [coinInput, setCoinInput] = useState("");
   const [coinKind, setCoinKind] = useState<CoinKind>("gp");
-  const [picker, setPicker] = useState<{ line: ItemLine; count: number } | null>(null);
+  const [picker, setPicker] = useState<{ line: ItemLine; count: number; kind: MarkKind } | null>(null);
 
   /** Saves a change to the dragon's hoard record. */
   async function saveDragon(next: NonNullable<typeof dragon>) {
@@ -313,12 +316,49 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   }
   /** Tapping the box: unmark it, or for a stack ask how many to set aside first. */
   function requestToggle(line: ItemLine, change?: boolean) {
-    const marked = isDragon ? line.forHoard : line.forSale;
+    if (!isDragon) {
+      if (line.forSale || line.forStore) {
+        void editEquipment(line.owner, (eq) => unmarkStack(eq, line.itemIndex));
+        return;
+      }
+      setPicker({ line, count: line.quantity, kind: "sell" });
+      return;
+    }
+    const marked = line.forHoard;
     if ((!marked || change) && line.quantity > 1) {
-      setPicker({ line, count: marked && line.markQty ? line.markQty : line.quantity });
+      setPicker({ line, count: marked && line.markQty ? line.markQty : line.quantity, kind: "sell" });
       return;
     }
     void toggleSale(line);
+  }
+
+  /** Changes one person's gear list and saves it. */
+  async function editEquipment(owner: number, change: (eq: typeof campaign.character_sheet.equipment) => typeof campaign.character_sheet.equipment) {
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      const patch =
+        owner === 0
+          ? { character_sheet: { ...campaign.character_sheet, equipment: change(campaign.character_sheet.equipment) } }
+          : {
+              notes: {
+                ...campaign.notes,
+                companions: (campaign.notes.companions ?? []).map((c) =>
+                  c.id === companions[owner - 1]?.id ? { ...c, sheet: { ...c.sheet, equipment: change(c.sheet.equipment) } } : c,
+                ),
+              },
+            };
+      const { data, error } = await supabase
+        .from("campaigns")
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("id", campaign.id)
+        .select("*")
+        .single();
+      if (error || !data) throw new Error(error?.message ?? "Could not save.");
+      onChange(data as Campaign);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save that change.");
+    }
   }
   const load = partyLoad(party);
   const pct = load.capacity > 0 ? Math.min(100, Math.round((load.carried / load.capacity) * 100)) : 0;
@@ -329,8 +369,26 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-sm rounded-xl border border-amber-400/40 bg-neutral-900 p-4">
             <h3 className="mb-1 text-sm font-bold text-amber-100">
-              {isDragon ? "How many for the hoard?" : "How many to sell?"}
+              {isDragon ? "How many for the hoard?" : picker.kind === "sell" ? "How many to sell?" : "How many to store at camp?"}
             </h3>
+            {!isDragon && (
+              <div className="mb-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPicker({ ...picker, kind: "sell" })}
+                  className={`flex-1 rounded-lg border py-1.5 text-sm font-semibold ${picker.kind === "sell" ? "border-sky-400 bg-sky-500/20 text-sky-200" : "border-neutral-700 text-neutral-400"}`}
+                >
+                  Sell
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPicker({ ...picker, kind: "store" })}
+                  className={`flex-1 rounded-lg border py-1.5 text-sm font-semibold ${picker.kind === "store" ? "border-amber-400 bg-amber-400/20 text-amber-200" : "border-neutral-700 text-neutral-400"}`}
+                >
+                  Store at camp
+                </button>
+              </div>
+            )}
             <p className="mb-3 text-xs text-neutral-400">{picker.line.name}, you have {picker.line.quantity}.</p>
             <input
               type="range"
@@ -343,7 +401,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             />
             <div className="mt-2 flex justify-between text-sm">
               <span className="text-neutral-200">Keep: {picker.line.quantity - picker.count}</span>
-              <span className="font-semibold text-amber-200">{isDragon ? "To hoard" : "To sell"}: {picker.count}</span>
+              <span className={`font-semibold ${!isDragon && picker.kind === "sell" ? "text-sky-300" : "text-amber-200"}`}>{isDragon ? "To hoard" : picker.kind === "sell" ? "To sell" : "To camp"}: {picker.count}</span>
             </div>
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setPicker(null)} className="flex-1 rounded-lg border border-neutral-700 py-2 text-sm text-neutral-300">
@@ -354,7 +412,8 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
                 onClick={() => {
                   const p = picker;
                   setPicker(null);
-                  void toggleSale(p.line, p.count);
+                  if (isDragon) void toggleSale(p.line, p.count);
+                  else void editEquipment(p.line.owner, (eq) => markStack(eq, p.line.itemIndex, p.kind, p.count));
                 }}
                 className="flex-1 rounded-lg bg-amber-400 py-2 text-sm font-bold text-neutral-950"
               >
