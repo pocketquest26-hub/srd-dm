@@ -393,6 +393,22 @@ const TOOLS: Anthropic.Tool[] = [
             required: ["subject", "detail"],
           },
         },
+        mounts: {
+          type: "array",
+          description:
+            "Horses and other mounts or pack animals the party leaves behind or gets back. action leave: the party dismounts and leaves them somewhere (name as in the gear list, count, where, optional note such as tied in the alders); the game takes them out of the gear and remembers where. action recover: the party collects them again. Never use equipment_changes for this.",
+          items: {
+            type: "object",
+            properties: {
+              action: { type: "string", enum: ["leave", "recover"] },
+              name: { type: "string" },
+              count: { type: "integer" },
+              where: { type: "string" },
+              note: { type: "string" },
+            },
+            required: ["action", "name"],
+          },
+        },
         trading: {
           type: "object",
           description:

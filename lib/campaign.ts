@@ -119,6 +119,8 @@ export interface CampaignNotes {
   trade?: { id: number; merchant: string; place: string; rapport: number };
   /** What the game did in the sell window, told to the Dungeon Master once on the next turn. */
   tradeNote?: string;
+  /** Mounts and pack animals the party left behind, and where, so they can be found again. */
+  mounts?: { name: string; count: number; where: string; note?: string }[];
   /** A home, camp, or other base with a Storage section. Kept by the game. */
   base?: BaseStash;
   /** Game difficulty: -2 Gentle, -1 Easy, 0 Normal, 1 Hard, 2 Brutal. Changes encounter budgets. */
