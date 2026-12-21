@@ -4,7 +4,7 @@ import type { BaseStash, Campaign } from "@/lib/campaign";
 import { partyLoad, type ItemLine } from "@/lib/encumbrance";
 import { rarityRank, rarityTextClass } from "@/lib/item-info";
 import { useState } from "react";
-import { AGES, attunedCount, attunementSlots, hoardBonus, hoardReach, isRobbed, merchantChancePct, stolenValue, type HoardItem } from "@/lib/dragon";
+import { AGES, COIN_KINDS, COIN_NAME, coinText, stashOf, type CoinKind, attunedCount, attunementSlots, hoardBonus, hoardReach, isRobbed, merchantChancePct, stolenValue, type HoardItem } from "@/lib/dragon";
 import { createClient } from "@/lib/supabase/client";
 import { MASTERY_TEXT, masteryWeapon, type MasteryProperty } from "@/lib/weapon-mastery";
 
@@ -263,6 +263,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   const isDragon = Boolean(dragon);
   const [tab, setTab] = useState<"pack" | "hoard">("pack");
   const [coinInput, setCoinInput] = useState("");
+  const [coinKind, setCoinKind] = useState<CoinKind>("gp");
 
   /** Saves a change to the dragon's hoard record. */
   async function saveDragon(next: NonNullable<typeof dragon>) {
@@ -287,8 +288,10 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   }
   function setCoins() {
     if (!dragon) return;
-    const n = Math.max(0, Math.min(campaign.character_sheet.coins.gp, Math.trunc(Number(coinInput) || 0)));
-    void saveDragon({ ...dragon, coinsToStash: n > 0 ? n : undefined });
+    const n = Math.max(0, Math.min(campaign.character_sheet.coins[coinKind], Math.trunc(Number(coinInput) || 0)));
+    const stash = { ...stashOf(dragon), [coinKind]: n };
+    const any = COIN_KINDS.some((k) => stash[k] > 0);
+    void saveDragon({ ...dragon, coinsToStash: undefined, stashCoins: any ? stash : undefined });
     setCoinInput("");
   }
   const load = partyLoad(party);
@@ -325,7 +328,9 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
           <HoardTab
             dragon={dragon}
             chance={merchantChancePct(campaign.character_sheet)}
-            gold={campaign.character_sheet.coins.gp}
+            coins={campaign.character_sheet.coins}
+            coinKind={coinKind}
+            setCoinKind={setCoinKind}
             coinInput={coinInput}
             setCoinInput={setCoinInput}
             onSetCoins={setCoins}
@@ -465,7 +470,9 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
 function HoardTab({
   dragon,
   chance,
-  gold,
+  coins,
+  coinKind,
+  setCoinKind,
   coinInput,
   setCoinInput,
   onSetCoins,
@@ -474,7 +481,9 @@ function HoardTab({
 }: {
   dragon: NonNullable<Campaign["character_sheet"]["dragon"]>;
   chance: number;
-  gold: number;
+  coins: Record<CoinKind, number>;
+  coinKind: CoinKind;
+  setCoinKind: (k: CoinKind) => void;
   coinInput: string;
   setCoinInput: (v: string) => void;
   onSetCoins: () => void;
@@ -504,22 +513,34 @@ function HoardTab({
           {isRobbed(dragon) ? " ROBBED: a quarter or more is gone." : ""}
         </p>
         <div className="mt-3 flex items-center gap-2">
+          <select
+            value={coinKind}
+            onChange={(e) => setCoinKind(e.target.value as CoinKind)}
+            aria-label="Kind of coin to set aside"
+            className="shrink-0 rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-2 text-sm"
+          >
+            {COIN_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {COIN_NAME[k]} ({k})
+              </option>
+            ))}
+          </select>
           <input
             type="number"
             inputMode="numeric"
             min={0}
-            max={gold}
+            max={coins[coinKind]}
             value={coinInput}
             onChange={(e) => setCoinInput(e.target.value)}
-            placeholder={`gold to set aside (you have ${gold})`}
+            placeholder={`how many (you have ${coins[coinKind].toLocaleString("en-US")})`}
             className="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm"
           />
           <button type="button" onClick={onSetCoins} className="shrink-0 rounded-lg border border-amber-400/60 px-3 py-2 text-xs font-semibold text-amber-100">
             Set aside
           </button>
         </div>
-        {(dragon.coinsToStash ?? 0) > 0 && (
-          <p className="mt-2 text-xs text-emerald-300">{gp(dragon.coinsToStash ?? 0)} will go into the hoard when you enter your lair.</p>
+        {coinText(stashOf(dragon)) && (
+          <p className="mt-2 text-xs text-emerald-300">{coinText(stashOf(dragon))} will go into the hoard when you enter your lair. Set a kind to 0 to take it back.</p>
         )}
       </section>
 

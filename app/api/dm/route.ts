@@ -212,6 +212,7 @@ const TOOLS: Anthropic.Tool[] = [
             lair: { type: "string", enum: ["entered", "left"], description: "The turn the dragon arrives inside its main lair ('entered') or sets out from it ('left'). The game then moves items the player marked for the hoard in, and items marked Take out. Never list those items yourself." },
             deposit: { type: "array", items: { type: "string" }, description: "Names of carried items the player tells you to put into the hoard right now, while the dragon is in its lair. The game moves them in; never list them in equipment_changes." },
             deposit_gold: { type: "integer", description: "Gold pieces the player tells you to put into the hoard right now, while the dragon is in its lair." },
+            deposit_coins: { type: "object", description: "Coins of any kind the player tells you to put into the hoard right now, while the dragon is in its lair (copper, silver, electrum, gold and platinum all count). Use this instead of deposit_gold when the player names any coin besides gold.", properties: { cp: { type: "integer" }, sp: { type: "integer" }, ep: { type: "integer" }, gp: { type: "integer" }, pp: { type: "integer" } } },
             merchants_killed: { type: "integer", description: "Merchants the dragon killed or ate this turn (1 per merchant). Report once, the turn it happens." },
             brumated_days: { type: "integer", description: "Days the dragon slept this turn (heals it fully)." },
           },

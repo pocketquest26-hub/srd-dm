@@ -31,6 +31,11 @@ export const DRAGON_COLORS = [
 ] as const;
 export type DragonColor = (typeof DRAGON_COLORS)[number];
 
+export type CoinKind = "cp" | "sp" | "ep" | "gp" | "pp";
+export const COIN_KINDS: CoinKind[] = ["cp", "sp", "ep", "gp", "pp"];
+export const COIN_GP: Record<CoinKind, number> = { cp: 0.01, sp: 0.1, ep: 0.5, gp: 1, pp: 10 };
+export const COIN_NAME: Record<CoinKind, string> = { cp: "copper", sp: "silver", ep: "electrum", gp: "gold", pp: "platinum" };
+
 export type HoardStatus = "in hoard" | "attuned" | "stolen" | "recovered";
 
 export interface HoardItem {
@@ -51,8 +56,10 @@ export interface HoardItem {
   forSale?: boolean;
   /** The player marked it to carry out the next time the dragon leaves the lair. */
   take?: boolean;
-  /** True for the coin pile (value is its gold). */
+  /** True for the coin pile (value is its worth in gold). */
   coins?: boolean;
+  /** The coin pile's coins by kind, so they come back out as the same coins. */
+  coinMix?: Partial<Record<CoinKind, number>>;
   /** The inventory entry it came from, so it comes back unchanged. */
   item?: EquipmentItem;
 }
@@ -72,8 +79,10 @@ export interface DragonState {
   ledger: HoardItem[];
   /** True while the dragon is in its main lair (reported by the Dungeon Master as it enters and leaves). */
   atLair?: boolean;
-  /** Gold the player set aside to put in the hoard the next time the dragon enters its lair. */
+  /** Gold the player set aside to put in the hoard the next time the dragon enters its lair (older saves; newer ones use stashCoins). */
   coinsToStash?: number;
+  /** Coins of any kind the player set aside for the hoard the next time the dragon enters its lair. */
+  stashCoins?: Partial<Record<CoinKind, number>>;
   /** Merchants this dragon has killed. Each one cuts the chance of a visit by a third of the original; three end visits for good. */
   merchantsKilled?: number;
   /** What the game did at the last lair change or merchant visit, told to the Dungeon Master next turn. */
@@ -404,6 +413,20 @@ export function isRobbed(d: DragonState): boolean {
 const gpText = (n: number) => `${Math.round(n).toLocaleString("en-US")} gp`;
 const baseName = (n: string) => n.replace(/\s+x\d+$/i, "").trim();
 
+/** Everything set aside for the hoard, by coin kind (older saves held gold only). */
+export function stashOf(d: DragonState): Record<CoinKind, number> {
+  const out: Record<CoinKind, number> = { cp: 0, sp: 0, ep: 0, gp: Math.max(0, Math.trunc(d.coinsToStash ?? 0)), pp: 0 };
+  for (const k of COIN_KINDS) out[k] += Math.max(0, Math.trunc(d.stashCoins?.[k] ?? 0));
+  return out;
+}
+
+/** Plain words for some coins, such as "12 gp, 40 sp". */
+export function coinText(mix: Partial<Record<CoinKind, number>>): string {
+  return COIN_KINDS.filter((k) => (mix[k] ?? 0) > 0).map((k) => `${(mix[k] ?? 0).toLocaleString("en-US")} ${k}`).join(", ");
+}
+
+const coinWorth = (mix: Partial<Record<CoinKind, number>>): number => Math.round(COIN_KINDS.reduce((s, k) => s + (mix[k] ?? 0) * COIN_GP[k], 0) * 100) / 100;
+
 /** The dragon walks into its lair: everything marked for the hoard moves into it, and the coins set aside go in. */
 export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } {
   const d = sheet.dragon;
@@ -441,18 +464,32 @@ export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
     value += v;
   }
   let coins = sheet.coins;
-  const gold = Math.max(0, Math.min(Math.trunc(d.coinsToStash ?? 0), sheet.coins.gp));
-  if (gold > 0) {
-    coins = { ...coins, gp: coins.gp - gold };
+  const want = stashOf(d);
+  const put: Partial<Record<CoinKind, number>> = {};
+  for (const k of COIN_KINDS) {
+    const n = Math.max(0, Math.min(want[k], coins[k]));
+    if (n > 0) {
+      put[k] = n;
+      coins = { ...coins, [k]: coins[k] - n };
+    }
+  }
+  const coinValue = coinWorth(put);
+  if (coinValue > 0) {
     const at = ledger.findIndex((i) => i.coins);
-    if (at >= 0) ledger[at] = { ...ledger[at], value: ledger[at].value + gold };
-    else ledger.push({ id: Math.random().toString(36).slice(2, 10), name: "Gold coins", value: gold, where: "main", status: "in hoard", added: "placed in the lair", coins: true });
-    placed.push(gpText(gold) + " in coins");
-    value += gold;
+    if (at >= 0) {
+      const cur = ledger[at];
+      const mix: Partial<Record<CoinKind, number>> = { ...(cur.coinMix ?? { gp: cur.value }) };
+      for (const k of COIN_KINDS) if (put[k]) mix[k] = (mix[k] ?? 0) + (put[k] ?? 0);
+      ledger[at] = { ...cur, name: Object.keys(mix).some((k) => k !== "gp" && (mix[k as CoinKind] ?? 0) > 0) ? "Coins" : cur.name, coinMix: mix, value: coinWorth(mix) };
+    } else {
+      ledger.push({ id: Math.random().toString(36).slice(2, 10), name: Object.keys(put).every((k) => k === "gp") ? "Gold coins" : "Coins", value: coinValue, where: "main", status: "in hoard", added: "placed in the lair", coins: true, coinMix: put });
+    }
+    placed.push(coinText(put) + " in coins");
+    value += coinValue;
   }
   const line = placed.length > 0 ? `You settle ${placed.join(", ")} into your hoard (worth ${gpText(value)}).` : "";
   const note = placed.length > 0 ? `HOARD (done by the game): on entering the lair, ${placed.join(", ")} went into the hoard, worth ${gpText(value)}. Do not report these items yourself.` : "";
-  const next: DragonState = { ...d, ledger, atLair: true, coinsToStash: undefined, ...(note ? { pendingHoard: note } : {}) };
+  const next: DragonState = { ...d, ledger, atLair: true, coinsToStash: undefined, stashCoins: undefined, ...(note ? { pendingHoard: note } : {}) };
   return { sheet: { ...sheet, equipment: keep, coins, dragon: next }, line };
 }
 
@@ -473,10 +510,17 @@ export function depositAtLair(sheet: PlaySheet, changes: unknown): PlaySheet {
       return names.some((n) => en === n || en.includes(n) || n.includes(en)) ? { ...e, forHoard: true, equipped: false } : e;
     });
   }
-  const stash = Math.max(0, Math.trunc(d.coinsToStash ?? 0)) + gold;
+  const stash = stashOf(d);
+  stash.gp += gold;
+  const mixIn: Record<string, unknown> = isRec(rec.deposit_coins) ? rec.deposit_coins : {};
+  for (const k of COIN_KINDS) {
+    const v = mixIn[k];
+    if (typeof v === "number" && Number.isFinite(v)) stash[k] += Math.max(0, Math.min(1_000_000, Math.trunc(v)));
+  }
+  const anyCoins = COIN_KINDS.some((k) => stash[k] > 0);
   const marked = equipment.some((e) => e.forHoard);
-  if (!marked && stash <= 0) return sheet;
-  return enterLair({ ...sheet, equipment, dragon: { ...d, coinsToStash: stash > 0 ? stash : undefined } }).sheet;
+  if (!marked && !anyCoins) return sheet;
+  return enterLair({ ...sheet, equipment, dragon: { ...d, coinsToStash: undefined, stashCoins: anyCoins ? stash : undefined } }).sheet;
 }
 
 /** The dragon leaves its lair: everything marked Take comes out of the hoard into its pack. */
@@ -493,8 +537,9 @@ export function leaveLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
       continue;
     }
     if (i.coins) {
-      coins = { ...coins, gp: coins.gp + i.value };
-      taken.push(gpText(i.value) + " in coins");
+      const mix = i.coinMix ?? { gp: i.value };
+      for (const k of COIN_KINDS) if (mix[k]) coins = { ...coins, [k]: coins[k] + (mix[k] ?? 0) };
+      taken.push(coinText(mix) + " in coins");
     } else {
       const q = Math.max(1, i.quantity ?? 1);
       const back: EquipmentItem = i.item ? { ...i.item, quantity: q } : { name: i.name, quantity: q };
@@ -1226,8 +1271,9 @@ export function dragonStateLines(sheet: PlaySheet): string[] {
   }
   if (d.pendingHoard) lines.push(d.pendingHoard);
   const marked = sheet.equipment.filter((e) => e.forHoard).map((e) => e.name);
-  if ((marked.length > 0 || (d.coinsToStash ?? 0) > 0) && !d.atLair) {
-    lines.push(`MARKED FOR THE HOARD (the game moves these in when the dragon enters its lair): ${[...marked, (d.coinsToStash ?? 0) > 0 ? `${d.coinsToStash} gp in coins` : ""].filter(Boolean).join(", ")}.`);
+  const stashText = coinText(stashOf(d));
+  if ((marked.length > 0 || stashText) && !d.atLair) {
+    lines.push(`MARKED FOR THE HOARD (the game moves these in when the dragon enters its lair): ${[...marked, stashText ? `${stashText} in coins` : ""].filter(Boolean).join(", ")}.`);
   }
   const takeOut = d.ledger.filter((i) => i.take).map((i) => i.name);
   if (takeOut.length > 0 && d.atLair) lines.push(`MARKED TO TAKE OUT (the game moves these into the pack when the dragon leaves): ${takeOut.join(", ")}.`);
