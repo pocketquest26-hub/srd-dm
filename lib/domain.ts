@@ -187,7 +187,7 @@ export function applyDomainChanges(
         incomeGp30: num(raw.income_gp_30) ?? 0,
         upkeepGp30: num(raw.upkeep_gp_30) ?? 0,
         loyalty: num(raw.loyalty) ?? 70,
-        task: txt(raw.task, 120) || "Carrying on as usual",
+        task: txt(raw.task, 600) || "Carrying on as usual",
         secrets: txt(raw.secrets, 400),
         treasury: 0,
         lastTick: now,
@@ -200,7 +200,7 @@ export function applyDomainChanges(
     if (!isRec(raw)) continue;
     const o = findOrg(d, raw.ref ?? raw.id ?? raw.name);
     if (!o) continue;
-    const task = txt(raw.task, 120);
+    const task = txt(raw.task, 600);
     if (task) o.task = task;
     const secrets = txt(raw.secrets, 400);
     if (secrets) o.secrets = secrets;
