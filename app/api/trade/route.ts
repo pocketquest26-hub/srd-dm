@@ -41,7 +41,7 @@ export async function POST(req: Request) {
   let outcome: HaggleOutcome | null = null;
   let who: string[] = [];
   if (haggleWith.length > 0) {
-    const party = [{ name: sheet.name, mod: sheet.abilities.cha.modifier }, ...companions.filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, mod: c.sheet.abilities.cha.modifier }))];
+    const party = [{ name: sheet.name, mod: sheet.skills.persuasion?.bonus ?? sheet.abilities.cha.modifier }, ...companions.filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, mod: c.sheet.skills.persuasion?.bonus ?? c.sheet.abilities.cha.modifier }))];
     const chosen = party.filter((p) => haggleWith.includes(p.name));
     if (chosen.length > 0) {
       who = chosen.map((c) => c.name);
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   };
   const newCompanions = companions.map((c) => (c.inParty ? { ...c, sheet: { ...c.sheet, equipment: sellable(c.sheet.equipment) } } : c));
   const soldText = lines.map((l) => (l.quantity > 1 ? `${l.name} x${l.quantity}` : l.name)).join(", ");
-  const note = `SALE (done by the game, final): the party sold ${soldText} to ${trade.merchant} for ${cpText(finalCp)}${outcome ? ` after haggling (${who.join(" and ")}: ${outcome.die} + ${outcome.bonus} = ${outcome.total}; ${outcome.text})` : ""}. The coins are already on the character sheet. Mention the deal only briefly in the story; do not report items removed or coins added.`.slice(0, 700);
+  const note = `SALE (done by the game, final): the party sold ${soldText} to ${trade.merchant} for ${cpText(finalCp)}${outcome ? ` after haggling (a Persuasion check by ${who.join(" and ")}: ${outcome.die} + ${outcome.bonus} = ${outcome.total}; ${outcome.text})` : ""}. The coins are already on the character sheet. Mention the deal only briefly in the story; do not report items removed or coins added.`.slice(0, 700);
 
   const notes = { ...row.notes, companions: newCompanions, tradeNote: note };
   const { data: saved, error: saveErr } = await supabase

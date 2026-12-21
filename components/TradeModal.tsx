@@ -17,8 +17,8 @@ export default function TradeModal({
   const trade = campaign.notes.trade;
   const companions = (campaign.notes.companions ?? []).filter((c) => c.inParty);
   const party = [
-    { name: campaign.character_sheet.name, mod: campaign.character_sheet.abilities.cha.modifier },
-    ...companions.map((c) => ({ name: c.sheet.name, mod: c.sheet.abilities.cha.modifier })),
+    { name: campaign.character_sheet.name, mod: campaign.character_sheet.skills.persuasion?.bonus ?? campaign.character_sheet.abilities.cha.modifier },
+    ...companions.map((c) => ({ name: c.sheet.name, mod: c.sheet.skills.persuasion?.bonus ?? c.sheet.abilities.cha.modifier })),
   ];
   const [haggling, setHaggling] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -100,7 +100,7 @@ export default function TradeModal({
             {haggling && lines.length > 0 && (
               <div className="mb-3 rounded-lg border border-neutral-700 p-2">
                 <p className="mb-1 text-xs text-neutral-400">
-                  Who haggles? The best Charisma leads, and each helper adds +1 (up to +3). The roll is a d20 plus Charisma against DC {HAGGLE_DC}: a high roll earns more coin, a low roll costs you.
+                  Who haggles? It is a Persuasion check. The best Persuasion leads, and each helper adds +1 (up to +3). The roll is a d20 plus Persuasion against DC {HAGGLE_DC}: a high roll earns more coin, a low roll costs you.
                 </p>
                 {party.map((p) => (
                   <label key={p.name} className="flex items-center justify-between py-1 text-sm text-neutral-200">
@@ -113,7 +113,7 @@ export default function TradeModal({
                       />
                       {p.name}
                     </span>
-                    <span className="text-xs text-neutral-400">Charisma {p.mod >= 0 ? `+${p.mod}` : p.mod}</span>
+                    <span className="text-xs text-neutral-400">Persuasion {p.mod >= 0 ? `+${p.mod}` : p.mod}</span>
                   </label>
                 ))}
               </div>

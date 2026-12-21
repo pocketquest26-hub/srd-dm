@@ -30,7 +30,7 @@ export function markStack(equipment: EquipmentItem[], index: number, kind: MarkK
   const item = equipment[index];
   if (!item) return equipment;
   const n = Math.max(1, Math.min(item.quantity, Math.trunc(count)));
-  const flag = kind === "sell" ? { forSale: true, forStore: false } : { forStore: true, forSale: false };
+  const flag = kind === "sell" ? { forSale: true, forStore: false, forHoard: false } : { forStore: true, forSale: false, forHoard: false };
   const marked: EquipmentItem = { ...item, ...flag, quantity: n, equipped: false };
   delete marked.markQty;
   if (n >= item.quantity) return equipment.map((e, i) => (i === index ? marked : e));
@@ -52,7 +52,7 @@ function sameStack(a: EquipmentItem, b: EquipmentItem): boolean {
 export function unmarkStack(equipment: EquipmentItem[], index: number): EquipmentItem[] {
   const item = equipment[index];
   if (!item) return equipment;
-  const clean: EquipmentItem = { ...item, forSale: false, forStore: false };
+  const clean: EquipmentItem = { ...item, forSale: false, forStore: false, forHoard: false };
   delete clean.markQty;
   const twin = equipment.findIndex((e, i) => i !== index && !e.forSale && !e.forStore && !e.forHoard && sameStack(e, clean));
   if (twin < 0) return equipment.map((e, i) => (i === index ? clean : e));
@@ -95,7 +95,7 @@ export interface HaggleOutcome {
 
 export const HAGGLE_DC = 12;
 
-/** The game's haggle: a d20 plus the best Charisma modifier at the table, +1 for each helper (up to +3). */
+/** The game's haggle, a Persuasion check: a d20 plus the best Persuasion bonus at the table, +1 for each helper (up to +3). */
 export function haggle(chaMods: number[], die: number): HaggleOutcome {
   const sorted = [...chaMods].sort((a, b) => b - a);
   const lead = sorted[0] ?? 0;

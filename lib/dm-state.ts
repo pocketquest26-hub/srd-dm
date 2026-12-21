@@ -761,7 +761,7 @@ export function applyTurn(
   );
   if (baseResult.base) notes.base = baseResult.base;
   // Companions' stacks marked for the camp go in too while the party is at the base.
-  if (notes.base?.playerHere && party.companions.some((c) => c.sheet.equipment.some((e) => e.forStore))) {
+  if (notes.base?.playerHere && !campaign.character_sheet.dragon && party.companions.some((c) => c.sheet.equipment.some((e) => e.forStore))) {
     const base = notes.base;
     notes.companions = (notes.companions ?? party.companions).map((c) => {
       if (!c.sheet.equipment.some((e) => e.forStore)) return c;
@@ -833,9 +833,9 @@ export function applyTurn(
     finalSheet = depositAtLair(applyDragon(applyDragonChanges(finalSheet, report.dragon_changes)), report.dragon_changes);
     // Gear the player marked for the hoard on a companion's sheet goes in too, whenever the dragon is at its lair.
     if (finalSheet.dragon?.atLair && notes.companions) {
-      const owners = notes.companions.filter((c) => c.sheet.equipment.some((e) => e.forHoard));
+      const owners = notes.companions.filter((c) => c.sheet.equipment.some((e) => e.forHoard || e.forStore));
       if (owners.length > 0) {
-        const marked = owners.flatMap((c) => c.sheet.equipment.filter((e) => e.forHoard));
+        const marked = owners.flatMap((c) => c.sheet.equipment.filter((e) => e.forHoard || e.forStore));
         const moved = enterLair({ ...finalSheet, equipment: marked });
         const before = finalSheet.dragon;
         const after = moved.sheet.dragon;
@@ -849,9 +849,9 @@ export function applyTurn(
             },
           };
           notes.companions = notes.companions.map((c) => {
-            if (!c.sheet.equipment.some((e) => e.forHoard)) return c;
+            if (!c.sheet.equipment.some((e) => e.forHoard || e.forStore)) return c;
             const equipment = c.sheet.equipment.flatMap((e) =>
-              !e.forHoard
+              !e.forHoard && !e.forStore
                 ? [e]
                 : e.markQty && e.markQty > 0 && e.markQty < e.quantity
                   ? [{ ...e, quantity: e.quantity - e.markQty, forHoard: false, markQty: undefined }]

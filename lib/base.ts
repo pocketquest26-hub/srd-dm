@@ -181,7 +181,7 @@ export function applyBase(
   }
 
   // Stacks the player marked "Store at camp" go into storage whenever the party is at the base.
-  if (base && base.playerHere) {
+  if (base && base.playerHere && !sheet.dragon) {
     const keep: EquipmentItem[] = [];
     for (const e of next.equipment) {
       if (!e.forStore) {
