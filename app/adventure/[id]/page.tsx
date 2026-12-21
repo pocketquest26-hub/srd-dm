@@ -17,9 +17,12 @@ import PartyMasteryModal from "@/components/PartyMasteryModal";
 import { masteryWaiting } from "@/lib/weapon-mastery";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
+import TradeModal from "@/components/TradeModal";
 import { looseCount } from "@/lib/domain";
+import { recordText } from "@/lib/world";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
+import PortraitChoice from "@/components/PortraitChoice";
 import { portraitHash } from "@/lib/portrait";
 import Spellbook from "@/components/Spellbook";
 import { partyLoad } from "@/lib/encumbrance";
@@ -84,6 +87,10 @@ function DmBubble({ message, showCost }: { message: CampaignMessage; showCost: b
 export default function AdventurePage() {
   const { id } = useParams<{ id: string }>();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  // A repainted portrait for a changed look, waiting for the player to keep it or the old one.
+  const [lookPending, setLookPending] = useState<string | null>(null);
+  const [lookBusy, setLookBusy] = useState(false);
+  const [lookMsg, setLookMsg] = useState<string | null>(null);
   const [messages, setMessages] = useState<CampaignMessage[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -105,7 +112,7 @@ export default function AdventurePage() {
     };
   }, []);
   const [tab, setTab] = useState<Tab>("adventure");
-  const [noteFilter, setNoteFilter] = useState<"all" | "people" | "places" | "groups" | "items" | "events">("all");
+  const [noteFilter, setNoteFilter] = useState<"all" | "quests" | "people" | "places" | "groups" | "items" | "events">("all");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showGrowth, setShowGrowth] = useState(false);
@@ -114,6 +121,22 @@ export default function AdventurePage() {
   const [laterAtLevel, setLaterAtLevel] = useState<number | null>(null);
   const [showInventory, setShowInventory] = useState(false);
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
+  const [showTrade, setShowTrade] = useState(false);
+  const [abandonId, setAbandonId] = useState<string | null>(null);
+  const [questMsg, setQuestMsg] = useState<string | null>(null);
+  const seenTrade = useRef<number | null>(null);
+  const tradeId = campaign?.notes.trade?.id ?? null;
+  const hasSaleStacks = Boolean(
+    campaign &&
+      (campaign.character_sheet.equipment.some((e) => e.forSale) ||
+        (campaign.notes.companions ?? []).some((c) => c.inParty && c.sheet.equipment.some((e) => e.forSale))),
+  );
+  useEffect(() => {
+    if (tradeId !== null && tradeId !== seenTrade.current && hasSaleStacks) {
+      seenTrade.current = tradeId;
+      setShowTrade(true);
+    }
+  }, [tradeId, hasSaleStacks]);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
   const [showMastery, setShowMastery] = useState(false);
@@ -216,8 +239,13 @@ export default function AdventurePage() {
       body: JSON.stringify({ campaignId: campaign.id }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: Partial<Campaign> & { url?: string | null; hash?: string | null } | null) => {
-        if (d?.url) {
+      .then((d: (Partial<Campaign> & { url?: string | null; hash?: string | null; pending?: boolean }) | null) => {
+        if (d?.url && d.pending) {
+          setCampaign((c) =>
+            c ? { ...c, portrait_changed_on: d.portrait_changed_on ?? c.portrait_changed_on, portrait_changes_today: d.portrait_changes_today ?? c.portrait_changes_today } : c,
+          );
+          setLookPending(d.url);
+        } else if (d?.url) {
           setCampaign((c) =>
             c
               ? {
@@ -233,6 +261,30 @@ export default function AdventurePage() {
       })
       .catch(() => {});
   }, [campaign]);
+
+  async function chooseLook(keepNew: boolean) {
+    if (!campaign || !lookPending) return;
+    setLookBusy(true);
+    setLookMsg(null);
+    try {
+      const res = await fetch("/api/portrait", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId: campaign.id, mode: keepNew ? "accept" : "discard", newUrl: lookPending, auto: true }),
+      });
+      const d = (await res.json().catch(() => null)) as { url?: string | null; hash?: string | null; failed?: boolean } | null;
+      if (!res.ok || !d || d.failed) {
+        setLookMsg("That did not save. Please try again.");
+        return;
+      }
+      setCampaign((c) => (c ? { ...c, portrait_url: d.url ?? c.portrait_url, portrait_hash: d.hash ?? c.portrait_hash } : c));
+      setLookPending(null);
+    } catch {
+      setLookMsg("That did not save. Please try again.");
+    } finally {
+      setLookBusy(false);
+    }
+  }
 
   // A brand-new adventure has no story yet: ask the Dungeon Master to open it from the backstory.
   useEffect(() => {
@@ -307,6 +359,43 @@ export default function AdventurePage() {
     else if (lastPromptRef.current) lastPromptRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     else lastDmRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [messages, sending, tab]);
+
+  async function abandonQuest(questId: string) {
+    if (!campaign) return;
+    const quests = (campaign.notes.quests ?? []).map((q) => (q.id === questId ? { ...q, status: "abandoned" as const } : q));
+    setAbandonId(null);
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("campaigns")
+      .update({ notes: { ...campaign.notes, quests }, updated_at: new Date().toISOString() })
+      .eq("id", campaign.id)
+      .select("*")
+      .single();
+    if (!error && data) setCampaign(data as Campaign);
+  }
+
+  async function takeUpQuest(questId: string) {
+    if (!campaign) return;
+    const q = (campaign.notes.quests ?? []).find((x) => x.id === questId);
+    if (!q) return;
+    const roll = 1 + Math.floor(Math.random() * 20);
+    const ok = roll >= 8;
+    const quests = (campaign.notes.quests ?? []).map((x) => (x.id === questId ? (ok ? { ...x, status: "active" as const } : { ...x, unavailable: true }) : x));
+    const notes = { ...campaign.notes, quests, questReclaim: [...(campaign.notes.questReclaim ?? []), { title: q.title, ok, roll }] };
+    setQuestMsg(
+      ok
+        ? `You rolled ${roll}: "${q.title}" is still available and is active again.`
+        : `You rolled ${roll}: "${q.title}" is no longer available. The Dungeon Master will tell you why in the story.`,
+    );
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("campaigns")
+      .update({ notes, updated_at: new Date().toISOString() })
+      .eq("id", campaign.id)
+      .select("*")
+      .single();
+    if (!error && data) setCampaign(data as Campaign);
+  }
 
   async function send() {
     const text = input.trim();
@@ -636,13 +725,6 @@ export default function AdventurePage() {
                 />
                 </div>
                 <div className="flex shrink-0 flex-col items-stretch gap-1.5">
-                  <Link
-                    href="/tokens"
-                    className="rounded-full border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold text-amber-200"
-                    aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
-                  >
-                    {PLACEHOLDER_TOKENS} tokens
-                  </Link>
                   <button
                     type="button"
                     onClick={send}
@@ -651,6 +733,24 @@ export default function AdventurePage() {
                   >
                     Send
                   </button>
+                  <Link
+                    href="/tokens"
+                    className="mt-1 rounded-xl border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold leading-tight text-amber-200"
+                    aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
+                  >
+                    Tokens:
+                    <br />
+                    {PLACEHOLDER_TOKENS}
+                  </Link>
+                  {campaign.notes.trade && (
+                    <button
+                      type="button"
+                      onClick={() => setShowTrade(true)}
+                      className="mt-1 rounded-xl border border-sky-500/60 bg-sky-500/10 px-2 py-1 text-center text-xs font-semibold text-sky-200"
+                    >
+                      Sell
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -673,7 +773,7 @@ export default function AdventurePage() {
       {tab === "notes" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
           <div className="mb-4 flex flex-wrap gap-2">
-            {(["all", "people", "places", "groups", "items", "events"] as const).map((f) => (
+            {(["all", "quests", "people", "places", "groups", "items", "events"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -686,16 +786,109 @@ export default function AdventurePage() {
               </button>
             ))}
           </div>
+          {(noteFilter === "all" || noteFilter === "quests") && (
+            <Panel title="Quests">
+              {(() => {
+                const all = campaign.notes.quests ?? [];
+                const active = [...all.filter((q) => q.status === "active")].sort((x, y) => Number(y.kind === "main") - Number(x.kind === "main"));
+                const done = all.filter((q) => q.status === "done");
+                const dropped = all.filter((q) => q.status === "abandoned");
+                if (all.length === 0) {
+                  return <p className="text-sm text-neutral-500">No quests yet. The Dungeon Master adds them as the story gives you goals.</p>;
+                }
+                const card = (q: (typeof all)[number], muted: boolean) => (
+                  <li key={q.id} className={muted ? "opacity-60" : ""}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-medium text-neutral-100">
+                        {muted && q.status === "done" ? "\u2713 " : ""}
+                        {q.kind === "main" ? "Main: " : ""}
+                        {q.title}
+                      </span>
+                      {q.xp > 0 && <span className="shrink-0 text-xs text-amber-200">{q.xp} XP</span>}
+                    </div>
+                    <p>{q.detail}</p>
+                    {q.from && (
+                      <p className="text-xs text-neutral-500">
+                        Given by {q.from}
+                        {q.where ? ` at ${q.where}` : ""}
+                      </p>
+                    )}
+                    {(q.milestones ?? []).length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-xs">
+                        {(q.milestones ?? []).map((m) => (
+                          <li key={m.text} className={m.done ? "text-neutral-500" : "text-neutral-300"}>
+                            {m.done ? "\u2713 " : "\u25CB "}
+                            {m.text}
+                            {m.xp > 0 ? ` (${m.xp} XP)` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {q.status === "active" && q.kind === "side" && (
+                      <div className="mt-1">
+                        {abandonId === q.id ? (
+                          <span className="text-xs text-red-300">
+                            Abandon this quest?{" "}
+                            <button type="button" onClick={() => void abandonQuest(q.id)} className="font-semibold underline">
+                              Yes, abandon
+                            </button>{" "}
+                            <button type="button" onClick={() => setAbandonId(null)} className="underline">
+                              Keep it
+                            </button>
+                          </span>
+                        ) : (
+                          <button type="button" onClick={() => setAbandonId(q.id)} className="rounded-full border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400">
+                            Abandon
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {q.status === "abandoned" && (
+                      <div className="mt-1 text-xs">
+                        {q.unavailable ? (
+                          <span className="text-neutral-500">No longer available.</span>
+                        ) : (
+                          <button type="button" onClick={() => void takeUpQuest(q.id)} className="rounded-full border border-neutral-600 px-2 py-0.5 text-neutral-300">
+                            Take up again (roll the dice)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+                return (
+                  <div className="space-y-4 text-sm text-neutral-300">
+                    {questMsg && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-100">{questMsg}</p>}
+                    {active.length > 0 ? <ul className="space-y-3">{active.map((q) => card(q, false))}</ul> : <p className="text-neutral-500">No active quests.</p>}
+                    {done.length > 0 && (
+                      <div>
+                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Completed</h4>
+                        <ul className="space-y-3">{done.map((q) => card(q, true))}</ul>
+                      </div>
+                    )}
+                    {dropped.length > 0 && (
+                      <div>
+                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Abandoned</h4>
+                        <ul className="space-y-3">{dropped.map((q) => card(q, true))}</ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </Panel>
+          )}
           {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.domain?.orgs.length ?? 0) > 0 && (
             <Panel title="Your groups">
               <ul className="space-y-2 text-sm text-neutral-300">
                 {campaign.notes.domain?.orgs.map((o) => (
                   <li key={o.id}>
                     <span className="font-medium text-neutral-100">{o.name}</span>
-                    {`: ${looseCount(o.members)} members. ${o.task}.`}
-                    {o.known
-                      ? ` Steward's last report (day ${o.known.day}): income about ${Math.round(o.known.incomeGp30)} gp a month, upkeep about ${Math.round(o.known.upkeepGp30)} gp, ${o.known.treasury} gp in the coffers.`
-                      : ""}
+                    {`: ${looseCount(o.members)} members.`}
+                    {o.known && (
+                      <span className="mt-1 block">{`Steward's last report (day ${o.known.day}): income about ${Math.round(o.known.incomeGp30)} gp a month, upkeep about ${Math.round(o.known.upkeepGp30)} gp, ${o.known.treasury} gp in the coffers.`}</span>
+                    )}
+                    {o.resources && <span className="mt-1 block whitespace-pre-line text-neutral-200">{o.resources}</span>}
+                    <span className="mt-1 block whitespace-pre-line">{o.task}</span>
                   </li>
                 ))}
               </ul>
@@ -710,8 +903,13 @@ export default function AdventurePage() {
               empty="No places recorded yet."
               entries={(campaign.notes.world?.places ?? [])
                 .filter((p) => p.visited || p.id === campaign.notes.world?.current)
-                .map((p) => ({ title: p.name, details: [p.note, p.state].filter(Boolean).join(" ") }))}
+                .map((p) => ({ title: p.name, details: [p.note, p.state, recordText(p) ? `Record: ${recordText(p)}.` : ""].filter(Boolean).join(" ") }))}
             />
+          )}
+          {(noteFilter === "all" || noteFilter === "groups") && (
+            <p className="mb-4 rounded-lg border border-neutral-800 bg-neutral-900 p-3 text-xs text-neutral-400">
+              You can start a group of your own: a guild, an organization, a gang, or even a kingdom. Just tell the Dungeon Master what you want to build, and it will show up here.
+            </p>
           )}
           {(noteFilter === "all" || noteFilter === "groups") && (
             <NoteList title="Other groups" empty="No other groups recorded yet." entries={campaign.notes.groups ?? []} />
@@ -723,6 +921,18 @@ export default function AdventurePage() {
             <NoteList title="Events" empty="No events recorded yet." entries={campaign.notes.events} />
           )}
         </div>
+      )}
+
+      {lookPending && (
+        <PortraitChoice
+          oldUrl={campaign.portrait_url ?? null}
+          newUrl={lookPending}
+          busy={lookBusy}
+          message={lookMsg}
+          note="Your character's look changed in the story, so the portrait was repainted. Keeping the old picture keeps the story's new look on your sheet; only the picture stays as it was."
+          onKeepNew={() => chooseLook(true)}
+          onKeepOld={() => chooseLook(false)}
+        />
       )}
 
       {showSheet && (
@@ -839,6 +1049,10 @@ export default function AdventurePage() {
             setShowInventory(false);
           }}
         />}
+
+      {showTrade && campaign.notes.trade && (
+        <TradeModal campaign={campaign} onChange={(c) => setCampaign(c)} onClose={() => setShowTrade(false)} />
+      )}
 
       {showCompanionLevels && (
         <CompanionLevelUps

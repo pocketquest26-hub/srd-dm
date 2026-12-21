@@ -180,6 +180,20 @@ export function applyBase(
     }
   }
 
+  // Stacks the player marked "Store at camp" go into storage whenever the party is at the base.
+  if (base && base.playerHere && !sheet.dragon) {
+    const keep: EquipmentItem[] = [];
+    for (const e of next.equipment) {
+      if (!e.forStore) {
+        keep.push(e);
+        continue;
+      }
+      const slot: EquipmentItem[] = [{ ...e, forStore: false }];
+      if (!moveStack(slot, base.items, 0, e.quantity, MAX_STORED_KINDS)) keep.push(e);
+    }
+    next.equipment = keep;
+  }
+
   // Thieves: only at night, only an unguarded base, with the party away, with something worth taking.
   if (base && !base.guarded && !base.playerHere && (base.items.length > 0 || hasCoins(base.coins))) {
     const steps = Math.max(0, Math.min(MAX_THEFT_PERIODS, Math.trunc(periods)));

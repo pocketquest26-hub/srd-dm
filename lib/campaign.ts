@@ -89,6 +89,8 @@ export interface CampaignNotes {
   fightFoes?: { name: string; ac: number; count: number; xp?: number; down?: number; away?: number; where?: string }[];
   /** Weapon mastery effects (Vex, Sap, Slow, Topple) currently on foes, so the AI honors them on the next attack or turn. */
   masteryMarks?: { foe: string; effect: string; by: string; left: number }[];
+  /** People and creatures the story has killed, by name, so nobody who died is ever narrated alive again. Kept by the game. */
+  deaths?: { name: string; where?: string }[];
   /** Foes of the fight that just ended, kept for a few turns so a search of the bodies is complete and exact. Kept by the game. */
   fallenFoes?: { name: string; count: number; left: number; where?: string }[];
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
@@ -103,6 +105,22 @@ export interface CampaignNotes {
   defaultAttacks?: Record<string, string>;
   /** Characters travelling with the player. Their sheets are built by the game. */
   companions?: Companion[];
+  /** What the party has been told (captives, hideouts, who knows what). Kept by the game. */
+  intel?: IntelEntry[];
+  /** Dropped quests the player just tried to take up again, with the dice result, told to the Dungeon Master once. */
+  questReclaim?: { title: string; ok: boolean; roll: number }[];
+  /** The main quest and side quests the player sees in the Notes tab. Kept by the game. */
+  quests?: Quest[];
+  /** Where every named person is (hidden from the player). Kept by the game. */
+  cast?: CastEntry[];
+  /** The last game day the Dungeon Master did its consistency review. */
+  reviewDay?: number;
+  /** A place where the party can sell things right now (set by the Dungeon Master, used by the sell window). */
+  trade?: { id: number; merchant: string; place: string; rapport: number };
+  /** What the game did in the sell window, told to the Dungeon Master once on the next turn. */
+  tradeNote?: string;
+  /** Mounts and pack animals the party left behind, and where, so they can be found again. */
+  mounts?: { name: string; count: number; where: string; note?: string }[];
   /** A home, camp, or other base with a Storage section. Kept by the game. */
   base?: BaseStash;
   /** Game difficulty: -2 Gentle, -1 Easy, 0 Normal, 1 Hard, 2 Brutal. Changes encounter budgets. */
@@ -140,6 +158,27 @@ export interface Place {
   visited?: boolean;
   /** What has changed since the plan. */
   state?: string;
+  /** What has happened here that must stay true: fights, deaths, damage. Kept by the game. */
+  record?: PlaceRecord;
+}
+
+/** Short facts about a place so the story stays consistent when the party returns or hears of it. */
+export interface PlaceRecord {
+  battles: number;
+  /** Enemies killed here in all fights. */
+  slain: number;
+  /** Named or unusual enemies killed here. */
+  named?: string[];
+  /** Lasting damage: burned down, flooded, collapsed. */
+  damage?: string[];
+}
+
+/** Something the party was told (where captives are held, who knows what), kept so it is never forgotten or contradicted. */
+export interface IntelEntry {
+  subject: string;
+  detail: string;
+  where?: string;
+  status?: "open" | "done";
 }
 
 /** A business, holding, or kingdom the player owns (a home used for storage is a BaseStash instead). */
@@ -398,4 +437,33 @@ export function buildOpeningScene(
     currentScene: situation.sceneTitle,
     lastNarration: `${intro}\n\n${situation.narration}`,
   };
+}
+/** A goal the party is working on. The main quest comes first; side quests follow in the order they were given. */
+export interface Quest {
+  id: string;
+  title: string;
+  kind: "main" | "side";
+  /** What to do, in a sentence or two. */
+  detail: string;
+  status: "active" | "done" | "abandoned";
+  /** Experience paid to the party when the quest is finished. */
+  xp: number;
+  /** Who gave it. */
+  from?: string;
+  /** The place the party was when it was given. */
+  where?: string;
+  /** Set when the player tried to take a dropped quest up again and the dice said it is gone. */
+  unavailable?: boolean;
+  /** Subjects of leads (and names of places or people) this quest is tied to; they are settled when it is done or dropped. */
+  links?: string[];
+  /** Major progress points, each worth experience once. */
+  milestones?: { text: string; xp: number; done?: boolean }[];
+}
+
+/** Where a named person is, kept by the game and never shown to the player. */
+export interface CastEntry {
+  name: string;
+  status: "alive" | "dead" | "captive" | "fled" | "away" | "unknown";
+  where?: string;
+  note?: string;
 }

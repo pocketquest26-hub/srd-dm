@@ -127,12 +127,16 @@ export async function POST(req: Request) {
   if (!apiKey) return NextResponse.json({ url: null, reason: "not_configured" });
 
   let campaignId = "";
-  let mode: "auto" | "recreate" = "auto";
+  let mode: "auto" | "recreate" | "accept" | "discard" = "auto";
   let request = "";
+  let newUrl = "";
+  let auto = false;
   try {
-    const body = (await req.json()) as { campaignId?: string; mode?: string; request?: string };
+    const body = (await req.json()) as { campaignId?: string; mode?: string; request?: string; newUrl?: string; auto?: boolean };
     campaignId = String(body.campaignId ?? "");
-    mode = body.mode === "recreate" ? "recreate" : "auto";
+    mode = body.mode === "recreate" || body.mode === "accept" || body.mode === "discard" ? body.mode : "auto";
+    newUrl = String(body.newUrl ?? "").slice(0, 600);
+    auto = body.auto === true;
     request = String(body.request ?? "").slice(0, REQUEST_MAX_CHARS);
   } catch {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
@@ -154,6 +158,40 @@ export async function POST(req: Request) {
     .single();
   if (error || !data) return NextResponse.json({ error: "Adventure not found" }, { status: 404 });
   const row = data as Row;
+
+  // The player chose between the new and the old picture after a recreate.
+  if (mode === "accept" || mode === "discard") {
+    const marker = "/portraits/";
+    const at = newUrl.indexOf(marker);
+    const newPath = at >= 0 ? decodeURIComponent(newUrl.slice(at + marker.length).split("?")[0]) : "";
+    if (!newPath.startsWith(`${user.id}/${campaignId}-`) || newPath.includes("..")) return NextResponse.json({ error: "Bad picture" }, { status: 400 });
+    if (mode === "discard") {
+      await supabase.storage.from("portraits").remove([newPath]);
+      if (auto) {
+        // The player kept the old picture for the new look: count it as up to date so it is not offered again until the look changes again.
+        const keptHash = portraitHash(row.character_sheet);
+        await supabase.from("campaigns").update({ portrait_hash: keptHash }).eq("id", campaignId);
+        return NextResponse.json({ url: row.portrait_url, hash: keptHash, discarded: true });
+      }
+      return NextResponse.json({ url: row.portrait_url, hash: row.portrait_hash, discarded: true });
+    }
+    let accepted = row.character_sheet;
+    if (request.trim().length > 0) accepted = { ...row.character_sheet, appearance: request.trim().replace(/\s+/g, " "), appearanceNotes: [] };
+    const acceptedHash = portraitHash(accepted);
+    const upd: Record<string, unknown> = { portrait_url: newUrl, portrait_hash: acceptedHash };
+    if (accepted !== row.character_sheet) upd.character_sheet = accepted;
+    const { error: accErr } = await supabase.from("campaigns").update(upd).eq("id", campaignId);
+    if (accErr) {
+      console.error("portrait: accept failed", accErr.message);
+      return NextResponse.json({ url: row.portrait_url, hash: row.portrait_hash, failed: true });
+    }
+    if (row.portrait_url) {
+      const oi = row.portrait_url.indexOf(marker);
+      const oldPath = oi >= 0 ? decodeURIComponent(row.portrait_url.slice(oi + marker.length).split("?")[0]) : "";
+      if (oldPath && oldPath !== newPath && oldPath.startsWith(`${user.id}/`)) await supabase.storage.from("portraits").remove([oldPath]);
+    }
+    return NextResponse.json({ url: newUrl, hash: acceptedHash, ...(upd.character_sheet ? { character_sheet: upd.character_sheet } : {}) });
+  }
 
   const today = utcDay();
   // A recreate carries the player's edited description. It becomes the character's look, so the picture, the sheet and
@@ -210,16 +248,20 @@ export async function POST(req: Request) {
     const { data: pub } = supabase.storage.from("portraits").getPublicUrl(path);
 
     // Only a paint that worked is counted against the day's limits.
-    const update: Record<string, unknown> = { portrait_url: pub.publicUrl, portrait_hash: hash };
     if (kind === "recreate") {
-      update.portrait_recreated_on = today;
-      if (sheetNow !== row.character_sheet) update.character_sheet = sheetNow;
+      // A recreate is only a proposal: the old picture stays until the player picks. The paint still counts for today.
+      const { error: usedErr } = await supabase.from("campaigns").update({ portrait_recreated_on: today }).eq("id", campaignId);
+      if (usedErr) console.error("portrait: save failed", usedErr.message);
+      return NextResponse.json({ pending: true, url: pub.publicUrl, hash, portrait_recreated_on: today });
     }
     if (kind === "change") {
+      // A repaint for a new look is also only a proposal. It counts against the day's look changes.
       const usedToday = row.portrait_changed_on === today ? (row.portrait_changes_today ?? 0) : 0;
-      update.portrait_changed_on = today;
-      update.portrait_changes_today = usedToday + 1;
+      const { error: usedErr } = await supabase.from("campaigns").update({ portrait_changed_on: today, portrait_changes_today: usedToday + 1 }).eq("id", campaignId);
+      if (usedErr) console.error("portrait: save failed", usedErr.message);
+      return NextResponse.json({ pending: true, url: pub.publicUrl, hash, portrait_changed_on: today, portrait_changes_today: usedToday + 1 });
     }
+    const update: Record<string, unknown> = { portrait_url: pub.publicUrl, portrait_hash: hash };
     const { error: saveErr } = await supabase.from("campaigns").update(update).eq("id", campaignId);
     if (saveErr) console.error("portrait: save failed", saveErr.message);
 

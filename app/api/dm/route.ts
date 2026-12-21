@@ -160,6 +160,7 @@ const TOOLS: Anthropic.Tool[] = [
                   kind: { type: "string", enum: ["guild", "farm", "smithy", "army", "workshop", "court", "temple", "other"] },
                   members: { type: "integer" },
                   task: { type: "string" },
+                  resources: { type: "string" },
                   income_gp_30: { type: "number" },
                   upkeep_gp_30: { type: "number" },
                   loyalty: { type: "integer" },
@@ -175,6 +176,7 @@ const TOOLS: Anthropic.Tool[] = [
                 properties: {
                   ref: { type: "string", description: "The group's id (such as o1) or name." },
                   task: { type: "string" },
+                  resources: { type: "string" },
                   members_change: { type: "integer" },
                   income_gp_30: { type: "number" },
                   upkeep_gp_30: { type: "number" },
@@ -213,6 +215,7 @@ const TOOLS: Anthropic.Tool[] = [
             lair: { type: "string", enum: ["entered", "left"], description: "The turn the dragon arrives inside its main lair ('entered') or sets out from it ('left'). The game then moves items the player marked for the hoard in, and items marked Take out. Never list those items yourself." },
             deposit: { type: "array", items: { type: "string" }, description: "Names of carried items the player tells you to put into the hoard right now, while the dragon is in its lair. The game moves them in; never list them in equipment_changes." },
             deposit_gold: { type: "integer", description: "Gold pieces the player tells you to put into the hoard right now, while the dragon is in its lair." },
+            deposit_coins: { type: "object", description: "Coins of any kind the player tells you to put into the hoard right now, while the dragon is in its lair (copper, silver, electrum, gold and platinum all count). Use this instead of deposit_gold when the player names any coin besides gold.", properties: { cp: { type: "integer" }, sp: { type: "integer" }, ep: { type: "integer" }, gp: { type: "integer" }, pp: { type: "integer" } } },
             merchants_killed: { type: "integer", description: "Merchants the dragon killed or ate this turn (1 per merchant). Report once, the turn it happens." },
             brumated_days: { type: "integer", description: "Days the dragon slept this turn (heals it fully)." },
           },
@@ -341,6 +344,84 @@ const TOOLS: Anthropic.Tool[] = [
             clear: { type: "array", items: { type: "string" }, description: "Names of characters whose Default Attack is removed." },
           },
         },
+        quest_updates: {
+          type: "array",
+          description:
+            "The main quest and side quests the player sees in Notes. Use the same title to update one. status done when finished. xp is paid by the game once on done; milestones add major progress points with XP; milestones_done lists the texts of milestones just reached.",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              kind: { type: "string", enum: ["main", "side"] },
+              detail: { type: "string", description: "One or two short sentences: what to do." },
+              from: { type: "string", description: "Who gave it." },
+              where: { type: "string", description: "The place the party was when it was given." },
+              xp: { type: "integer" },
+              status: { type: "string", enum: ["active", "done"] },
+              links: { type: "array", items: { type: "string" }, description: "Subjects of related leads, or place or person names." },
+              milestones: { type: "array", items: { type: "object", properties: { text: { type: "string" }, xp: { type: "integer" } }, required: ["text", "xp"] } },
+              milestones_done: { type: "array", items: { type: "string" } },
+            },
+            required: ["title"],
+          },
+        },
+        cast_updates: {
+          type: "array",
+          description: "Where each named person is (hidden from the player). Report each named person you introduce, and any change: moved, captured, fled, killed.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              status: { type: "string", enum: ["alive", "dead", "captive", "fled", "away", "unknown"] },
+              where: { type: "string" },
+              note: { type: "string", description: "Under 12 words." },
+            },
+            required: ["name", "status"],
+          },
+        },
+        intel_updates: {
+          type: "array",
+          description:
+            "What the party has just been told or discovered that must stay consistent (where captives or prisoners are held, who is hiding where, the location of a hideout, who knows what). One entry per subject; use the SAME subject text to update or finish it (status done once resolved). Never report the same fact twice.",
+          items: {
+            type: "object",
+            properties: {
+              subject: { type: "string", description: "Short label, such as 'Captives from the north cellar'." },
+              detail: { type: "string", description: "One short sentence of what is known, including who said it." },
+              where: { type: "string", description: "The place it concerns." },
+              status: { type: "string", enum: ["open", "done"] },
+            },
+            required: ["subject", "detail"],
+          },
+        },
+        mounts: {
+          type: "array",
+          description:
+            "Horses and other mounts or pack animals the party leaves behind or gets back. action leave: the party dismounts and leaves them somewhere (name as in the gear list, count, where, optional note such as tied in the alders); the game takes them out of the gear and remembers where. action recover: the party collects them again. Never use equipment_changes for this.",
+          items: {
+            type: "object",
+            properties: {
+              action: { type: "string", enum: ["leave", "recover"] },
+              name: { type: "string" },
+              count: { type: "integer" },
+              where: { type: "string" },
+              note: { type: "string" },
+            },
+            required: ["action", "name"],
+          },
+        },
+        trading: {
+          type: "object",
+          description:
+            "Whether the party can sell goods right now. here true when they are with a buyer (shop, market, fence, traveling merchant); here false when they leave. rapport -2 to 4 from the place note.",
+          properties: {
+            here: { type: "boolean" },
+            merchant: { type: "string" },
+            place: { type: "string" },
+            rapport: { type: "integer" },
+          },
+          required: ["here"],
+        },
         base_changes: {
           type: "object",
           description:
@@ -430,7 +511,7 @@ const TOOLS: Anthropic.Tool[] = [
               type: "array",
               items: {
                 type: "object",
-                properties: { id: { type: "string" }, note: { type: "string" }, state: { type: "string", description: "What changed, in a few words." } },
+                properties: { id: { type: "string" }, note: { type: "string" }, state: { type: "string", description: "What changed, in a few words." }, damage: { type: "string", description: "Lasting damage the party caused or saw here (burned down, flooded, collapsed), a few words. Leave out if none." } },
                 required: ["id"],
               },
             },
@@ -512,6 +593,11 @@ const TOOLS: Anthropic.Tool[] = [
         group_updates: { type: "array", items: noteItem },
         npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },
+        deaths: {
+          type: "array",
+          description: "DEATH LEDGER. Every named person, and every individually described person or creature, that dies in the story this turn (killed by the party, by an ally, by the enemy, by fire or any other cause): the name or short description, and where. Report each death ONCE, the turn it happens, even if it is also in fight_foe_status. The game keeps this list forever and shows it to you every turn; the dead stay dead.",
+          items: { type: "object", properties: { name: { type: "string", description: "Name or short description, such as the gray-gloved buyer, or the guard with the pipe." }, where: { type: "string", description: "Where they died, a few words." } }, required: ["name"] },
+        },
         event_log: {
           type: "array",
           items: {
@@ -586,7 +672,7 @@ const TOOLS: Anthropic.Tool[] = [
                 "Class resources used this turn (Rage, Channel Divinity, Second Wind, Focus Points, Lay on Hands HP, and so on). Use the exact name from the CLASS AND SPECIES RESOURCES line. Use a negative count to give some back.",
               items: {
                 type: "object",
-                properties: { name: { type: "string" }, count: { type: "integer" } },
+                properties: { name: { type: "string" }, count: { type: "integer" }, character: { type: "string", description: "A party companion's name when it is theirs; leave out for the player's character." } },
                 required: ["name", "count"],
               },
             },
