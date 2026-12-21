@@ -231,6 +231,42 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
     ...companions.map((c) => ({ name: c.sheet.name, sheet: c.sheet })),
   ];
 
+  const dragon = campaign.character_sheet.dragon;
+  const isDragon = Boolean(dragon);
+  const [tab, setTab] = useState<"pack" | "hoard">("pack");
+  const [coinInput, setCoinInput] = useState("");
+  const [coinKind, setCoinKind] = useState<CoinKind>("gp");
+  const [picker, setPicker] = useState<{ line: ItemLine; count: number; kind: MarkKind } | null>(null);
+
+  /** Saves a change to the dragon's hoard record. */
+  async function saveDragon(next: NonNullable<typeof dragon>) {
+    setSaveError(null);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("campaigns")
+        .update({ character_sheet: { ...campaign.character_sheet, dragon: next }, updated_at: new Date().toISOString() })
+        .eq("id", campaign.id)
+        .select("*")
+        .single();
+      if (error || !data) throw new Error(error?.message ?? "Could not save.");
+      onChange(data as Campaign);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save that change.");
+    }
+  }
+  function flipHoard(id: string, key: "forSale" | "take") {
+    if (!dragon) return;
+    void saveDragon({ ...dragon, ledger: dragon.ledger.map((i) => (i.id === id ? { ...i, [key]: !i[key] } : i)) });
+  }
+  function setCoins() {
+    if (!dragon) return;
+    const n = Math.max(0, Math.min(campaign.character_sheet.coins[coinKind], Math.trunc(Number(coinInput) || 0)));
+    const stash = { ...stashOf(dragon), [coinKind]: n };
+    const any = COIN_KINDS.some((k) => stash[k] > 0);
+    void saveDragon({ ...dragon, coinsToStash: undefined, stashCoins: any ? stash : undefined });
+    setCoinInput("");
+  }
   /** Tapping the box: unmark it, or for a stack ask how many to set aside first. */
   function requestToggle(line: ItemLine) {
     if (line.forSale || line.forStore || line.forHoard) {
