@@ -579,13 +579,33 @@ export function applyTurn(
     if (!name) continue;
     const count = Math.max(1, Math.min(60, int(f.count) ?? 1));
     const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
-    if (at >= 0) fightFoes[at] = { name, ac, count: Math.min(60, fightFoes[at].count + count) };
+    if (at >= 0) fightFoes[at] = { ...fightFoes[at], name, ac, count: Math.min(60, fightFoes[at].count + count) };
     else fightFoes.push({ name, ac, count });
   }
   for (const f of list(report.fight_foes_remove).slice(0, 20)) {
     if (!isRecord(f)) continue;
     const name = text(f.name, 60).toLowerCase();
     fightFoes = fightFoes.filter((x) => x.name.toLowerCase() !== name);
+  }
+  // Foe status ledger: which registered foes are dead (and where they fell), fled or captured.
+  for (const st of list(report.fight_foe_status).slice(0, 30)) {
+    if (!isRecord(st)) continue;
+    const name = text(st.name, 60).toLowerCase();
+    const status = text(st.status, 12).toLowerCase();
+    if (!name || !["dead", "fled", "captured"].includes(status)) continue;
+    const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name) >= 0
+      ? fightFoes.findIndex((x) => x.name.toLowerCase() === name)
+      : fightFoes.findIndex((x) => x.name.toLowerCase().includes(name) || name.includes(x.name.toLowerCase()));
+    if (at < 0) continue;
+    const f = fightFoes[at];
+    const n = Math.max(1, Math.min(60, int(st.count) ?? 1));
+    const where = text(st.where, 60);
+    if (status === "dead") {
+      f.down = Math.min(f.count - (f.away ?? 0), (f.down ?? 0) + n);
+      if (where) f.where = where; // a body never moves once it has fallen
+    } else {
+      f.away = Math.min(f.count - (f.down ?? 0), (f.away ?? 0) + n);
+    }
   }
   // Weapon mastery effects on foes. Used or expired ones go first, then the new ones are added. They last until the
   // attacker's next turn is over, which is one report from now.
@@ -612,7 +632,13 @@ export function applyTurn(
   // The foes of a fight that just ended stay in the notes for a few turns, so the bodies can be searched completely.
   let fallenFoes = (campaign.notes.fallenFoes ?? []).map((f) => ({ ...f, left: f.left - 1 })).filter((f) => f.left > 0);
   if (report.fight_resolved === true) {
-    if (fightFoes.length > 0) fallenFoes = fightFoes.map((f) => ({ name: f.name, count: f.count, left: 9 }));
+    if (fightFoes.length > 0) {
+      // When the AI kept the status ledger, only the foes reported dead leave bodies; otherwise every registered foe does.
+      const tracked = fightFoes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
+      fallenFoes = tracked
+        ? fightFoes.filter((f) => (f.down ?? 0) > 0).map((f) => ({ name: f.name, count: f.down ?? 0, left: 9, ...(f.where ? { where: f.where } : {}) }))
+        : fightFoes.map((f) => ({ name: f.name, count: f.count, left: 9 }));
+    }
     fightFoes = [];
   }
   fightFoes = fightFoes.slice(-20);
