@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Cinzel } from "next/font/google";
 import { useEffect, useState, type CSSProperties } from "react";
 import ContinueQuest from "@/components/ContinueQuest";
 import AccountPanel from "@/components/AccountPanel";
@@ -52,6 +53,8 @@ const VARIANTS: Variant[] = [
     dragon: { img: "dragon-b2", zoom: 100, height: 160, x: 50, y: 100 },
   },
 ];
+
+const cinzel = Cinzel({ subsets: ["latin"], weight: ["600", "700"] });
 
 const LAST_KEY = "pq-landing-last";
 
@@ -123,7 +126,7 @@ export default function HomeScreen({ speciesList }: { speciesList: string }) {
           }}
         />
         <h1
-          className="relative mt-10 text-center text-[42px] font-bold leading-[1.08] text-[#f8e7c0]"
+          className={`${cinzel.className} relative mt-10 text-center text-[42px] font-bold leading-[1.08] text-[#f8e7c0]`}
           style={{ textShadow: "0 3px 20px rgba(0,0,0,0.8)" }}
         >
           Pocket Quest RPG
@@ -142,14 +145,14 @@ export default function HomeScreen({ speciesList }: { speciesList: string }) {
           <Link href="/create?kind=classic" className={`${TILE_BASE} border-[#6b4f27]`} style={tileStyle(v.species)}>
             <div aria-hidden className="absolute inset-0" style={TILE_SHADE} />
             <div className="relative flex flex-col gap-1 px-4 pb-4 pt-3.5">
-              <span className="text-[21px] font-bold text-[#f8e7c0]">Classic Species</span>
+              <span className={`${cinzel.className} text-[21px] font-bold text-[#f8e7c0]`}>Classic Species</span>
               <span className="text-[13px] leading-snug text-[#d8c9a8]">{speciesList}</span>
             </div>
           </Link>
           <Link href="/create?kind=monster" className={`${TILE_BASE} border-[#6b4f27]`} style={tileStyle(v.hybrid)}>
             <div aria-hidden className="absolute inset-0" style={TILE_SHADE} />
             <div className="relative flex flex-col gap-1 px-4 pb-4 pt-3.5">
-              <span className="text-[21px] font-bold text-[#f8e7c0]">Monster Hybrid</span>
+              <span className={`${cinzel.className} text-[21px] font-bold text-[#f8e7c0]`}>Monster Hybrid</span>
               <span className="text-[13px] leading-snug text-[#d8c9a8]">
                 Mix and match monstrous traits to build a hero that is all your own.
               </span>
@@ -159,7 +162,7 @@ export default function HomeScreen({ speciesList }: { speciesList: string }) {
             <div aria-hidden className="absolute inset-0" style={TILE_SHADE} />
             <div className="relative flex flex-col gap-1 px-4 pb-4 pt-3.5">
               <span className="flex items-center justify-between gap-2">
-                <span className="text-[21px] font-bold text-[#f8e7c0]">Dragon Character</span>
+                <span className={`${cinzel.className} text-[21px] font-bold text-[#f8e7c0]`}>Dragon Character</span>
                 <span className="whitespace-nowrap rounded-full border border-[#b9a77f] bg-[rgba(5,14,17,0.6)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#e6d6b4]">
                   COMING SOON
                 </span>
