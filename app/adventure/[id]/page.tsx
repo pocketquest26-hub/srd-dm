@@ -724,18 +724,10 @@ export default function AdventurePage() {
                   className={`w-full flex-1 resize-none rounded-xl border border-neutral-700 bg-transparent p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60 ${coloredInput ? "text-transparent caret-neutral-100" : ""}`}
                 />
                 </div>
-                <div className="flex shrink-0 flex-col items-stretch gap-1.5">
-                  <button
-                    type="button"
-                    onClick={send}
-                    disabled={sending || openingLoading || input.trim().length === 0}
-                    className="rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
-                  >
-                    Send
-                  </button>
+                <div className="flex shrink-0 flex-col items-stretch gap-1.5 self-stretch">
                   <Link
                     href="/tokens"
-                    className="mt-1 rounded-xl border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold leading-tight text-amber-200"
+                    className="rounded-xl border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold leading-tight text-amber-200"
                     aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
                   >
                     Tokens:
@@ -751,6 +743,14 @@ export default function AdventurePage() {
                       Sell
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={send}
+                    disabled={sending || openingLoading || input.trim().length === 0}
+                    className="mt-auto rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
+                  >
+                    Send
+                  </button>
                 </div>
               </div>
             </div>
