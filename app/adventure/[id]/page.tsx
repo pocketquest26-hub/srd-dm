@@ -20,6 +20,7 @@ import InventoryModal from "@/components/InventoryModal";
 import { looseCount } from "@/lib/domain";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
+import PortraitChoice from "@/components/PortraitChoice";
 import { portraitHash } from "@/lib/portrait";
 import Spellbook from "@/components/Spellbook";
 import { partyLoad } from "@/lib/encumbrance";
@@ -84,6 +85,10 @@ function DmBubble({ message, showCost }: { message: CampaignMessage; showCost: b
 export default function AdventurePage() {
   const { id } = useParams<{ id: string }>();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  // A repainted portrait for a changed look, waiting for the player to keep it or the old one.
+  const [lookPending, setLookPending] = useState<string | null>(null);
+  const [lookBusy, setLookBusy] = useState(false);
+  const [lookMsg, setLookMsg] = useState<string | null>(null);
   const [messages, setMessages] = useState<CampaignMessage[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -216,8 +221,13 @@ export default function AdventurePage() {
       body: JSON.stringify({ campaignId: campaign.id }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: Partial<Campaign> & { url?: string | null; hash?: string | null } | null) => {
-        if (d?.url) {
+      .then((d: (Partial<Campaign> & { url?: string | null; hash?: string | null; pending?: boolean }) | null) => {
+        if (d?.url && d.pending) {
+          setCampaign((c) =>
+            c ? { ...c, portrait_changed_on: d.portrait_changed_on ?? c.portrait_changed_on, portrait_changes_today: d.portrait_changes_today ?? c.portrait_changes_today } : c,
+          );
+          setLookPending(d.url);
+        } else if (d?.url) {
           setCampaign((c) =>
             c
               ? {
@@ -233,6 +243,30 @@ export default function AdventurePage() {
       })
       .catch(() => {});
   }, [campaign]);
+
+  async function chooseLook(keepNew: boolean) {
+    if (!campaign || !lookPending) return;
+    setLookBusy(true);
+    setLookMsg(null);
+    try {
+      const res = await fetch("/api/portrait", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId: campaign.id, mode: keepNew ? "accept" : "discard", newUrl: lookPending, auto: true }),
+      });
+      const d = (await res.json().catch(() => null)) as { url?: string | null; hash?: string | null; failed?: boolean } | null;
+      if (!res.ok || !d || d.failed) {
+        setLookMsg("That did not save. Please try again.");
+        return;
+      }
+      setCampaign((c) => (c ? { ...c, portrait_url: d.url ?? c.portrait_url, portrait_hash: d.hash ?? c.portrait_hash } : c));
+      setLookPending(null);
+    } catch {
+      setLookMsg("That did not save. Please try again.");
+    } finally {
+      setLookBusy(false);
+    }
+  }
 
   // A brand-new adventure has no story yet: ask the Dungeon Master to open it from the backstory.
   useEffect(() => {
@@ -723,6 +757,18 @@ export default function AdventurePage() {
             <NoteList title="Events" empty="No events recorded yet." entries={campaign.notes.events} />
           )}
         </div>
+      )}
+
+      {lookPending && (
+        <PortraitChoice
+          oldUrl={campaign.portrait_url ?? null}
+          newUrl={lookPending}
+          busy={lookBusy}
+          message={lookMsg}
+          note="Your character's look changed in the story, so the portrait was repainted. Keeping the old picture keeps the story's new look on your sheet; only the picture stays as it was."
+          onKeepNew={() => chooseLook(true)}
+          onKeepOld={() => chooseLook(false)}
+        />
       )}
 
       {showSheet && (

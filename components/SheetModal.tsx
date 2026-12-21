@@ -3,6 +3,7 @@
 import { useState } from "react";
 import SheetView from "@/components/SheetView";
 import type { Campaign } from "@/lib/campaign";
+import PortraitChoice from "@/components/PortraitChoice";
 import { REQUEST_MAX_CHARS, lookText, utcDay } from "@/lib/portrait";
 import { resourcesFor } from "@/lib/resources";
 import { createClient } from "@/lib/supabase/client";
@@ -150,33 +151,15 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
           </div>
         )}
         {pending && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4">
-            <div className="w-full max-w-lg rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100">
-              <p className="text-base font-semibold">Which portrait do you want to keep?</p>
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <div className="text-center">
-                  <p className="mb-1 text-xs font-semibold text-neutral-300">Old</p>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {campaign.portrait_url && <img src={campaign.portrait_url} alt="Old portrait" className="max-h-64 w-full rounded-xl border border-neutral-700 object-cover" />}
-                </div>
-                <div className="text-center">
-                  <p className="mb-1 text-xs font-semibold text-amber-200">New</p>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pending.url} alt="New portrait" className="max-h-64 w-full rounded-xl border border-amber-700 object-cover" />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-neutral-400">Today&apos;s recreate is used either way. Keeping the old one leaves your character&apos;s description as it was.</p>
-              {portraitMsg && <p className="mt-2 text-xs text-red-300">{portraitMsg}</p>}
-              <div className="mt-4 flex gap-2">
-                <button type="button" disabled={busy} onClick={() => choose(false)} className="flex-1 rounded-xl border border-neutral-600 px-4 py-2 font-semibold disabled:opacity-50">
-                  Keep old
-                </button>
-                <button type="button" disabled={busy} onClick={() => choose(true)} className="flex-1 rounded-xl bg-amber-400 px-4 py-2 font-bold text-neutral-950 disabled:opacity-50">
-                  {busy ? "Saving..." : "Keep new"}
-                </button>
-              </div>
-            </div>
-          </div>
+          <PortraitChoice
+            oldUrl={campaign.portrait_url ?? null}
+            newUrl={pending.url}
+            busy={busy}
+            message={portraitMsg}
+            note="Today's recreate is used either way. Keeping the old one leaves your character's description as it was."
+            onKeepNew={() => choose(true)}
+            onKeepOld={() => choose(false)}
+          />
         )}
         {recreating && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
