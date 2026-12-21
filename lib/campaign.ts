@@ -86,7 +86,7 @@ export interface CampaignNotes {
   /** Hidden total XP value of the foes registered for the fight in progress. Kept by the game; paid out when the fight ends. */
   fightXp?: number;
   /** Armor Class of each foe in the fight in progress (fixed for the whole fight), so the AI has a quick reference. Kept by the game. */
-  fightFoes?: { name: string; ac: number; count: number; down?: number; away?: number; where?: string }[];
+  fightFoes?: { name: string; ac: number; count: number; xp?: number; down?: number; away?: number; where?: string }[];
   /** Weapon mastery effects (Vex, Sap, Slow, Topple) currently on foes, so the AI honors them on the next attack or turn. */
   masteryMarks?: { foe: string; effect: string; by: string; left: number }[];
   /** Foes of the fight that just ended, kept for a few turns so a search of the bodies is complete and exact. Kept by the game. */

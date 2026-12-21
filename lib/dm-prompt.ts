@@ -301,7 +301,7 @@ export function buildStateText(campaign: Campaign, playerText = ""): string {
     ...((campaign.notes.fightFoes ?? []).length > 0
       ? [
           `FOES IN THIS FIGHT (Armor Class of each, fixed for the whole fight; use these numbers for every attack against them): ${(campaign.notes.fightFoes ?? [])
-            .map((f) => `${f.name}${f.ac > 0 ? ` AC ${f.ac}` : ""}${f.count > 1 ? ` (x${f.count})` : ""}${(f.down ?? 0) > 0 ? ` [${f.down} dead${f.where ? ` at ${f.where}` : ""}, they cannot act or move]` : ""}${(f.away ?? 0) > 0 ? ` [${f.away} fled or captured]` : ""}`)
+            .map((f) => `${f.name}${f.ac > 0 ? ` AC ${f.ac}` : ""}${f.count > 1 ? ` (x${f.count})` : ""}${(f.xp ?? 0) > 0 ? ` worth ${f.xp} XP each` : ""}${(f.down ?? 0) > 0 ? ` [${f.down} dead${f.where ? ` at ${f.where}` : ""}, they cannot act or move]` : ""}${(f.away ?? 0) > 0 ? ` [${f.away} fled or captured]` : ""}`)
             .join("; ")}`,
         ]
       : []),

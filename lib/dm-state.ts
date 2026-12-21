@@ -556,19 +556,6 @@ export function applyTurn(
   };
   let fightXp = Math.max(0, campaign.notes.fightXp ?? 0) + foeXp(report.fight_foes) - foeXp(report.fight_foes_remove);
   fightXp = Math.max(0, Math.min(500000, fightXp));
-  if (report.fight_resolved === true && fightXp > 0) {
-    const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
-    const share = Math.floor(fightXp / partySize);
-    fightXp = 0;
-    if (share > 0) {
-      const cc0 = isRecord(report.character_changes) ? report.character_changes : {};
-      report.character_changes = { ...cc0, xp_gained: (int(cc0.xp_gained) ?? 0) + share };
-      narration = `${narration}\n\nThe fight earns ${partySize > 1 ? "each of you" : "you"} ${share.toLocaleString("en-US")} experience.`.slice(0, 6200);
-    }
-  } else if (report.fight_resolved === true) {
-    fightXp = 0;
-  }
-
   // Armor Class list of the foes in this fight (a quick reference the game shows the AI every turn).
   let fightFoes = (campaign.notes.fightFoes ?? []).map((f) => ({ ...f }));
   for (const f of list(report.fight_foes).slice(0, 20)) {
@@ -578,9 +565,10 @@ export function applyTurn(
     const ac = acRaw !== null && acRaw >= 1 && acRaw <= 40 ? acRaw : 0; // 0 = not reported
     if (!name) continue;
     const count = Math.max(1, Math.min(60, int(f.count) ?? 1));
+    const xpEach = Math.max(0, Math.min(25000, int(f.xp) ?? 0));
     const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
-    if (at >= 0) fightFoes[at] = { ...fightFoes[at], name, ac, count: Math.min(60, fightFoes[at].count + count) };
-    else fightFoes.push({ name, ac, count });
+    if (at >= 0) fightFoes[at] = { ...fightFoes[at], name, ac, xp: xpEach || fightFoes[at].xp, count: Math.min(60, fightFoes[at].count + count) };
+    else fightFoes.push({ name, ac, count, xp: xpEach });
   }
   for (const f of list(report.fight_foes_remove).slice(0, 20)) {
     if (!isRecord(f)) continue;
@@ -607,6 +595,27 @@ export function applyTurn(
       f.away = Math.min(f.count - (f.down ?? 0), (f.away ?? 0) + n);
     }
   }
+  if (report.fight_resolved === true) {
+    // When the AI kept the foe status ledger, the party is paid for each foe reported dead, fled or captured, and for no
+    // foe that never really took part. Without a ledger, the old running total is paid.
+    const tracked = fightFoes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
+    if (tracked && fightFoes.every((f) => (f.xp ?? 0) > 0 || f.count === 0)) {
+      fightXp = fightFoes.reduce((sum, f) => sum + (f.xp ?? 0) * ((f.down ?? 0) + (f.away ?? 0)), 0);
+    }
+  }
+  if (report.fight_resolved === true && fightXp > 0) {
+    const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
+    const share = Math.floor(fightXp / partySize);
+    fightXp = 0;
+    if (share > 0) {
+      const cc0 = isRecord(report.character_changes) ? report.character_changes : {};
+      report.character_changes = { ...cc0, xp_gained: (int(cc0.xp_gained) ?? 0) + share };
+      narration = `${narration}\n\nThe fight earns ${partySize > 1 ? "each of you" : "you"} ${share.toLocaleString("en-US")} experience.`.slice(0, 6200);
+    }
+  } else if (report.fight_resolved === true) {
+    fightXp = 0;
+  }
+
   // Weapon mastery effects on foes. Used or expired ones go first, then the new ones are added. They last until the
   // attacker's next turn is over, which is one report from now.
   const MASTERY = ["vex", "sap", "slow", "topple"];
@@ -636,8 +645,8 @@ export function applyTurn(
       // When the AI kept the status ledger, only the foes reported dead leave bodies; otherwise every registered foe does.
       const tracked = fightFoes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
       fallenFoes = tracked
-        ? fightFoes.filter((f) => (f.down ?? 0) > 0).map((f) => ({ name: f.name, count: f.down ?? 0, left: 9, ...(f.where ? { where: f.where } : {}) }))
-        : fightFoes.map((f) => ({ name: f.name, count: f.count, left: 9 }));
+        ? fightFoes.filter((f) => (f.down ?? 0) > 0).map((f) => ({ name: f.name, count: f.down ?? 0, left: 15, ...(f.where ? { where: f.where } : {}) }))
+        : fightFoes.map((f) => ({ name: f.name, count: f.count, left: 15 }));
     }
     fightFoes = [];
   }
