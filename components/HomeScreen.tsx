@@ -22,6 +22,8 @@ interface Variant {
   top: { img: string; width: number; x: number; y: number };
   /** Space between the title and the buttons, so the top picture shows. */
   gap: number;
+  /** Height and fade of the shade over the top picture, so its bottom edge never shows. */
+  fade: { height: number; css: string };
   species: Tile;
   hybrid: Tile;
   dragon: Tile;
@@ -32,6 +34,7 @@ const VARIANTS: Variant[] = [
     id: "ridge",
     top: { img: "bg-cliff", width: 728, x: 22, y: 90 },
     gap: 220,
+    fade: { height: 500, css: "linear-gradient(180deg,#06141a 0,#06141a 90px,rgba(6,20,26,0) 180px,rgba(6,20,26,0) 400px,#06141a 490px)" },
     species: { img: "species-a", zoom: 100, x: 50, y: 62 },
     hybrid: { img: "hybrid-a", zoom: 100, x: 50, y: 62 },
     dragon: { img: "dragon-c", zoom: 100, x: 50, y: 40 },
@@ -40,6 +43,7 @@ const VARIANTS: Variant[] = [
     id: "tavern",
     top: { img: "bg-tavern", width: 390, x: 50, y: -5 },
     gap: 150,
+    fade: { height: 400, css: "linear-gradient(180deg,rgba(4,14,18,0.35) 0,rgba(4,14,18,0) 150px,rgba(6,20,26,0) 352px,#06141a 395px)" },
     species: { img: "species-b", zoom: 100, x: 50, y: 62 },
     hybrid: { img: "hybrid-b", zoom: 100, x: 50, y: 62 },
     dragon: { img: "dragon-b2", zoom: 100, height: 160, x: 50, y: 100 },
@@ -48,6 +52,7 @@ const VARIANTS: Variant[] = [
     id: "dragon-sky",
     top: { img: "bg-dragonsky", width: 928, x: 78, y: 0 },
     gap: 150,
+    fade: { height: 560, css: "linear-gradient(180deg,rgba(4,14,18,0.35) 0%,rgba(4,14,18,0.1) 40%,#06141a 100%)" },
     species: { img: "species-a", zoom: 100, x: 50, y: 62 },
     hybrid: { img: "hybrid-b", zoom: 100, x: 50, y: 62 },
     dragon: { img: "dragon-b2", zoom: 100, height: 160, x: 50, y: 100 },
@@ -118,11 +123,8 @@ export default function HomeScreen({ speciesList }: { speciesList: string }) {
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0"
           style={{
-            height: v.gap > 200 ? 500 : 400,
-            background:
-              v.gap > 200
-                ? "linear-gradient(180deg,#06141a 0,#06141a 90px,rgba(6,20,26,0) 180px,rgba(6,20,26,0) 400px,#06141a 490px)"
-                : "linear-gradient(180deg,rgba(4,14,18,0.35) 0,rgba(4,14,18,0) 150px,rgba(6,20,26,0) 352px,#06141a 395px)",
+            height: v.fade.height,
+            background: v.fade.css,
           }}
         />
         <h1
