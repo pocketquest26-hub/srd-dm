@@ -22,6 +22,8 @@ export interface Org {
   upkeepGp30: number;
   loyalty: number; // 0 to 100
   task: string;
+  /** What the group brings in or holds that matters (food, goods, gold), short lines the player reads above the tasks. Updated when a manager reports. */
+  resources?: string;
   /** Hidden details for the AI only. */
   secrets: string;
   /** Gold the group has built up (negative means debt). The player collects it through a steward. */
@@ -187,7 +189,8 @@ export function applyDomainChanges(
         incomeGp30: num(raw.income_gp_30) ?? 0,
         upkeepGp30: num(raw.upkeep_gp_30) ?? 0,
         loyalty: num(raw.loyalty) ?? 70,
-        task: txt(raw.task, 600) || "Carrying on as usual",
+        task: txt(raw.task, 900) || "Carrying on as usual",
+        resources: txt(raw.resources, 500) || undefined,
         secrets: txt(raw.secrets, 400),
         treasury: 0,
         lastTick: now,
@@ -200,8 +203,10 @@ export function applyDomainChanges(
     if (!isRec(raw)) continue;
     const o = findOrg(d, raw.ref ?? raw.id ?? raw.name);
     if (!o) continue;
-    const task = txt(raw.task, 600);
+    const task = txt(raw.task, 900);
     if (task) o.task = task;
+    const resources = txt(raw.resources, 500);
+    if (resources) o.resources = resources;
     const secrets = txt(raw.secrets, 400);
     if (secrets) o.secrets = secrets;
     const mc = num(raw.members_change);
@@ -247,7 +252,7 @@ export function domainPromptLines(domain: Domain | undefined): string[] {
   ];
   for (const o of domain.orgs) {
     lines.push(
-      `${o.id} "${o.name}" (${o.kind}): ${o.members} members; task: ${o.task}; income ${o.incomeGp30} gp/30d, upkeep ${o.upkeepGp30} gp/30d; loyalty ${o.loyalty}/100; treasury ${o.treasury} gp uncollected${o.secrets ? `; secrets: ${o.secrets}` : ""}`,
+      `${o.id} "${o.name}" (${o.kind}): ${o.members} members; task: ${o.task}${o.resources ? `; resources: ${o.resources}` : ""}; income ${o.incomeGp30} gp/30d, upkeep ${o.upkeepGp30} gp/30d; loyalty ${o.loyalty}/100; treasury ${o.treasury} gp uncollected${o.secrets ? `; secrets: ${o.secrets}` : ""}`,
     );
   }
   if (domain.reports.length > 0) {

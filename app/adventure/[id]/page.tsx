@@ -728,10 +728,12 @@ export default function AdventurePage() {
                 {campaign.notes.domain?.orgs.map((o) => (
                   <li key={o.id}>
                     <span className="font-medium text-neutral-100">{o.name}</span>
-                    {`: ${looseCount(o.members)} members. ${o.task}.`}
-                    {o.known
-                      ? ` Steward's last report (day ${o.known.day}): income about ${Math.round(o.known.incomeGp30)} gp a month, upkeep about ${Math.round(o.known.upkeepGp30)} gp, ${o.known.treasury} gp in the coffers.`
-                      : ""}
+                    {`: ${looseCount(o.members)} members.`}
+                    {o.known && (
+                      <span className="mt-1 block">{`Steward's last report (day ${o.known.day}): income about ${Math.round(o.known.incomeGp30)} gp a month, upkeep about ${Math.round(o.known.upkeepGp30)} gp, ${o.known.treasury} gp in the coffers.`}</span>
+                    )}
+                    {o.resources && <span className="mt-1 block whitespace-pre-line text-neutral-200">{o.resources}</span>}
+                    <span className="mt-1 block whitespace-pre-line">{o.task}</span>
                   </li>
                 ))}
               </ul>

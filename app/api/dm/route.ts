@@ -159,6 +159,7 @@ const TOOLS: Anthropic.Tool[] = [
                   kind: { type: "string", enum: ["guild", "farm", "smithy", "army", "workshop", "court", "temple", "other"] },
                   members: { type: "integer" },
                   task: { type: "string" },
+                  resources: { type: "string" },
                   income_gp_30: { type: "number" },
                   upkeep_gp_30: { type: "number" },
                   loyalty: { type: "integer" },
@@ -174,6 +175,7 @@ const TOOLS: Anthropic.Tool[] = [
                 properties: {
                   ref: { type: "string", description: "The group's id (such as o1) or name." },
                   task: { type: "string" },
+                  resources: { type: "string" },
                   members_change: { type: "integer" },
                   income_gp_30: { type: "number" },
                   upkeep_gp_30: { type: "number" },
