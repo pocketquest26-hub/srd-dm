@@ -835,7 +835,7 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
   const traits: FeatureEntry[] = [];
   traits.push({
     name: `${age.name} ${c.name} Dragon`,
-    description: `Size ${age.size}. Creature type Dragon. You have no class. Your difficulty rating is ${difficultyRating(d)}. You cannot wear armor or wield weapons in dragon form, and you wear no clothes (your gear is carried in your backpack); your natural Armor Class replaces armor and does not stack with it. Languages: Common and Draconic.`,
+    description: `Size ${age.size}. Creature type Dragon. You have no class. Your difficulty rating is ${difficultyRating(d)}. You cannot wear armor or wield weapons in dragon form, and you wear no clothes (your gear is carried in your backpack); your natural Armor Class replaces armor and does not stack with it. Languages: ${d.age >= 2 ? "Common and Draconic" : "Draconic"}.`,
     source: "Dragon",
   });
   traits.push({
