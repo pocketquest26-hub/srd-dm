@@ -208,3 +208,18 @@ export function auditRollOrder(text: string): string[] {
   }
   return problems;
 }
+
+/** Catches horses or pack animals the story leaves behind (tied up, stabled, left) when the report does not move them out of the gear. */
+export function auditMountsLeft(text: string, report: unknown, mountsOwned: boolean): string[] {
+  if (!mountsOwned) return [];
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const animal = "horses?|ponies|pony|mules?|donkeys?|camels?|warhorses?|steeds?|mounts?|pack animals?|draft horses?";
+  const left = "tie[sd]?|tied|hitch(?:es|ed)?|tether(?:s|ed)?|stable[sd]?|leave[s]?|left|leaving|hobble[sd]?|picket(?:s|ed)?|board(?:s|ed)?|hand(?:s|ed)? (?:the )?reins";
+  const re = new RegExp(`\\b(${left})\\b[^.\\n]{0,60}\\b(${animal})\\b|\\b(${animal})\\b[^.\\n]{0,60}\\b(${left})\\b`, "i");
+  if (!re.test(prose)) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  if (Array.isArray(r.mounts) && r.mounts.length > 0) return [];
+  return [
+    "The narration leaves horses or other mounts behind (tied up, stabled or left), but the report has no mounts entry. Call report_turn again with the SAME rolls and add mounts with action \"leave\" (the exact gear name, count, and where). A mount that is not with the party adds nothing to what they can carry. If the animals are still with the party, rewrite the narration so it does not say they were left.",
+  ];
+}
