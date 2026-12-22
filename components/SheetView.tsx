@@ -15,7 +15,6 @@ import type { PlaySheet } from "@/lib/campaign";
 import { rechargeLabel, resourcesFor } from "@/lib/resources";
 import DragonPanel from "@/components/DragonPanel";
 import ClassJourney from "@/components/ClassJourney";
-import { categoryOf } from "@/lib/item-info";
 import SubclassJourney from "@/components/SubclassJourney";
 import { AGES, COLORS } from "@/lib/dragon";
 
@@ -73,7 +72,6 @@ export default function SheetView({
   const species = SPECIES[sheet.speciesId];
   const sc = sheet.spellcasting;
   const hitDice = sheet.hitDice[0];
-  const questItems = sheet.equipment.filter((e) => categoryOf(e) === "Quest Item");
 
   return (
     <div>
@@ -264,20 +262,7 @@ export default function SheetView({
       </Panel>
 
       <Panel title="Notable equipment">
-        {questItems.length ? (
-          <ul className="space-y-1 text-sm text-neutral-300">
-            {questItems.map((e) => (
-              <li key={e.name}>
-                {e.name}
-                {e.quantity > 1 ? ` x${e.quantity}` : ""}
-                {e.notes ? ` (${e.notes})` : ""}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-neutral-300">No quest items. Everything else you carry is in your Inventory.</p>
-        )}
-        <p className="mt-2 text-sm text-neutral-300">
+        <p className="text-sm text-neutral-300">
           Magic item attunement: {sheet.attunedItems.length} of 3
           {sheet.attunedItems.length ? ` (${sheet.attunedItems.join(", ")})` : ""}
         </p>
