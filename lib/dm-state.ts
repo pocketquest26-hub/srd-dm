@@ -86,13 +86,8 @@ function stringList(v: unknown, maxLen: number): string[] {
     .filter((x) => x.length > 0);
 }
 
-/** Mounts left behind or recovered: moves them between the character's gear and the party's "left behind" list. */
-function applyMounts(
-  sheet: PlaySheet,
-  current: { name: string; count: number; where: string; note?: string }[] | undefined,
-  raw: unknown,
-): { sheet: PlaySheet; mounts: { name: string; count: number; where: string; note?: string }[] } {
-  let mounts = (current ?? []).map((m) => ({ ...m }));
+/** Mounts left behind or recovered: a left mount stays in the gear list, marked with where it is tied up, and adds no carrying capacity until it is recovered. */
+function applyMounts(sheet: PlaySheet, raw: unknown): PlaySheet {
   let equipment = sheet.equipment.map((i) => ({ ...i }));
   for (const r of list(raw).slice(0, 6)) {
     if (!isRecord(r)) continue;
@@ -102,38 +97,45 @@ function applyMounts(
     const key = name.toLowerCase();
     const match = (n: string) => n.toLowerCase().includes(key) || key.includes(n.toLowerCase());
     if (r.action === "leave") {
-      const where = text(r.where, 80) || "unknown";
-      const note = text(r.note, 100);
+      const where = text(r.where, 60) || "left behind";
       let left = count;
+      const moved: EquipmentItem[] = [];
       equipment = equipment
         .map((i) => {
-          if (left <= 0 || !match(i.name) || i.quantity < 1) return i;
+          if (left <= 0 || i.tiedAt || !match(i.name) || i.quantity < 1) return i;
           const take = Math.min(left, i.quantity);
           left -= take;
+          moved.push({ ...i, quantity: take, tiedAt: where });
           return { ...i, quantity: i.quantity - take };
         })
         .filter((i) => i.quantity > 0);
-      const done = count - left;
-      if (done <= 0) continue;
-      const at = mounts.findIndex((m) => m.name.toLowerCase() === key && m.where.toLowerCase() === where.toLowerCase());
-      if (at >= 0) mounts[at] = { ...mounts[at], count: mounts[at].count + done, ...(note ? { note } : {}) };
-      else mounts.push({ name, count: done, where, ...(note ? { note } : {}) });
+      for (const m of moved) {
+        const at = equipment.findIndex((i) => i.tiedAt === m.tiedAt && i.name.toLowerCase() === m.name.toLowerCase());
+        if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + m.quantity };
+        else equipment.push(m);
+      }
     } else if (r.action === "recover") {
       let want = count;
-      mounts = mounts
-        .map((m) => {
-          if (want <= 0 || !match(m.name)) return m;
-          const take = Math.min(want, m.count);
+      const back: EquipmentItem[] = [];
+      equipment = equipment
+        .map((i) => {
+          if (want <= 0 || !i.tiedAt || !match(i.name)) return i;
+          const take = Math.min(want, i.quantity);
           want -= take;
-          const at = equipment.findIndex((i) => i.name.toLowerCase() === m.name.toLowerCase());
-          if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + take };
-          else equipment.push({ name: m.name, category: "Other", quantity: take, equipped: false } as EquipmentItem);
-          return { ...m, count: m.count - take };
+          const { tiedAt: _gone, ...rest } = i;
+          void _gone;
+          back.push({ ...rest, quantity: take });
+          return { ...i, quantity: i.quantity - take };
         })
-        .filter((m) => m.count > 0);
+        .filter((i) => i.quantity > 0);
+      for (const b of back) {
+        const at = equipment.findIndex((i) => !i.tiedAt && i.name.toLowerCase() === b.name.toLowerCase());
+        if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + b.quantity };
+        else equipment.push(b);
+      }
     }
   }
-  return { sheet: { ...sheet, equipment }, mounts: mounts.slice(-12) };
+  return { ...sheet, equipment };
 }
 
 function findItem(items: EquipmentItem[], name: string): number {
@@ -846,14 +848,8 @@ export function applyTurn(
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
   let changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
-  if (report.mounts !== undefined) {
-    const m = applyMounts(changedSheet, campaign.notes.mounts, report.mounts);
-    changedSheet = m.sheet;
-    if (m.mounts.length > 0) notes.mounts = m.mounts;
-    else delete notes.mounts;
-  } else if (campaign.notes.mounts) {
-    notes.mounts = campaign.notes.mounts;
-  }
+  if (report.mounts !== undefined) changedSheet = applyMounts(changedSheet, report.mounts);
+  if (campaign.notes.mounts) notes.mounts = campaign.notes.mounts;
   // Companions' limited-use resources (such as Mara's tormented souls): spent as the story reports, restored on rests.
   if (notes.companions && notes.companions.length > 0) {
     const cc = isRecord(report.character_changes) ? report.character_changes : {};

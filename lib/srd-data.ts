@@ -927,6 +927,8 @@ export interface EquipmentItem {
   markQty?: number;
   /** Rarity of a magic item, as the SRD names them. Missing means an ordinary item. */
   rarity?: string;
+  /** A horse or other mount left behind: where it is tied up or kept. While set, it adds no carrying capacity. */
+  tiedAt?: string;
 }
 
 export interface SpellEntry {
