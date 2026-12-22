@@ -848,7 +848,18 @@ export function applyTurn(
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
   let changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
-  if (report.mounts !== undefined) changedSheet = applyMounts(changedSheet, report.mounts);
+  if (report.mounts !== undefined) {
+    const all = list(report.mounts).filter(isRecord);
+    const holderOf = (m: Record<string, unknown>) => text(m.holder, 60).toLowerCase();
+    changedSheet = applyMounts(changedSheet, all.filter((m) => !holderOf(m)));
+    // A mount that belongs to a companion is tied up or recovered on that companion's own gear list.
+    if (all.some((m) => holderOf(m)) && notes.companions) {
+      notes.companions = notes.companions.map((c) => {
+        const mine = all.filter((m) => holderOf(m) && c.sheet.name.toLowerCase().includes(holderOf(m)));
+        return mine.length > 0 ? { ...c, sheet: applyMounts(c.sheet, mine) } : c;
+      });
+    }
+  }
   if (campaign.notes.mounts) notes.mounts = campaign.notes.mounts;
   // Companions' limited-use resources (such as Mara's tormented souls): spent as the story reports, restored on rests.
   if (notes.companions && notes.companions.length > 0) {
