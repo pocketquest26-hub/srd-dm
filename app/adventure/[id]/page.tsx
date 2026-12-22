@@ -570,7 +570,7 @@ export default function AdventurePage() {
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-neutral-400">
           <span>
             {sheet.dragon
-              ? `Level ${sheet.level} (${DRAGON_AGES[sheet.dragon.age].name} ${DRAGON_COLORS[sheet.dragon.color].name} Dragon) / XP this age ${sheet.dragon.xpInAge} (next level in ${dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge).cost - dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge).have})`
+              ? `Level ${sheet.level} (${DRAGON_AGES[sheet.dragon.age].name} ${DRAGON_COLORS[sheet.dragon.color].name} Dragon) / XP this age ${sheet.dragon.xpInAge} (next level in ${dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge, sheet.dragon.hatchLegacy).cost - dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge, sheet.dragon.hatchLegacy).have})`
               : `Level ${sheet.level} (${describeClassLevels(getClassLevels(sheet))}) / XP ${sheet.xp}`}
             {nextXp !== null ? ` of ${nextXp}` : ""}
           </span>

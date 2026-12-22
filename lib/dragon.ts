@@ -72,6 +72,11 @@ export interface DragonState {
   age: number;
   /** XP earned since the dragon last aged up. */
   xpInAge: number;
+  /**
+   * Hatchlings only: how many level steps were earned under the old schedule (each step 10% dearer). Steps after those cost
+   * 100 XP more than the one before. Missing on dragons made before this rule: they keep the old schedule until their next XP gain.
+   */
+  hatchLegacy?: number;
   /** Growth perks earned in earlier ages (levels above entry, plus one gift per age-up). */
   banked: number;
   /** Chosen perks, one id per perk point spent (see PERKS). */
@@ -131,18 +136,29 @@ export const AGES: AgeDef[] = [
   { name: "Legendary", size: "Gargantuan", entryLevel: 25, firstStep: 80000, hoardMin: 15000000, brumationDays: 36500, brumationLabel: "100 years", reach: 128, lair: "6 miles" },
 ];
 
-/** XP cost of step n (1 = first) inside an age: the first step times 1.1 for every step before it, to the nearest 10. */
-export function stepCost(age: number, n: number): number {
+/** XP cost of step n (1 = first) inside an age on the old schedule: the first step times 1.1 for every step before it, to the nearest 10. */
+function oldStepCost(age: number, n: number): number {
   const first = AGES[age]?.firstStep ?? 600;
   return Math.round((first * Math.pow(1.1, n - 1)) / 10) * 10;
 }
 
+/**
+ * XP cost of step n (1 = first) inside an age. Hatchlings pay 100 XP more for each step than for the one before
+ * (300, 400, 500, ...); steps already earned under the old schedule (hatchLegacy) keep their old cost. Every other age is unchanged.
+ */
+export function stepCost(age: number, n: number, hatchLegacy?: number): number {
+  if (age !== 0 || hatchLegacy === undefined) return oldStepCost(age, n);
+  if (n <= hatchLegacy) return oldStepCost(age, n);
+  const base = hatchLegacy >= 1 ? oldStepCost(age, hatchLegacy) : AGES[0].firstStep - 100;
+  return base + 100 * (n - hatchLegacy);
+}
+
 /** How many levels above the entry level a dragon has with this much XP inside its age. */
-export function levelsAbove(age: number, xpInAge: number): number {
+export function levelsAbove(age: number, xpInAge: number, hatchLegacy?: number): number {
   let n = 0;
   let total = 0;
   while (n < 400) {
-    const next = stepCost(age, n + 1);
+    const next = stepCost(age, n + 1, hatchLegacy);
     if (total + next > xpInAge) break;
     total += next;
     n++;
@@ -151,15 +167,15 @@ export function levelsAbove(age: number, xpInAge: number): number {
 }
 
 /** XP still needed for the next level inside the age, with the XP already toward it. */
-export function nextStep(age: number, xpInAge: number): { cost: number; have: number } {
-  const n = levelsAbove(age, xpInAge);
+export function nextStep(age: number, xpInAge: number, hatchLegacy?: number): { cost: number; have: number } {
+  const n = levelsAbove(age, xpInAge, hatchLegacy);
   let total = 0;
-  for (let i = 1; i <= n; i++) total += stepCost(age, i);
-  return { cost: stepCost(age, n + 1), have: xpInAge - total };
+  for (let i = 1; i <= n; i++) total += stepCost(age, i, hatchLegacy);
+  return { cost: stepCost(age, n + 1, hatchLegacy), have: xpInAge - total };
 }
 
 export function dragonLevel(d: DragonState): number {
-  return AGES[d.age].entryLevel + levelsAbove(d.age, d.xpInAge);
+  return AGES[d.age].entryLevel + levelsAbove(d.age, d.xpInAge, d.hatchLegacy);
 }
 
 /* ------------------------------------------------------------------ */
@@ -313,7 +329,7 @@ export function countPerk(perks: string[], base: string): number {
 }
 
 export function perksEarned(d: DragonState): number {
-  return d.banked + levelsAbove(d.age, d.xpInAge);
+  return d.banked + levelsAbove(d.age, d.xpInAge, d.hatchLegacy);
 }
 
 export function perkPointsLeft(d: DragonState): number {
@@ -675,7 +691,7 @@ export function formatDays(days: number): string {
 export function ageUp(sheet: PlaySheet): PlaySheet | null {
   const d = sheet.dragon;
   if (!d || !ageUpCheck(d).ok) return null;
-  const banked = d.banked + levelsAbove(d.age, d.xpInAge) + 1;
+  const banked = d.banked + levelsAbove(d.age, d.xpInAge, d.hatchLegacy) + 1;
   const dragon: DragonState = { ...d, age: d.age + 1, xpInAge: 0, banked, swapsLeft: 2, brumatedDays: 0 };
   const grown = applyDragon({ ...sheet, dragon });
   // The sheet's look follows the new body: older "Dragon form:" lines are replaced by one for the new age.
@@ -1011,6 +1027,7 @@ export function buildDragonSheet(o: DragonOptions): PlaySheet {
     color: o.color,
     age: 0,
     xpInAge: 0,
+    hatchLegacy: 0,
     banked: 0,
     perks: [],
     swapsLeft: 0,
@@ -1077,7 +1094,9 @@ export function buildDragonSheet(o: DragonOptions): PlaySheet {
 export function addDragonXp(sheet: PlaySheet, xp: number): PlaySheet {
   const d = sheet.dragon;
   if (!d || xp <= 0) return sheet;
-  const dragon = { ...d, xpInAge: Math.min(50_000_000, d.xpInAge + xp) };
+  // A hatchling made before the new schedule keeps the levels it already earned: freeze them, then the new costs apply.
+  const legacy = d.age === 0 && d.hatchLegacy === undefined ? levelsAbove(0, d.xpInAge) : d.hatchLegacy;
+  const dragon = { ...d, ...(legacy !== undefined ? { hatchLegacy: legacy } : {}), xpInAge: Math.min(50_000_000, d.xpInAge + xp) };
   return applyDragon({ ...sheet, xp: (sheet.xp ?? 0) + xp, dragon });
 }
 

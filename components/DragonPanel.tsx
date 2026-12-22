@@ -24,7 +24,7 @@ export default function DragonPanel({ sheet }: { sheet: PlaySheet }) {
   const d = sheet.dragon;
   if (!d) return null;
   const age = AGES[d.age];
-  const step = nextStep(d.age, d.xpInAge);
+  const step = nextStep(d.age, d.xpInAge, d.hatchLegacy);
   const up = ageUpCheck(d);
   const left = perkPointsLeft(d);
   return (
