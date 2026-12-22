@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditMountsLeft } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -1207,6 +1207,11 @@ export async function POST(request: Request) {
               recent.filter((m) => m.role === "dm").map((m) => m.content),
             ),
             ...auditDuplicateDamage(shown),
+            ...auditMountsLeft(
+              shown,
+              reportCall.input,
+              campaign.character_sheet.equipment.some((i) => i.quantity > 0 && /\b(horse|pony|mule|donkey|camel|steed|elephant)\b/i.test(i.name)),
+            ),
             ...auditPointOfView(shown, (campaign.character_sheet as { name?: string }).name),
           ];
           if (problems.length > 0) {
