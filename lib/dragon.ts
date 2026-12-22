@@ -62,6 +62,8 @@ export interface HoardItem {
   coinMix?: Partial<Record<CoinKind, number>>;
   /** The inventory entry it came from, so it comes back unchanged. */
   item?: EquipmentItem;
+  /** For a stack marked Take: how many come out when the dragon leaves the lair (the rest stay). Missing means all of them. */
+  takeQty?: number;
 }
 
 export interface DragonState {
@@ -539,7 +541,13 @@ export function leaveLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
       for (const k of COIN_KINDS) if (mix[k]) coins = { ...coins, [k]: coins[k] + (mix[k] ?? 0) };
       taken.push(coinText(mix) + " in coins");
     } else {
-      const q = Math.max(1, i.quantity ?? 1);
+      const total = Math.max(1, i.quantity ?? 1);
+      const q = Math.min(total, Math.max(1, i.takeQty ?? total));
+      if (q < total) {
+        // Only part of the stack comes out; the rest stays in the hoard.
+        const left = total - q;
+        ledger.push({ ...i, take: false, takeQty: undefined, quantity: left, value: Math.round((i.value * left) / total), item: i.item ? { ...i.item, quantity: left } : undefined });
+      }
       const back: EquipmentItem = i.item ? { ...i.item, quantity: q } : { name: i.name, quantity: q };
       const at = equipment.findIndex((e) => e.name.toLowerCase() === back.name.toLowerCase() && !e.equipped);
       if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + q };
