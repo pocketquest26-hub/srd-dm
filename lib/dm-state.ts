@@ -461,6 +461,27 @@ function applyParty(
     });
   }
 
+  // Hit points: damage and healing the AI reports for party allies (the player's own HP uses hit_point_change).
+  for (const raw of list(change.hp).slice(0, 12)) {
+    if (!isRecord(raw)) continue;
+    const who = text(raw.companion, 60).toLowerCase();
+    const delta = int(raw.change);
+    if (!who || delta === null || delta === 0) continue;
+    const amount = Math.max(-500, Math.min(500, delta));
+    companions = companions.map((c) => {
+      if (c.sheet.name.toLowerCase() !== who) return c;
+      const hp = { ...c.sheet.hitPoints };
+      if (amount < 0) {
+        const soak = Math.min(hp.temporary, -amount);
+        hp.temporary -= soak;
+        hp.current = Math.max(0, hp.current - (-amount - soak));
+      } else {
+        hp.current = Math.min(hp.max, hp.current + amount);
+      }
+      return { ...c, sheet: { ...c.sheet, hitPoints: hp } };
+    });
+  }
+
   // Gear the player has recovered goes back to its owner.
   for (const raw of list(change.restore_gear).slice(0, 4)) {
     const name = text(raw, 60).toLowerCase();
@@ -841,6 +862,7 @@ export function applyTurn(
         if (!c.inParty) return c;
         let sheet = c.sheet;
         if (rest) sheet = { ...sheet, resourceUsed: usedAfterRest(sheet, rest) };
+        if (rest === "long") sheet = { ...sheet, hitPoints: { ...sheet.hitPoints, current: sheet.hitPoints.max, temporary: 0 } };
         for (const u of spent) {
           if (text(u.character, 60).toLowerCase() !== sheet.name.toLowerCase()) continue;
           const res = findResource(sheet, text(u.name, 60));
