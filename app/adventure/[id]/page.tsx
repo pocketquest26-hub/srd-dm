@@ -4,6 +4,7 @@ import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { PLACEHOLDER_TOKENS } from "@/lib/tokens";
+import { categoryOf } from "@/lib/item-info";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { stripCostLine } from "@/lib/cost";
@@ -915,7 +916,31 @@ export default function AdventurePage() {
             <NoteList title="Other groups" empty="No other groups recorded yet." entries={campaign.notes.groups ?? []} />
           )}
           {(noteFilter === "all" || noteFilter === "items") && (
-            <NoteList title="Items" empty="No notable items recorded yet." entries={campaign.notes.items} />
+            <>
+              {(() => {
+                const owners = [
+                  { who: "", list: campaign.character_sheet.equipment },
+                  ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ who: c.sheet.name, list: c.sheet.equipment })),
+                ];
+                const quest = owners.flatMap((o) => o.list.filter((e) => categoryOf(e) === "Quest Item").map((e) => ({ e, who: o.who })));
+                if (quest.length === 0) return null;
+                return (
+                  <Panel title="Quest items">
+                    <ul className="space-y-1 text-sm text-neutral-300">
+                      {quest.map(({ e, who }, i) => (
+                        <li key={`${who}-${e.name}-${i}`}>
+                          {e.name}
+                          {e.quantity > 1 ? ` x${e.quantity}` : ""}
+                          {e.notes ? ` (${e.notes})` : ""}
+                          {who ? <span className="text-neutral-500"> - carried by {who}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </Panel>
+                );
+              })()}
+              <NoteList title="Items" empty="No notable items recorded yet." entries={campaign.notes.items} />
+            </>
           )}
           {(noteFilter === "all" || noteFilter === "events") && (
             <NoteList title="Events" empty="No events recorded yet." entries={campaign.notes.events} />
