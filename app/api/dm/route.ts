@@ -1170,8 +1170,27 @@ export async function POST(request: Request) {
           ranTooLong = true;
           break;
         }
+        // Work out which part ran long, so the retry can aim at it and the log shows the cause.
+        const parts: { label: string; size: number }[] = [];
+        for (const block of response.content) {
+          if (block.type === "text") parts.push({ label: "narration text", size: block.text.length });
+          else if (block.type === "tool_use" && block.input && typeof block.input === "object") {
+            for (const [k, v] of Object.entries(block.input as Record<string, unknown>)) {
+              parts.push({ label: k, size: JSON.stringify(v ?? "").length });
+            }
+          }
+        }
+        parts.sort((a, b) => b.size - a.size);
+        console.error("DM cut-off parts", JSON.stringify(parts.slice(0, 6)));
+        const biggest = parts[0];
+        const aim =
+          biggest && biggest.label !== "narration" && biggest.label !== "narration text"
+            ? ` The longest part was the report field "${biggest.label}". Fill in only what changed this turn and leave every unchanged item out: do not list horses, gear, notes or people again unless the story changed them.`
+            : " Write the narration shorter (about 300 words or fewer).";
         const tooLong =
-          "Your last reply was cut off because it was too long, so it was not recorded. Call report_turn again, with the same rolls, and keep the narration tighter (about 450 words or fewer), keeping every report field the story needs.";
+          "Your last reply was cut off because it was too long, so it was not recorded. Call report_turn again, with the same rolls." +
+          aim +
+          " Keep every report field the story really needs, but nothing else.";
         if (toolUses.length > 0) {
           conversation.push({ role: "assistant", content: response.content });
           conversation.push({
