@@ -1,1 +1,316 @@
-{}
+{
+ "Path of the Berserker": [
+  {
+   "name": "Frenzy",
+   "level": 3,
+   "description": "While you are raging and use Reckless Attack, the first target you hit with a Strength attack on each of your turns takes extra damage: roll a number of d6s equal to your Rage Damage bonus."
+  },
+  {
+   "name": "Mindless Rage",
+   "level": 6,
+   "description": "While raging, you cannot be Charmed or Frightened, and if you already were, the effect is suspended for the rage."
+  },
+  {
+   "name": "Retaliation",
+   "level": 10,
+   "description": "When a creature within 5 feet damages you, you can use your Reaction to make one melee attack against it."
+  },
+  {
+   "name": "Intimidating Presence",
+   "level": 14,
+   "description": "As a Bonus Action, you frighten creatures you choose within 30 feet unless they make a Wisdom save (DC 8 + Strength modifier + Proficiency Bonus). Once per Long Rest, or again by spending a use of Rage."
+  }
+ ],
+ "College of Lore": [
+  {
+   "name": "Bonus Proficiencies",
+   "level": 3,
+   "description": "You gain proficiency in three skills of your choice."
+  },
+  {
+   "name": "Cutting Words",
+   "level": 3,
+   "description": "As a Reaction, spend a Bardic Inspiration die to subtract the roll from a creature's attack roll, ability check or damage roll within 60 feet."
+  },
+  {
+   "name": "Magical Discoveries",
+   "level": 6,
+   "description": "You learn two spells from the Cleric, Druid or Wizard lists. They count as Bard spells for you and are always prepared."
+  },
+  {
+   "name": "Peerless Skill",
+   "level": 14,
+   "description": "When you fail an ability check or attack roll, you can spend a Bardic Inspiration die and add it to the roll. If that turns it into a success, the die is used up; if not, you keep it."
+  }
+ ],
+ "Life Domain": [
+  {
+   "name": "Disciple of Life",
+   "level": 3,
+   "description": "When a spell of 1st level or higher restores Hit Points, the target regains extra Hit Points equal to 2 plus the spell's level."
+  },
+  {
+   "name": "Life Domain Spells",
+   "level": 3,
+   "description": "You always have Aid, Bless, Cure Wounds and Lesser Restoration prepared, and gain more healing spells at higher levels."
+  },
+  {
+   "name": "Preserve Life",
+   "level": 3,
+   "description": "Channel Divinity: as a Magic action, restore Hit Points to creatures within 30 feet, split as you choose, up to five times your Cleric level in total (never above half a creature's maximum)."
+  },
+  {
+   "name": "Blessed Healer",
+   "level": 6,
+   "description": "When you cast a healing spell that restores another creature's Hit Points, you regain Hit Points too: 2 plus the spell's level."
+  },
+  {
+   "name": "Supreme Healing",
+   "level": 17,
+   "description": "When you roll dice to restore Hit Points with a spell or Channel Divinity, you use the highest number each die can show instead of rolling."
+  }
+ ],
+ "Circle of the Land": [
+  {
+   "name": "Circle of the Land Spells",
+   "level": 3,
+   "description": "Choose a land type (arid, polar, temperate or tropical). You always have the spells for it prepared, and more at higher levels."
+  },
+  {
+   "name": "Land's Aid",
+   "level": 3,
+   "description": "Spend a use of Wild Shape to unleash a burst of nature's power: creatures you choose nearby take necrotic damage (Constitution save for half), and one creature you choose regains Hit Points."
+  },
+  {
+   "name": "Natural Recovery",
+   "level": 6,
+   "description": "Once per Long Rest, cast one of your Circle spells without a spell slot. On a Short Rest you can also regain some spell slots, up to a combined level equal to half your Druid level (rounded up)."
+  },
+  {
+   "name": "Nature's Ward",
+   "level": 10,
+   "description": "You are immune to the Poisoned condition and gain resistance to a damage type set by your land: arid (fire), polar (cold), temperate (lightning), tropical (poison)."
+  },
+  {
+   "name": "Nature's Sanctuary",
+   "level": 14,
+   "description": "As a Magic action, you can spend a use of Wild Shape to raise spectral trees and vines around you. They give you and allies cover and make attackers think twice, as your sheet describes."
+  }
+ ],
+ "Champion": [
+  {
+   "name": "Improved Critical",
+   "level": 3,
+   "description": "Your weapon attacks score a Critical Hit on a roll of 19 or 20."
+  },
+  {
+   "name": "Remarkable Athlete",
+   "level": 3,
+   "description": "You have Advantage on Initiative rolls and Strength (Athletics) checks. When you score a Critical Hit, you can move up to half your Speed without provoking Opportunity Attacks."
+  },
+  {
+   "name": "Additional Fighting Style",
+   "level": 7,
+   "description": "You gain a second Fighting Style feat of your choice."
+  },
+  {
+   "name": "Heroic Warrior",
+   "level": 10,
+   "description": "At the start of each of your turns in combat, if you do not have Heroic Inspiration, you gain it."
+  },
+  {
+   "name": "Superior Critical",
+   "level": 15,
+   "description": "Your weapon attacks score a Critical Hit on a roll of 18, 19 or 20."
+  },
+  {
+   "name": "Survivor",
+   "level": 18,
+   "description": "You have Advantage on Death Saving Throws. While you are Bloodied and conscious, you regain Hit Points at the start of each of your turns (5 plus your Constitution modifier)."
+  }
+ ],
+ "Warrior of the Open Hand": [
+  {
+   "name": "Open Hand Technique",
+   "level": 3,
+   "description": "When you hit with a Flurry of Blows attack, you can add an effect: push the target up to 15 feet (Strength save), knock it Prone (Dexterity save), or stop it from taking Reactions until the end of your next turn."
+  },
+  {
+   "name": "Wholeness of Body",
+   "level": 6,
+   "description": "As a Bonus Action, regain Hit Points equal to your Martial Arts die plus your Wisdom modifier. You can do this a number of times equal to your Wisdom modifier between Long Rests."
+  },
+  {
+   "name": "Fleet Step",
+   "level": 11,
+   "description": "When you take a Bonus Action other than Step of the Wind, you can also use Step of the Wind as part of it."
+  },
+  {
+   "name": "Quivering Palm",
+   "level": 17,
+   "description": "When you hit with an Unarmed Strike, you can spend Focus Points to start deadly vibrations in the target. Later you can end them as an action to force a Constitution save: failure deals heavy Force damage, success deals half."
+  }
+ ],
+ "Oath of Devotion": [
+  {
+   "name": "Oath of Devotion Spells",
+   "level": 3,
+   "description": "You always have Protection from Evil and Good and Shield of Faith prepared, and more holy spells at higher levels."
+  },
+  {
+   "name": "Sacred Weapon",
+   "level": 3,
+   "description": "Channel Divinity: for 10 minutes, a weapon you hold glows. You add your Charisma modifier to its attack rolls, and it counts as magical and sheds bright light."
+  },
+  {
+   "name": "Aura of Devotion",
+   "level": 7,
+   "description": "You and allies in your Aura of Protection cannot be Charmed there. If an ally is already charmed, the effect is suspended while they stand in the aura."
+  },
+  {
+   "name": "Smite of Protection",
+   "level": 15,
+   "description": "When you cast Divine Smite, you and your allies in the Aura of Protection have Half Cover until the start of your next turn."
+  },
+  {
+   "name": "Sacred Nimbus",
+   "level": 20,
+   "description": "As a Bonus Action, radiant light surrounds you for 10 minutes. It sheds bright light, and enemies that start their turn in it take radiant damage. Once per Long Rest."
+  }
+ ],
+ "Hunter": [
+  {
+   "name": "Hunter's Lore",
+   "level": 3,
+   "description": "While a creature is marked by your Hunter's Mark, you know whether it has any immunities, resistances or vulnerabilities, and what they are."
+  },
+  {
+   "name": "Hunter's Prey",
+   "level": 3,
+   "description": "Choose Colossus Slayer (once per turn, one weapon hit on an already-damaged creature deals an extra d8) or Horde Breaker (once per turn, make an extra attack against a different creature within 5 feet of your first target)."
+  },
+  {
+   "name": "Defensive Tactics",
+   "level": 7,
+   "description": "Choose Escape the Horde (Opportunity Attacks against you have Disadvantage) or Multiattack Defense (a creature that hits you has Disadvantage on its other attacks against you this turn)."
+  },
+  {
+   "name": "Superior Hunter's Prey",
+   "level": 11,
+   "description": "Once per turn, when you damage a creature marked by Hunter's Mark, you can also deal the Hunter's Mark damage to a different creature within 30 feet of it."
+  },
+  {
+   "name": "Superior Hunter's Defense",
+   "level": 15,
+   "description": "When you take damage, you can use your Reaction to gain Resistance to that damage type, and to any other damage of the same type, until the end of the current turn."
+  }
+ ],
+ "Thief": [
+  {
+   "name": "Fast Hands",
+   "level": 3,
+   "description": "You can use your Cunning Action Bonus Action to make a Sleight of Hand check, use Thieves' Tools to pick a lock or disarm a trap, or take the Use an Object action."
+  },
+  {
+   "name": "Second-Story Work",
+   "level": 3,
+   "description": "You gain a Climb Speed equal to your Speed, and you use your Dexterity modifier (not Strength) for jump distance."
+  },
+  {
+   "name": "Supreme Sneak",
+   "level": 9,
+   "description": "You gain the Stealth Attack option for Cunning Strike: by giving up 1d6 of Sneak Attack damage, your attack does not reveal your hiding place."
+  },
+  {
+   "name": "Use Magic Device",
+   "level": 13,
+   "description": "You can attune to up to four magic items, ignore class, species and level requirements on them, and sometimes a charged item does not use up a charge. You can also use scrolls of spells on any class list."
+  },
+  {
+   "name": "Thief's Reflexes",
+   "level": 17,
+   "description": "You take two turns during the first round of any combat: one at your normal Initiative and a second at your Initiative minus 10."
+  }
+ ],
+ "Draconic Sorcery": [
+  {
+   "name": "Draconic Resilience",
+   "level": 3,
+   "description": "Your Hit Point maximum rises by 1 per Sorcerer level (and again each level). While you wear no armor, your Armor Class is 10 + your Dexterity modifier + your Charisma modifier."
+  },
+  {
+   "name": "Draconic Spells",
+   "level": 3,
+   "description": "You always have Alter Self, Chromatic Orb, Command and Dragon's Breath prepared, with more draconic spells at higher levels. You also pick a dragon ancestry that sets your damage type."
+  },
+  {
+   "name": "Elemental Affinity",
+   "level": 6,
+   "description": "When you cast a spell that deals your ancestry's damage type, add your Charisma modifier to one damage roll. You can also spend a Sorcery Point for Resistance to that damage type for an hour."
+  },
+  {
+   "name": "Dragon Wings",
+   "level": 14,
+   "description": "As a Bonus Action, sprout dragon wings and gain a Fly Speed equal to your Speed for an hour. Once per Long Rest, or by spending Sorcery Points to use it again."
+  },
+  {
+   "name": "Dragon Companion",
+   "level": 18,
+   "description": "You can cast Summon Dragon once per Long Rest without a spell slot or Material component, and you do not need Concentration for it on that cast."
+  }
+ ],
+ "Fiend Patron": [
+  {
+   "name": "Dark One's Blessing",
+   "level": 3,
+   "description": "When you reduce an enemy to 0 Hit Points, you gain Temporary Hit Points equal to your Charisma modifier plus your Warlock level."
+  },
+  {
+   "name": "Fiend Spells",
+   "level": 3,
+   "description": "You always have Burning Hands, Command, Scorching Ray and Suggestion prepared, with more fiendish spells at higher levels."
+  },
+  {
+   "name": "Dark One's Own Luck",
+   "level": 6,
+   "description": "When you make an ability check or saving throw, you can add a d10 to the roll after seeing it. You can do this a number of times equal to your Charisma modifier between Long Rests."
+  },
+  {
+   "name": "Fiendish Resilience",
+   "level": 10,
+   "description": "After a Short or Long Rest, choose a damage type. You have Resistance to it until you choose a different one."
+  },
+  {
+   "name": "Hurl Through Hell",
+   "level": 14,
+   "description": "When you hit a creature with an attack, you can send it through the lower planes. It vanishes, returns at the end of your next turn, and takes heavy psychic damage if it is not a Fiend. Once per Long Rest."
+  }
+ ],
+ "Evoker": [
+  {
+   "name": "Evocation Savant",
+   "level": 3,
+   "description": "Copying Evocation spells into your spellbook costs half the usual time and gold."
+  },
+  {
+   "name": "Potent Cantrip",
+   "level": 3,
+   "description": "When a creature succeeds on a saving throw against one of your cantrips, it still takes half the cantrip's damage."
+  },
+  {
+   "name": "Sculpt Spells",
+   "level": 6,
+   "description": "When you cast an Evocation spell that affects other creatures, you can choose some of them. Those creatures automatically succeed on their saves and take no damage."
+  },
+  {
+   "name": "Empowered Evocation",
+   "level": 10,
+   "description": "Add your Intelligence modifier to one damage roll of any Wizard Evocation spell you cast."
+  },
+  {
+   "name": "Overchannel",
+   "level": 14,
+   "description": "When you cast a Wizard spell of levels 1 to 5 that deals damage, you can deal its maximum damage. The first time is free; later uses before a Long Rest hurt you with necrotic damage."
+  }
+ ]
+}
