@@ -415,6 +415,7 @@ const TOOLS: Anthropic.Tool[] = [
               count: { type: "integer" },
               where: { type: "string" },
               note: { type: "string" },
+              holder: { type: "string", description: "Leave out for a mount in the player's own gear. Give a companion's name when the mount is on THAT companion's gear list." },
             },
             required: ["action", "name"],
           },
