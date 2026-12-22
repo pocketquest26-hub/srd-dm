@@ -907,6 +907,18 @@ function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: 
     const total = kept + modifier;
     return `${ROLL_OPEN}${cleanLabel}: ${kept}/20${shownMod}${shownMod ? `=${total}` : ""} (${mode}: ${a}/20, ${b}/20)${ROLL_CLOSE}`;
   }
+  // Savage Attacker: the damage dice are rolled twice and only the higher set counts, never both added together.
+  if (/savage attacker/i.test(cleanLabel) && dice.length >= 2 && dice.length % 2 === 0) {
+    const half = dice.length / 2;
+    const first = dice.slice(0, half);
+    const second = dice.slice(half);
+    const sumA = first.reduce((x, y) => x + y, 0);
+    const sumB = second.reduce((x, y) => x + y, 0);
+    const keep = Math.max(sumA, sumB);
+    const showSet = (set: number[]) => (set.length === 1 ? `${set[0]}/${sides}` : `(${set.map((d) => `${d}/${sides}`).join("+")})`);
+    const total = keep + modifier;
+    return `${ROLL_OPEN}${cleanLabel}: (${showSet(first)} or ${showSet(second)}, keep ${keep})${shownMod}=${total}${ROLL_CLOSE}`;
+  }
   const total = dice.reduce((x, y) => x + y, 0) + modifier;
   const shown = dice.length === 1 ? `${dice[0]}/${sides}` : `(${dice.map((d) => `${d}/${sides}`).join("+")})`;
   return `${ROLL_OPEN}${cleanLabel}: ${shown}${shownMod}${shownMod || dice.length > 1 ? `=${total}` : ""}${ROLL_CLOSE}`;
