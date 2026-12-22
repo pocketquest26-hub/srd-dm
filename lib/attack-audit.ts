@@ -140,6 +140,40 @@ export function auditRoundOrder(text: string, roundOrder: unknown, allyNames: st
   return problems.length ? [`${problems.join(" ")} ${fix}`] : [];
 }
 
+/**
+ * Catches a fight that runs without Initiative: either the DM filled in a round order but never rolled
+ * Initiative, or attacks were made on two turns in a row and no Initiative shows in the recent story.
+ */
+export function auditInitiativeRolled(shown: string, roundOrder: unknown, recentDm: string[]): string[] {
+  if (/\u27e6Initiative/i.test(shown)) return [];
+  if (recentDm.slice(-12).some((t) => /\u27e6Initiative/i.test(t))) return [];
+  const attack = /\u27e6[^\u27e7]*\bAttack[^\u27e7]*\u27e7/i;
+  const filled = Array.isArray(roundOrder) && roundOrder.length > 0;
+  const twoTurnsOfAttacks = attack.test(shown) && recentDm.length > 0 && attack.test(recentDm[recentDm.length - 1]);
+  if (!filled && !twoTurnsOfAttacks) return [];
+  return [
+    "A fight is under way but no Initiative was rolled. Roll Initiative now with the roll_dice tool for the player, for each party ally and for each enemy or enemy group (a d20 plus Dexterity modifier and any Initiative bonus), show each as an Initiative roll, tell the player the order in the narration (for example: Order: you 17, Mara 14, guards 11), fill round_order with everyone highest first, and then narrate this round in that order with nobody skipped. Every living enemy takes its turn.",
+  ];
+}
+
+/**
+ * Catches damage rolled twice for one hit with no explanation. The Savage Attacker feat really does let a hit
+ * roll its weapon dice twice and keep either, so that is allowed when the narration names the feat.
+ */
+export function auditDuplicateDamage(shown: string): string[] {
+  if (/savage attacker/i.test(shown)) return [];
+  if (/\(second roll\)/i.test(shown)) {
+    return ["The narration shows a second damage roll for one hit without naming a feat. A hit gets ONE weapon damage roll (plus separate extra dice for named features such as Sneak Attack, and double dice on a critical hit). The only exception is a character whose sheet lists the Savage Attacker feat: then label the two rolls with (Savage Attacker), say that the higher one is used, and add only that one to the damage. Otherwise remove the extra roll and recompute the result."];
+  }
+  const labels = [...shown.matchAll(/\u27e6([^\u27e7:]*?)\bDamage\b([^\u27e7:]*):/gi)].map((m) => `${m[1]}${m[2]}`.trim().toLowerCase());
+  for (let i = 1; i < labels.length; i++) {
+    if (labels[i] === labels[i - 1] && !/sneak|smite|divine|rage|hex|hunter|extra|bonus|fire|cold|acid|lightning|poison|radiant|necrotic|thunder|force|psychic/i.test(labels[i])) {
+      return ["The same damage roll appears twice in a row for one attack. A hit gets ONE weapon damage roll. If the attacker has the Savage Attacker feat, label the two rolls (Savage Attacker) and use only the higher one; otherwise remove the duplicate and recompute the result."];
+    }
+  }
+  return [];
+}
+
 /** Flags a turn whose narration says items or coins were taken but whose report recorded none. */
 export function auditLootRecorded(text: string, report: unknown): string[] {
   const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");

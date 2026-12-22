@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -248,7 +248,7 @@ const TOOLS: Anthropic.Tool[] = [
         party_changes: {
           type: "object",
           description:
-            "Use ONLY when someone joins or leaves the player's travelling party. The game builds a full character sheet for each recruit. Do not invent stats yourself.",
+            "Use when someone joins or leaves the player's travelling party, when a party ally's gear changes, and (hp) every time a party ally takes damage or is healed. The game builds a full character sheet for each recruit. Do not invent stats yourself.",
           properties: {
             recruit: {
               type: "array",
@@ -290,6 +290,15 @@ const TOOLS: Anthropic.Tool[] = [
                   notes: { type: "string" },
                 },
                 required: ["companion", "action", "name"],
+              },
+            },
+            hp: {
+              type: "array",
+              description: "Hit point changes for party ALLIES (never the player, who uses character_changes.hit_point_change). Report one entry for every ally who took damage or was healed this turn: the exact damage that landed as a negative number (an enemy hit for 9 is -9) or the healing as a positive number. Never leave a hurt ally out.",
+              items: {
+                type: "object",
+                properties: { companion: { type: "string", description: "The ally's name." }, change: { type: "integer", description: "Negative for damage, positive for healing." } },
+                required: ["companion", "change"],
               },
             },
             restore_gear: { type: "array", items: { type: "string" }, description: "Names of companions whose taken gear the player has now actually recovered and handed back." },
@@ -1192,6 +1201,12 @@ export async function POST(request: Request) {
               (campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name),
               (campaign.character_sheet as { name?: string }).name ?? "",
             ),
+            ...auditInitiativeRolled(
+              shown,
+              (reported as { round_order?: unknown }).round_order,
+              recent.filter((m) => m.role === "dm").map((m) => m.content),
+            ),
+            ...auditDuplicateDamage(shown),
             ...auditPointOfView(shown, (campaign.character_sheet as { name?: string }).name),
           ];
           if (problems.length > 0) {
