@@ -195,7 +195,7 @@ function StorageSection({ base }: { base: BaseStash }) {
         <p className="text-sm text-neutral-500">Nothing stored here yet.</p>
       ) : (
         <ul className="space-y-1 text-sm text-neutral-300">
-          {base.items.map((i, n) => (
+          {[...base.items].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })).map((i, n) => (
             <li key={`${i.name}-${n}`}>
               {i.name}
               {i.quantity > 1 ? ` x${i.quantity}` : ""}
@@ -239,6 +239,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   const [coinInput, setCoinInput] = useState("");
   const [coinKind, setCoinKind] = useState<CoinKind>("gp");
   const [picker, setPicker] = useState<{ line: ItemLine; count: number; kind: MarkKind } | null>(null);
+  const [takePicker, setTakePicker] = useState<{ id: string; name: string; max: number; count: number } | null>(null);
 
   /** Saves a change to the dragon's hoard record. */
   async function saveDragon(next: NonNullable<typeof dragon>) {
@@ -260,6 +261,14 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
   function flipHoard(id: string, key: "forSale" | "take") {
     if (!dragon) return;
     void saveDragon({ ...dragon, ledger: dragon.ledger.map((i) => (i.id === id ? { ...i, [key]: !i[key] } : i)) });
+  }
+  /** Marks a hoard item to come out when leaving the lair (qty = how many), or clears the mark (qty = null). */
+  function setTake(id: string, qty: number | null) {
+    if (!dragon) return;
+    void saveDragon({
+      ...dragon,
+      ledger: dragon.ledger.map((i) => (i.id === id ? { ...i, take: qty !== null, takeQty: qty !== null && qty < Math.max(1, i.quantity ?? 1) ? qty : undefined } : i)),
+    });
   }
   function setCoins() {
     if (!dragon) return;
@@ -311,6 +320,43 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
 
   return (
     <div className="fixed inset-0 z-30 overflow-y-auto bg-neutral-950">
+      {takePicker && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-sm rounded-xl border border-amber-400/40 bg-neutral-900 p-4">
+            <h3 className="mb-1 text-sm font-bold text-amber-100">How many to take out of the hoard?</h3>
+            <p className="mb-3 text-xs text-neutral-400">{takePicker.name}, the hoard holds {takePicker.max}.</p>
+            <input
+              type="range"
+              min={1}
+              max={takePicker.max}
+              value={takePicker.count}
+              onChange={(e) => setTakePicker({ ...takePicker, count: Number(e.target.value) })}
+              className="w-full accent-amber-400"
+              aria-label="How many to take"
+            />
+            <div className="mt-2 flex justify-between text-sm">
+              <span className="text-neutral-200">Leave: {takePicker.max - takePicker.count}</span>
+              <span className="font-semibold text-amber-200">Take: {takePicker.count}</span>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setTakePicker(null)} className="flex-1 rounded-lg border border-neutral-700 py-2 text-sm text-neutral-300">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const t = takePicker;
+                  setTakePicker(null);
+                  setTake(t.id, t.count);
+                }}
+                className="flex-1 rounded-lg bg-amber-400 py-2 text-sm font-bold text-neutral-950"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {picker && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-sm rounded-xl border border-amber-400/40 bg-neutral-900 p-4">
@@ -405,6 +451,12 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             setCoinInput={setCoinInput}
             onSetCoins={setCoins}
             onFlip={flipHoard}
+            onTake={(i) => {
+              const have = Math.max(1, i.quantity ?? 1);
+              if (i.take) setTake(i.id, null);
+              else if (have > 1 && !i.coins) setTakePicker({ id: i.id, name: i.name, max: have, count: have });
+              else setTake(i.id, have);
+            }}
             saveError={saveError}
           />
         ) : (
@@ -547,6 +599,7 @@ function HoardTab({
   setCoinInput,
   onSetCoins,
   onFlip,
+  onTake,
   saveError,
 }: {
   dragon: NonNullable<Campaign["character_sheet"]["dragon"]>;
@@ -558,11 +611,12 @@ function HoardTab({
   setCoinInput: (v: string) => void;
   onSetCoins: () => void;
   onFlip: (id: string, key: "forSale" | "take") => void;
+  onTake: (i: HoardItem) => void;
   saveError: string | null;
 }) {
   const total = dragon.ledger.filter((i) => i.status !== "stolen").reduce((n, i) => n + i.value, 0);
   const gp = (n: number) => `${Math.round(n).toLocaleString("en-US")} gp`;
-  const nameOf = (i: HoardItem) => `${i.name}${(i.quantity ?? 1) > 1 ? ` x${i.quantity}` : ""}`;
+  const nameOf = (i: HoardItem) => `${i.name}${(i.quantity ?? 1) > 1 ? ` x${i.quantity}` : ""}${i.take && i.takeQty ? ` (taking ${i.takeQty})` : ""}`;
   return (
     <div>
       <section className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
@@ -625,7 +679,7 @@ function HoardTab({
               <span className="text-center">Sell</span>
             </div>
             <ul>
-              {dragon.ledger.map((i) => (
+              {[...dragon.ledger].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })).map((i) => (
                 <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem_2.75rem] items-start gap-x-2 border-b border-neutral-800 py-1.5 text-sm text-neutral-300">
                   <span className="min-w-0 break-words">
                     {nameOf(i)}
@@ -636,7 +690,7 @@ function HoardTab({
                   <input
                     type="checkbox"
                     checked={Boolean(i.take)}
-                    onChange={() => onFlip(i.id, "take")}
+                    onChange={() => onTake(i)}
                     aria-label={`Take ${i.name} out when leaving the lair`}
                     className="mx-auto mt-0.5 h-5 w-5 accent-amber-400"
                   />
