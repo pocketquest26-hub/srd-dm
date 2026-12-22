@@ -23,7 +23,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
-import { applyDragon, applyDragonChanges, depositAtLair, enterLair, merchantVisit } from "@/lib/dragon";
+import { applyDragon, applyDragonChanges, depositAtLair, enterLair, levelsAbove, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
@@ -268,7 +268,9 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     if (next.dragon) {
       // A dragon's XP counts inside its age; its level and perks are recomputed at the end of the turn.
       const gain = Math.min(xp, 10000);
-      next.dragon = { ...next.dragon, xpInAge: next.dragon.xpInAge + gain };
+      // A hatchling made before the new level costs keeps the levels it already earned: freeze them, then new costs apply.
+      const legacy = next.dragon.age === 0 && next.dragon.hatchLegacy === undefined ? levelsAbove(0, next.dragon.xpInAge) : next.dragon.hatchLegacy;
+      next.dragon = { ...next.dragon, ...(legacy !== undefined ? { hatchLegacy: legacy } : {}), xpInAge: next.dragon.xpInAge + gain };
       next.xp = (next.xp ?? 0) + gain;
     } else {
       next.xp = Math.min(355000, (next.xp ?? 0) + Math.min(xp, 10000));
