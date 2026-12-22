@@ -111,7 +111,7 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
     lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
     gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
     requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
-    "Wearing sturdy, modest, high-necked fantasy clothing or armor, no text, no watermark.",
+    "No text, no watermark.",
     SAFE_TAIL,
   ];
   return parts.filter(Boolean).join(" ").slice(0, 1800);
