@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditMountsLeft } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditMountsLeft, auditCheckModifiers } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -898,7 +898,9 @@ function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: 
     .filter((m) => m.value !== 0)
     .slice(0, 8);
   const modifier = parts.reduce((t, m) => t + m.value, 0);
-  const shownMod = parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("");
+  const modsText = parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("");
+  // A check or save with a real bonus of zero still shows "+0", so a missing bonus can be told from a zero one.
+  const shownMod = modsText || (/\b(check|save|saving throw)\b/i.test(cleanLabel) ? "+0" : "");
 
   // Two d20s in one roll can only mean advantage or disadvantage, never a sum. If the AI forgot to say which, advantage is the usual reason (attacks from hiding).
   const mode = spec[3]?.toLowerCase().startsWith("adv") ? "advantage" : spec[3] ? "disadvantage" : sides === 20 && dice.length >= 2 ? "advantage" : "normal";
@@ -1249,6 +1251,10 @@ export async function POST(request: Request) {
               campaign.character_sheet.equipment.some((i) => i.quantity > 0 && /\b(horse|pony|mule|donkey|camel|steed|elephant)\b/i.test(i.name)),
             ),
             ...auditPointOfView(shown, (campaign.character_sheet as { name?: string }).name),
+            ...auditCheckModifiers(shown, [
+              { name: (campaign.character_sheet as { name?: string }).name ?? "You", skills: campaign.character_sheet.skills as never },
+              ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, skills: c.sheet.skills as never })),
+            ]),
           ];
           if (problems.length > 0) {
             auditPasses++;

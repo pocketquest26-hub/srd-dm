@@ -223,3 +223,35 @@ export function auditMountsLeft(text: string, report: unknown, mountsOwned: bool
     "The narration leaves horses or other mounts behind (tied up, stabled or left), but the report has no mounts entry. Call report_turn again with the SAME rolls and add mounts with action \"leave\" (the exact gear name, count, and where). A mount that is not with the party adds nothing to what they can carry. If the animals are still with the party, rewrite the narration so it does not say they were left.",
   ];
 }
+
+export interface CheckParty {
+  name: string;
+  skills: Record<string, { bonus?: number } | undefined> | undefined;
+}
+
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, "");
+
+/** Catches ability or skill checks and saves shown with no modifier at all (a bare d20), which drops the character's bonus. */
+export function auditCheckModifiers(text: string, party: CheckParty[]): string[] {
+  const out: string[] = [];
+  const re = /\u27e6([^\u27e6\u27e7:]*?(?:check|save|saving throw)[^\u27e6\u27e7:]*):\s*(\d{1,2})\/20([^\u27e6\u27e7]*)\u27e7/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const rest = m[3].trim();
+    // Anything starting with + or - or = carries a modifier or a total.
+    if (/^[+\-=]/.test(rest)) continue;
+    const label = m[1].trim();
+    const skillKey = norm(label.replace(/\(.*?\)/g, "").replace(/\b(check|saving throw|save)\b/gi, ""));
+    const known = party
+      .map((p) => {
+        const entry = p.skills ? Object.entries(p.skills).find(([k]) => norm(k) === skillKey) : undefined;
+        const b = entry?.[1]?.bonus;
+        return typeof b === "number" ? `${p.name} ${b >= 0 ? "+" : ""}${b}` : "";
+      })
+      .filter(Boolean);
+    out.push(
+      `The roll "${label}" is shown as a bare d20 with no modifier. Every ability check, skill check and save shows the d20 PLUS the bonus on the sheet of whoever rolls, and the total, for example 11/20+3 (CHA)+2 (Prof)=16 (a roll with advantage keeps the same pattern). Write +0 only if the bonus is truly 0.${known.length > 0 ? ` Sheet bonuses for this skill: ${known.join(", ")}.` : ""} Name who is rolling in the label, such as "Intimidation Check (Corran)". Redo this roll with the SAME dice and the right bonus, and make the outcome match the new total.`,
+    );
+  }
+  return out;
+}
