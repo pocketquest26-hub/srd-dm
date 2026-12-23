@@ -763,7 +763,7 @@ const WOUND_ENDINGS = [
   "he stumbles over something and goes down hard", "she clutches the wound and keeps standing a moment too long", "he pitches face first", "he drops the weapon and stares at his hands",
   "she is thrown against the wall", "he dies on his feet, then falls", "she lurches sideways, cursing", "he reels away and collapses against a cart or rock",
   "she tries to scream and cannot", "he backs away, then sits down heavily", "she whirls twice and drops", "he sinks slowly, eyes still open", "she slams into the ground and slides",
-  "he topples like a cut tree", "she goes limp all at once", "he tries to fight on one-handed, then fails", "she staggers into her friends and falls with them", "he is lifted and flung aside",
+  "he topples like a cut tree", "she folds around the wound and slides down the wall", "his weapon rings away across the stones", "she is dead before the sword leaves her hand", "he falls against the fire and the sparks go up", "she drops into the mud with a wet sound", "his horse bolts, dragging the empty stirrup", "he sags in the saddle and slips sideways", "she grabs a doorframe, then lets go", "he sits, quite calmly, and is gone", "she coughs once and the fight goes out of her", "she goes limp all at once", "he tries to fight on one-handed, then fails", "she staggers into her friends and falls with them", "he is lifted and flung aside",
 ];
 
 function woundSeedText(): string {
