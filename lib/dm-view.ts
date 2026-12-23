@@ -120,8 +120,67 @@ function spellcastingView(raw: unknown): Rec | undefined {
   return view;
 }
 
+
+/** One gear item as a short line for the AI. */
+export function gearLine(e: Rec): string {
+  const qty = num(e.quantity);
+  const bits = [str(e.name)];
+  if (qty > 1) bits.push(`x${qty}`);
+  if (e.equipped === true) bits.push("[equipped]");
+  if (e.forStore === true) bits.push("[to store at camp]");
+  if (e.forSale === true) bits.push(typeof e.markQty === "number" && e.markQty < qty ? `[${e.markQty} for sale]` : "[for sale]");
+  if (str(e.storedIn)) bits.push(`(in ${str(e.storedIn)})`);
+  if (str(e.tiedAt)) bits.push(`(tied at ${str(e.tiedAt)})`);
+  const notes = str(e.notes);
+  const details = e.equipped === true ? str(e.details) : "";
+  const extra = [notes ? clip(notes, 80) : "", details ? clip(details, 160) : ""].filter(Boolean).join(" | ");
+  return extra ? `${bits.join(" ")} - ${extra}` : bits.join(" ");
+}
+
+// Words in the player's message that call for the whole pack (looting, shopping, sorting gear).
+const OPEN_PACK = /\b(loot|search|strip|inventory|backpack|pack|sell|buy|shop|trade|barter|store|hoard|stash|divide|split|share|distribute|hand (?:out|over)|give|swap|equip|unequip|put away|drop|what (?:do|have)|everything|all (?:my|our|the)|check (?:my|our)|list|gear|supplies|camp)\b/i;
+// Everyday actions and the kind of item they usually need.
+const ACTION_ITEMS: { when: RegExp; items: RegExp }[] = [
+  { when: /\b(lock|locked|pick|unlock|lockpick|trap|disarm)\b/i, items: /thieves|lockpick|key|tools/i },
+  { when: /\b(pry|prise|force|crowbar|lever|wedge|break open|open the (?:crate|chest|door|gate))\b/i, items: /crowbar|hammer|piton|axe/i },
+  { when: /\b(climb|rope|descend|rappel|lower|haul|scale|cliff|wall|cross the)\b/i, items: /rope|piton|grappl|hook|ladder|chain/i },
+  { when: /\b(dark|light|torch|lantern|candle|cave|tunnel|crypt|mine|ignite|fire|burn|camp)\b/i, items: /torch|lantern|candle|tinder|flint|oil|lamp/i },
+  { when: /\b(eat|food|meal|hungry|ration|cook|feast|stew)\b/i, items: /ration|food|bread|meat|cheese|jerky|spice|mess kit|cooking/i },
+  { when: /\b(drink|water|thirst|waterskin|canteen|refill)\b/i, items: /waterskin|flask|canteen|water|wine|ale/i },
+  { when: /\b(sleep|rest|bed|bedroll|tent|camp|night)\b/i, items: /bedroll|tent|blanket|bedding/i },
+  { when: /\b(heal|bandage|treat|stabili[sz]e|wound|potion|medicine|poison|antidote|bleed)\b/i, items: /healer|potion|bandage|salve|antitoxin|herbalism|kit/i },
+  { when: /\b(read|write|map|scroll|letter|note|ink|journal|sign)\b/i, items: /ink|quill|parchment|paper|journal|scroll|map|book|letter/i },
+  { when: /\b(swim|boat|row|raft|river|sail|ferry)\b/i, items: /rope|boat|oar|raft|pole/i },
+  { when: /\b(mount|ride|horse|saddle|tack|reins|stable)\b/i, items: /saddle|bridle|tack|horse|pony|mule|stable|feed/i },
+  { when: /\b(dig|shovel|bury|grave|excavate|mine)\b/i, items: /shovel|pick|spade|trowel/i },
+  { when: /\b(fish|net|hook|bait|trap(?:ped)? (?:an )?animal|snare)\b/i, items: /fishing|net|snare|trap|hook/i },
+  { when: /\b(disguise|forge|forged|cosmetic|costume|mask)\b/i, items: /disguise|forgery|costume|mask|paint/i },
+  { when: /\b(play|music|song|sing|lute|drum|flute|perform)\b/i, items: /lute|drum|flute|horn|pipes|lyre|viol|instrument/i },
+  { when: /\b(smith|forge|craft|repair|mend|sharpen|whet|carve|brew|cook)\b/i, items: /tool|hammer|whetstone|kit|anvil|needle|thread/i },
+];
+
+/**
+ * Which gear to show the AI this turn. Always: what is equipped and ammunition. Also: items the player's message names,
+ * items the action usually needs (lockpicks to pick a lock, a rope to climb), and the whole pack when the message is about
+ * looting, shopping or sorting gear (or a buyer is open). Everything else is only counted.
+ */
+export function gearForTurn(items: unknown, playerText: string, tradeOpen: boolean): { shown: Rec[]; hidden: number } {
+  const all = asArray(items).filter(isRec);
+  const said = playerText.toLowerCase();
+  const wantsAll = tradeOpen || OPEN_PACK.test(playerText);
+  const needed = ACTION_ITEMS.filter((a) => a.when.test(playerText)).map((a) => a.items);
+  const named = (name: string) => name.toLowerCase().split(/[^a-z]+/).some((w) => w.length >= 4 && said.includes(w));
+  const shown = all.filter((e) => {
+    const name = str(e.name);
+    if (wantsAll || e.equipped === true || str(e.tiedAt)) return true;
+    if (str(e.category) === "Ammunition" || /arrow|bolt|bullet|dart/i.test(name)) return true;
+    return named(name) || needed.some((re) => re.test(name));
+  });
+  return { shown, hidden: all.length - shown.length };
+}
+
 /** The character sheet as the AI sees it: same facts, far fewer words. */
-export function sheetForDm(sheet: PlaySheet): Rec {
+export function sheetForDm(sheet: PlaySheet, withEquipment = true): Rec {
   const s = sheet as unknown as Rec;
   const view: Rec = {};
 
@@ -218,21 +277,7 @@ export function sheetForDm(sheet: PlaySheet): Rec {
     .map((a) => `${str(a.name)}: ${str(a.attackBonusOrSaveDC)}, ${str(a.damage)} ${str(a.damageType)}`.trim());
   if (attacks.length > 0) view.attacks = attacks;
 
-  const equipment = asArray(s.equipment)
-    .filter(isRec)
-    .map((e) => {
-      const qty = num(e.quantity);
-      const bits = [str(e.name)];
-      if (qty > 1) bits.push(`x${qty}`);
-      if (e.equipped === true) bits.push("[equipped]");
-      if (e.forStore === true) bits.push("[to store at camp]");
-      if (e.forSale === true) bits.push(typeof e.markQty === "number" && e.markQty < qty ? `[${e.markQty} for sale]` : "[for sale]");
-      if (str(e.storedIn)) bits.push(`(in ${str(e.storedIn)})`);
-      const notes = str(e.notes);
-      const details = e.equipped === true ? str(e.details) : "";
-      const extra = [notes ? clip(notes, 80) : "", details ? clip(details, 160) : ""].filter(Boolean).join(" | ");
-      return extra ? `${bits.join(" ")} - ${extra}` : bits.join(" ");
-    });
+  const equipment = withEquipment ? asArray(s.equipment).filter(isRec).map(gearLine) : [];
   if (equipment.length > 0) view.equipment = equipment;
   const loadouts = asArray(s.loadouts)
     .filter(isRec)

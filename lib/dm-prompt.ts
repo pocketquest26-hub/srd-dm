@@ -14,7 +14,7 @@ import { domainPromptLines } from "@/lib/domain";
 import { intelPromptLines } from "@/lib/intel";
 import { castPromptLines, questPromptLines, reclaimPromptLines } from "@/lib/quests";
 import { companionResourcesLine, resourcesPromptLine } from "@/lib/resources";
-import { notesForDm, sheetForDm } from "@/lib/dm-view";
+import { gearForTurn, gearLine, notesForDm, sheetForDm } from "@/lib/dm-view";
 import { basePromptLines } from "@/lib/base";
 import { dungeonPromptLines } from "@/lib/dungeon";
 import { encounterPromptLines } from "@/lib/encounters";
@@ -225,6 +225,17 @@ function clipText(text: string | undefined, n: number): string {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 }
 
+
+/** The player's own gear for this turn: only what matters (see gearForTurn), with the rest counted. */
+function playerGearLines(campaign: Campaign, playerText: string): string[] {
+  const { shown, hidden } = gearForTurn(campaign.character_sheet.equipment, playerText, Boolean(campaign.notes.trade));
+  const lines = shown.map((e) => gearLine(e as Record<string, unknown>));
+  return [
+    `PLAYER GEAR (current; equipped items, ammunition and what this message or action needs${hidden > 0 ? `; ${hidden} more items are in the pack and not listed here to save space. They are real: when the player names one, or looting, shopping or sorting gear comes up, the game lists the whole pack. Never say the player lacks an item just because it is not shown, and when an item is gained, lost or used up, report it in equipment_changes as always` : ""}):`,
+    lines.length > 0 ? lines.map((l) => `- ${l}`).join("\n") : "(nothing listed)",
+  ];
+}
+
 /** A short summary of each companion in the party (their full sheets are kept by the game). */
 function partyPromptLines(campaign: Campaign, playerText = ""): string[] {
   const party = (campaign.notes.companions ?? []).filter((c) => c.inParty);
@@ -238,20 +249,15 @@ function partyPromptLines(campaign: Campaign, playerText = ""): string[] {
       const traits = (s.speciesTraits ?? []).map((t) => `${t.name}: ${clipText(t.description, 45)}`);
       const features = (s.classFeatures ?? []).map((f) => f.name);
       const gear = (s.equipment ?? []).filter((e) => e.equipped).map((e) => e.name);
-      const inFight = (campaign.notes.fightFoes ?? []).length > 0;
-      const said = playerText.toLowerCase();
-      // An item counts as named when the player's message uses one of its words (four letters or more).
-      const named = (e: { name: string }) => e.name.toLowerCase().split(/[^a-z]+/).some((w) => w.length >= 4 && said.includes(w));
       const label = (e: { name: string; quantity?: number }) => `${e.name}${(e.quantity ?? 1) > 1 ? ` x${e.quantity}` : ""}`;
       const isArms = (e: { category?: string; name: string }) =>
         e.category === "Weapon" || e.category === "Ammunition" || /bow|arrow|bolt|dagger|sword|axe|spear|mace|staff|shield/i.test(e.name);
-      const spare = (s.equipment ?? []).filter((e) => !e.equipped);
-      // Carried arms: ammunition always (the counts matter), other spare weapons only when not in a fight or when the player names them.
-      const carried = spare.filter((e) => isArms(e) && (e.category === "Ammunition" || /arrow|bolt/i.test(e.name) || !inFight || named(e))).map(label);
-      const rest = spare.filter((e) => !isArms(e));
-      const shown = rest.filter((e, i) => named(e) || (!inFight && i < 12));
-      const otherGear = shown.map(label);
-      const hidden = spare.length - carried.length - shown.length;
+      // Spare gear: only what the message names, the action needs, or a looting/shopping message calls for (see gearForTurn).
+      const { shown: shownAll } = gearForTurn(s.equipment ?? [], playerText, Boolean(campaign.notes.trade));
+      const shownSpare = (shownAll as unknown as { name: string; quantity?: number; category?: string; equipped?: boolean }[]).filter((e) => !e.equipped);
+      const carried = shownSpare.filter(isArms).map(label);
+      const otherGear = shownSpare.filter((e) => !isArms(e)).map(label);
+      const hidden = (s.equipment ?? []).filter((e) => !e.equipped).length - shownSpare.length;
       return [
         `- ${s.name}: level ${s.level} ${s.speciesId} ${s.subclass ? `${s.classId} (${s.subclass})` : s.classId}; HP ${s.hitPoints.current}/${s.hitPoints.max}; AC ${s.armorClass}; STR ${a.str.score} DEX ${a.dex.score} CON ${a.con.score} INT ${a.int.score} WIS ${a.wis.score} CHA ${a.cha.score}; temperament: ${c.temperament}`,
         feats.length > 0 ? `    Feats (real, from their sheet): ${feats.join(" | ")}` : "",
@@ -334,6 +340,7 @@ export function buildStateText(campaign: Campaign, playerText = ""): string {
     ...clockPromptLines(getClock(campaign.notes)),
     ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
     ...partyPromptLines(campaign, playerText),
+    ...playerGearLines(campaign, playerText),
     ...ruleModuleLines(campaign, playerText),
     ...basePromptLines(campaign.notes.base),
     ...questPromptLines(campaign.notes.quests),
@@ -397,7 +404,7 @@ export function buildSystemBlocks(campaign: Campaign, openingScene: string, with
       type: "text",
       text: [
         "CHARACTER SHEET (current; a shortened copy for you. Skill bonuses already include everything, and anything not listed here is not on the sheet)",
-        JSON.stringify(sheetForDm(campaign.character_sheet)),
+        JSON.stringify(sheetForDm(campaign.character_sheet, false)),
         "",
         "OPENING SCENE (how this adventure began)",
         openingScene,
