@@ -1351,7 +1351,7 @@ export async function POST(request: Request) {
 
   // 7. Apply the turn report to the campaign state
   if (ranTooLong && report === null) {
-    return fail("The Dungeon Master's reply ran too long and was dropped, so nothing was recorded. Please send your message again.", 502);
+    return fail("The Dungeon Master's reply ran too long and was dropped, so nothing was recorded. Tip: send just one turn at a time (one action or one round of a fight), then send the next. Your message is back in the box, so you can trim it and send it again.", 502);
   }
   let toApply: unknown = report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null);
   // Safety net: the player asked for a rest and enough time passed, but the DM forgot to report it.
