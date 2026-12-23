@@ -1200,15 +1200,16 @@ export async function POST(request: Request) {
           "Your last reply was cut off because it was too long, so it was not recorded. Call report_turn again, with the same rolls." +
           aim +
           " Keep every report field the story really needs, but nothing else.";
-        if (toolUses.length > 0) {
-          conversation.push({ role: "assistant", content: response.content });
-          conversation.push({
-            role: "user",
-            content: toolUses.map((t): Anthropic.ToolResultBlockParam => ({ type: "tool_result", tool_use_id: t.id, content: tooLong, is_error: true })),
-          });
+        // The cut-off reply is thrown away, not sent back: it could be thousands of tokens, and a bigger prompt costs far more
+        // (Haiku charges 5 times the rate once a prompt passes 100,000 tokens). The instruction rides on the last user message instead.
+        const lastMsg = conversation[conversation.length - 1];
+        const note: Anthropic.ContentBlockParam = { type: "text", text: tooLong };
+        if (lastMsg && lastMsg.role === "user") {
+          const blocks: Anthropic.ContentBlockParam[] =
+            typeof lastMsg.content === "string" ? [{ type: "text", text: lastMsg.content }] : [...lastMsg.content];
+          conversation[conversation.length - 1] = { role: "user", content: [...blocks, note] };
         } else {
-          conversation.push({ role: "assistant", content: response.content });
-          conversation.push({ role: "user", content: tooLong });
+          conversation.push({ role: "user", content: [note] });
         }
         continue;
       }
