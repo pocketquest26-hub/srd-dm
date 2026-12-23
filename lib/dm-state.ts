@@ -795,7 +795,7 @@ export function applyTurn(
     }
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
-  let changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
+  const changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
   if (campaign.notes.mounts) notes.mounts = campaign.notes.mounts;
   // Companions' limited-use resources (such as Mara's tormented souls): spent as the story reports, restored on rests.
   if (notes.companions && notes.companions.length > 0) {
