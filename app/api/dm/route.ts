@@ -18,7 +18,7 @@ import { fingerprint, makeSnapshot } from "@/lib/undo";
 import { judgeRedo, MAX_REDO_CHECKS } from "@/lib/redo-check";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 150;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const MAX_MESSAGE_LENGTH = 1500;
@@ -1143,7 +1143,7 @@ export async function POST(request: Request) {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
       const response = await client.messages.create({
         model: MODEL,
-        max_tokens: 5500,
+        max_tokens: 9000,
         system,
         messages: withMessageCache(conversation),
         tools: TOOLS,
@@ -1174,8 +1174,8 @@ export async function POST(request: Request) {
       // The reply ran out of room mid-report: the report may be cut off, so never trust it. Ask again, shorter.
       if (response.stop_reason === "max_tokens") {
         console.error("DM reply cut off at max_tokens");
-        // A cut-off this late leaves no time for a second try inside the 60 second limit: stop now instead of timing out.
-        if (Date.now() - turnStartedAt > 30000) {
+        // A cut-off this late leaves no time for a second try inside the 150 second limit: stop now instead of timing out.
+        if (Date.now() - turnStartedAt > 75000) {
           ranTooLong = true;
           break;
         }
