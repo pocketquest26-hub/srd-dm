@@ -15,7 +15,7 @@ import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { applyTurn } from "@/lib/dm-state";
 import { buildSystemBlocks, buildStateText, STATE_MARKER } from "@/lib/dm-prompt";
-import type { Campaign, CampaignMessage } from "@/lib/campaign";
+import type { Campaign, CampaignMessage, UndoSnapshot } from "@/lib/campaign";
 import { fingerprint, makeSnapshot } from "@/lib/undo";
 import { judgeRedo, MAX_REDO_CHECKS } from "@/lib/redo-check";
 
@@ -123,6 +123,11 @@ const TOOLS: Anthropic.Tool[] = [
           },
         },
         narration: { type: "string", description: "Your narration and reply to the player." },
+        corrected_dm_error: {
+          type: "boolean",
+          description:
+            "TRUE only when the player's message points out a real mistake YOU made in an earlier turn (a broken SRD rule, wrong numbers, an item or fact that contradicts the sheet, the notes or the story so far, a missed record) and this turn admits and fixes it. FALSE when no real mistake was made, when the player only dislikes a result or a roll, when they just ask a rules question, or when the message also takes a new in-story action beyond the fix. A true value is checked by a referee.",
+        },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
         fight_foes: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "HIDDEN FIGHT LEDGER. Report every enemy the moment it enters a fight (all of them when the fight starts, and each reinforcement when it arrives), with the XP of one such foe and how many. Report each foe only once." },
         fight_foes_remove: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "Foes registered earlier that left the fight alive and will come back later (fled, escaped), or that turned out not to be enemies. Their XP is taken off the ledger." },
@@ -851,8 +856,10 @@ export async function POST(request: Request) {
 
   // 3b. Tokens: when they are switched on, a turn needs a token, and dragons need Dragon Access.
   const enforced = tokensEnforced();
+  let paysTokens = false;
   if (enforced) {
     const status = await readStatus(supabase);
+    paysTokens = !status?.is_owner;
     if (status && !status.is_owner) {
       if (campaign.character_sheet.dragon && !status.dragon_active) {
         return NextResponse.json(
@@ -1143,6 +1150,43 @@ export async function POST(request: Request) {
   const turn = applyTurn(campaign, toApply, (max) => randomInt(max));
   if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
 
+  // 7b. The player called out a mistake and the DM fixed it: that turn is free, once a referee agrees it was real.
+  let freeCorrection = false;
+  const claimsFix = Boolean(toApply && typeof toApply === "object" && (toApply as Record<string, unknown>).corrected_dm_error === true);
+  if (claimsFix && !redo && enforced && paysTokens) {
+    const lastDm = recent[recent.length - 1];
+    const lastPlayer = recent[recent.length - 2];
+    if (lastDm?.role === "dm") {
+      const prior = campaign.notes.undo;
+      const snapshot: UndoSnapshot =
+        prior && lastPlayer?.role === "player" && prior.playerText === lastPlayer.content
+          ? prior
+          : {
+              sheet: campaign.character_sheet,
+              notes: campaign.notes,
+              scene: campaign.current_scene,
+              lastNarration: campaign.last_narration,
+              playerText: lastPlayer?.role === "player" ? lastPlayer.content : "",
+              after: "",
+            };
+      try {
+        const ruling = await judgeRedo({
+          client,
+          model: MODEL,
+          campaign,
+          undo: snapshot,
+          earlier: recent.slice(0, -2).map((m) => ({ role: m.role, content: stripCostLine(m.content) })),
+          narration: stripCostLine(lastDm.content),
+          complaint: playerText,
+        });
+        turnCostCents += ruling.costCents;
+        freeCorrection = ruling.upheld;
+      } catch (e) {
+        console.error("Correction check error", e);
+      }
+    }
+  }
+
   const inserted = insertRolls(turn.narration, rolls, pool);
   turn.narration = inserted.text;
 
@@ -1189,7 +1233,7 @@ export async function POST(request: Request) {
       campaign_id: campaignId,
       user_id: user.id,
       role: "dm",
-      content: `${turn.narration}\n\n${costLine(turnCostCents, (pastTurns ?? 0) + 1, costBefore)}`,
+      content: `${turn.narration}\n\n${costLine(turnCostCents, (pastTurns ?? 0) + 1, costBefore)}${freeCorrection ? " · Mistake fixed: no token used" : ""}`,
       rolls: inserted.unused,
     },
   ];
@@ -1203,8 +1247,14 @@ export async function POST(request: Request) {
     (a, b) => a.seq - b.seq,
   );
 
-  // Charge the token only now that the turn worked (a failed turn costs nothing). Fixing a mistake is free.
-  const tokensLeft = enforced && !redo ? await chargeTokens(supabase, TOKENS_PER_TURN, "turn") : null;
+  // Charge the token only now that the turn worked (a failed turn costs nothing).
+  // Fixing a mistake is free: the Redo button, or a message calling out a real DM error that this turn fixed.
+  const tokensLeft = enforced && !redo && !freeCorrection ? await chargeTokens(supabase, TOKENS_PER_TURN, "turn") : null;
 
-  return NextResponse.json({ campaign: updatedRow, messages, ...(tokensLeft !== null ? { tokens: tokensLeft } : {}) });
+  return NextResponse.json({
+    campaign: updatedRow,
+    messages,
+    ...(tokensLeft !== null ? { tokens: tokensLeft } : {}),
+    ...(freeCorrection ? { freeCorrection: true } : {}),
+  });
 }
