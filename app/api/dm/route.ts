@@ -909,6 +909,36 @@ function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: 
   return `${ROLL_OPEN}${cleanLabel}: ${shown}${shownMod}${shownMod || dice.length > 1 ? `=${total}` : ""}${ROLL_CLOSE}`;
 }
 
+/**
+ * Initiative rolls are shown short: "Name: roll+modifier=total", no ability or item names, and a run of them
+ * back to back is sorted from the highest total to the lowest, so the list itself is the turn order.
+ */
+function compactInitiative(text: string): string {
+  const tidy = (tok: string) => {
+    const at = tok.indexOf(": ");
+    if (at < 0) return tok;
+    const head = tok.slice(0, at + 2);
+    const tail = tok.slice(at + 2).replace(/\s*\((?!advantage|disadvantage)[A-Za-z][A-Za-z' ]*\)/g, "");
+    const merged = tail.replace(/(?<=\/20|\))((?:[+-]\d+){2,})/g, (run) => {
+      const sum = (run.match(/[+-]\d+/g) ?? []).reduce((x, y) => x + Number(y), 0);
+      return sum === 0 ? "+0" : `${sum > 0 ? "+" : "-"}${Math.abs(sum)}`;
+    });
+    return head + merged;
+  };
+  const totalOf = (tok: string) => {
+    const eq = /=\s*(-?\d+)/.exec(tok);
+    if (eq) return Number(eq[1]);
+    const d = /:\s*(\d+)\/20/.exec(tok);
+    return d ? Number(d[1]) : 0;
+  };
+  return text.replace(/(?:\u27E6Initiative[^\u27E7]*\u27E7[ \t]*(?:\r?\n[ \t]*)*){1,}/g, (block) => {
+    const toks = (block.match(/\u27E6Initiative[^\u27E7]*\u27E7/g) ?? []).map(tidy);
+    const order = toks.map((tok, i) => ({ tok, i, n: totalOf(tok) })).sort((x, y) => y.n - x.n || x.i - y.i);
+    const trailing = /\s*$/.exec(block)?.[0] ?? "";
+    return order.map((o) => o.tok).join("\n") + trailing;
+  });
+}
+
 /** Swaps roll tokens in the narration for the real rolls, and returns the rolls that were never used. */
 function insertRolls(narration: string, rolls: string[], pool: DicePool): { text: string; unused: string[] } {
   const used = new Set<number>();
@@ -927,7 +957,7 @@ function insertRolls(narration: string, rolls: string[], pool: DicePool): { text
     return "";
   });
   // Never show a broken token to the player.
-  const text = withTool.replace(/\{\{[^}]*\}\}/g, "");
+  const text = compactInitiative(withTool.replace(/\{\{[^}]*\}\}/g, ""));
   return { text, unused: rolls.filter((_r, i) => !used.has(i)) };
 }
 
@@ -1126,13 +1156,25 @@ export async function POST(request: Request) {
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
-      const response = await client.messages.create({
+      // Streamed, so that if the reply is cut off we still have the half-written report to look at.
+      let partialSnapshot: unknown = null;
+      let partialJsonTail = "";
+      let partialTextLen = 0;
+      const stream = client.messages.stream({
         model: MODEL,
         max_tokens: 9000,
         system,
         messages: withMessageCache(conversation),
         tools: TOOLS,
       });
+      stream.on("inputJson", (partial: string, snapshot: unknown) => {
+        partialSnapshot = snapshot;
+        partialJsonTail = (partialJsonTail + partial).slice(-1500);
+      });
+      stream.on("text", (delta: string) => {
+        partialTextLen += delta.length;
+      });
+      const response = await stream.finalMessage();
       const usage = {
         input: response.usage.input_tokens ?? 0,
         cacheRead: response.usage.cache_read_input_tokens ?? 0,
@@ -1174,8 +1216,16 @@ export async function POST(request: Request) {
             }
           }
         }
+        // The cut-off tool call usually comes back empty, so read the half-written report from the stream instead.
+        if (partialSnapshot && typeof partialSnapshot === "object" && !Array.isArray(partialSnapshot)) {
+          for (const [k, v] of Object.entries(partialSnapshot as Record<string, unknown>)) {
+            parts.push({ label: k, size: JSON.stringify(v ?? "").length });
+          }
+        }
         parts.sort((a, b) => b.size - a.size);
-        console.error("DM cut-off parts", JSON.stringify(parts.slice(0, 6)));
+        console.error("DM cut-off parts", JSON.stringify(parts.slice(0, 8)));
+        console.error("DM cut-off text length", partialTextLen);
+        console.error("DM cut-off tail", partialJsonTail.slice(-700));
         const biggest = parts[0];
         const aim =
           biggest && biggest.label !== "narration" && biggest.label !== "narration text"
