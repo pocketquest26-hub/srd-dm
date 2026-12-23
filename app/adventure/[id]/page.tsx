@@ -427,7 +427,7 @@ export default function AdventurePage() {
         body: JSON.stringify({ campaignId: id, message: text }),
       });
       // A reply that takes too long can come back as a plain error page instead of data. Treat that as "ran too long".
-      const data = await response.json().catch(() => ({ error: "The Dungeon Master took too long and nothing was recorded. Tip: send just one turn at a time (one action or one round of a fight), then send the next. Your message is back in the box, so you can send it again." }));
+      const data = await response.json().catch(() => ({ error: "There was an error with the DM's narration. Check that you are only giving a prompt for one turn and possibly shorten your prompt." }));
       if (!response.ok) throw new Error(data.error ?? "The Dungeon Master could not respond.");
 
       setMessages((m) => [...m.filter((x) => x.id !== optimistic.id), ...(data.messages as CampaignMessage[])]);
