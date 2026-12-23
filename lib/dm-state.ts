@@ -86,58 +86,6 @@ function stringList(v: unknown, maxLen: number): string[] {
     .filter((x) => x.length > 0);
 }
 
-/** Mounts left behind or recovered: a left mount stays in the gear list, marked with where it is tied up, and adds no carrying capacity until it is recovered. */
-function applyMounts(sheet: PlaySheet, raw: unknown): PlaySheet {
-  let equipment = sheet.equipment.map((i) => ({ ...i }));
-  for (const r of list(raw).slice(0, 6)) {
-    if (!isRecord(r)) continue;
-    const name = text(r.name, 60);
-    const count = Math.max(1, Math.min(20, int(r.count) ?? 1));
-    if (!name) continue;
-    const key = name.toLowerCase();
-    const match = (n: string) => n.toLowerCase().includes(key) || key.includes(n.toLowerCase());
-    if (r.action === "leave") {
-      const where = text(r.where, 60) || "left behind";
-      let left = count;
-      const moved: EquipmentItem[] = [];
-      equipment = equipment
-        .map((i) => {
-          if (left <= 0 || i.tiedAt || !match(i.name) || i.quantity < 1) return i;
-          const take = Math.min(left, i.quantity);
-          left -= take;
-          moved.push({ ...i, quantity: take, tiedAt: where });
-          return { ...i, quantity: i.quantity - take };
-        })
-        .filter((i) => i.quantity > 0);
-      for (const m of moved) {
-        const at = equipment.findIndex((i) => i.tiedAt === m.tiedAt && i.name.toLowerCase() === m.name.toLowerCase());
-        if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + m.quantity };
-        else equipment.push(m);
-      }
-    } else if (r.action === "recover") {
-      let want = count;
-      const back: EquipmentItem[] = [];
-      equipment = equipment
-        .map((i) => {
-          if (want <= 0 || !i.tiedAt || !match(i.name)) return i;
-          const take = Math.min(want, i.quantity);
-          want -= take;
-          const { tiedAt: _gone, ...rest } = i;
-          void _gone;
-          back.push({ ...rest, quantity: take });
-          return { ...i, quantity: i.quantity - take };
-        })
-        .filter((i) => i.quantity > 0);
-      for (const b of back) {
-        const at = equipment.findIndex((i) => !i.tiedAt && i.name.toLowerCase() === b.name.toLowerCase());
-        if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + b.quantity };
-        else equipment.push(b);
-      }
-    }
-  }
-  return { ...sheet, equipment };
-}
-
 function findItem(items: EquipmentItem[], name: string): number {
   return items.findIndex((i) => i.name.toLowerCase() === name.toLowerCase());
 }
@@ -848,18 +796,6 @@ export function applyTurn(
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
   let changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
-  if (report.mounts !== undefined) {
-    const all = list(report.mounts).filter(isRecord);
-    const holderOf = (m: Record<string, unknown>) => text(m.holder, 60).toLowerCase();
-    changedSheet = applyMounts(changedSheet, all.filter((m) => !holderOf(m)));
-    // A mount that belongs to a companion is tied up or recovered on that companion's own gear list.
-    if (all.some((m) => holderOf(m)) && notes.companions) {
-      notes.companions = notes.companions.map((c) => {
-        const mine = all.filter((m) => holderOf(m) && c.sheet.name.toLowerCase().includes(holderOf(m)));
-        return mine.length > 0 ? { ...c, sheet: applyMounts(c.sheet, mine) } : c;
-      });
-    }
-  }
   if (campaign.notes.mounts) notes.mounts = campaign.notes.mounts;
   // Companions' limited-use resources (such as Mara's tormented souls): spent as the story reports, restored on rests.
   if (notes.companions && notes.companions.length > 0) {

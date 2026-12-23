@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditMountsLeft, auditCheckModifiers } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -400,23 +400,6 @@ const TOOLS: Anthropic.Tool[] = [
               status: { type: "string", enum: ["open", "done"] },
             },
             required: ["subject", "detail"],
-          },
-        },
-        mounts: {
-          type: "array",
-          description:
-            "Horses and other mounts or pack animals the party leaves behind or gets back. action leave: the party dismounts and leaves them somewhere (name as in the gear list, count, where, optional note such as tied in the alders); the game keeps them on the gear list marked with where they are, and they add no carrying capacity while left. action recover: the party collects them again and the mark is removed (give the same name and count). Never use equipment_changes for this.",
-          items: {
-            type: "object",
-            properties: {
-              action: { type: "string", enum: ["leave", "recover"] },
-              name: { type: "string" },
-              count: { type: "integer" },
-              where: { type: "string" },
-              note: { type: "string" },
-              holder: { type: "string", description: "Leave out for a mount in the player's own gear. Give a companion's name when the mount is on THAT companion's gear list." },
-            },
-            required: ["action", "name"],
           },
         },
         trading: {
@@ -1242,11 +1225,6 @@ export async function POST(request: Request) {
               recent.filter((m) => m.role === "dm").map((m) => m.content),
             ),
             ...auditDuplicateDamage(shown),
-            ...auditMountsLeft(
-              shown,
-              reportCall.input,
-              campaign.character_sheet.equipment.some((i) => i.quantity > 0 && /\b(horse|pony|mule|donkey|camel|steed|elephant)\b/i.test(i.name)),
-            ),
             ...auditPointOfView(shown, (campaign.character_sheet as { name?: string }).name),
             ...auditCheckModifiers(shown, [
               { name: (campaign.character_sheet as { name?: string }).name ?? "You", skills: campaign.character_sheet.skills as never },
