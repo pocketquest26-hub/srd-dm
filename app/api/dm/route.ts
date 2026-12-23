@@ -1049,6 +1049,9 @@ export async function POST(request: Request) {
   // Redo: put back how things stood before the latest turn, and play that turn again.
   let dropIds: string[] = [];
   let redoNote = "";
+  // Money spent on earlier attempts that failed (and so saved no turn) waits here and is added to the next saved turn's cost.
+  const diskNotes = campaign.notes;
+  const pendingCostBefore = Number((diskNotes as unknown as Record<string, unknown>).pendingCostCents) || 0;
   let redoCostCents = 0;
   if (redo) {
     const undo = campaign.notes.undo;
@@ -1152,6 +1155,13 @@ export async function POST(request: Request) {
   let fallbackText = "";
   let auditPasses = 0;
   let turnCostCents = redoCostCents;
+  /** This request failed after calling the AI: remember what it cost so the next saved turn shows it. */
+  const rememberFailedCost = async () => {
+    const spent = turnCostCents - redoCostCents;
+    if (spent <= 0) return;
+    const total = Math.round((pendingCostBefore + spent) * 10000) / 10000;
+    await supabase.from("campaigns").update({ notes: { ...diskNotes, pendingCostCents: total } }).eq("id", campaignId);
+  };
   const turnStartedAt = Date.now();
   let ranTooLong = false;
 
@@ -1349,11 +1359,13 @@ export async function POST(request: Request) {
   } catch (e) {
     const detail = e instanceof Anthropic.APIError ? `(${e.status ?? "error"}: ${e.message})` : "";
     console.error("Anthropic error", e);
+    await rememberFailedCost();
     return fail(`The Dungeon Master is unavailable right now ${detail}. Please try again.`, 502);
   }
 
   // 7. Apply the turn report to the campaign state
   if (ranTooLong && report === null) {
+    await rememberFailedCost();
     return fail("The Dungeon Master's reply ran too long and was dropped, so nothing was recorded. Tip: send just one turn at a time (one action or one round of a fight), then send the next. Your message is back in the box, so you can trim it and send it again.", 502);
   }
   let toApply: unknown = report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null);
@@ -1388,13 +1400,18 @@ export async function POST(request: Request) {
     }
   }
   const turn = applyTurn(campaign, toApply, (max) => randomInt(max));
-  if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
+  if (!turn) {
+    await rememberFailedCost();
+    return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
+  }
 
   const inserted = insertRolls(turn.narration, rolls, pool);
   turn.narration = inserted.text;
 
   // Keep a copy of how things stood before this turn, so the player can redo it.
   turn.notes.undo = makeSnapshot(stateBeforeTurn, playerText, turn.sheet, turn.notes);
+  delete (turn.notes as unknown as Record<string, unknown>).pendingCostCents;
+  turnCostCents += pendingCostBefore;
 
   const now = new Date().toISOString();
   const { data: updatedRow, error: updateError } = await supabase
