@@ -226,7 +226,7 @@ function clipText(text: string | undefined, n: number): string {
 }
 
 /** A short summary of each companion in the party (their full sheets are kept by the game). */
-function partyPromptLines(campaign: Campaign): string[] {
+function partyPromptLines(campaign: Campaign, playerText = ""): string[] {
   const party = (campaign.notes.companions ?? []).filter((c) => c.inParty);
   if (party.length === 0) return [];
   return [
@@ -234,17 +234,24 @@ function partyPromptLines(campaign: Campaign): string[] {
     ...party.map((c) => {
       const s = c.sheet;
       const a = s.abilities;
-      const feats = (s.feats ?? []).map((f) => `${f.name}${f.source ? ` (${f.source})` : ""}: ${clipText(f.description, 110)}`);
-      const traits = (s.speciesTraits ?? []).map((t) => `${t.name}: ${clipText(t.description, 60)}`);
+      const feats = (s.feats ?? []).map((f) => `${f.name}${f.source ? ` (${f.source})` : ""}: ${clipText(f.description, 80)}`);
+      const traits = (s.speciesTraits ?? []).map((t) => `${t.name}: ${clipText(t.description, 45)}`);
       const features = (s.classFeatures ?? []).map((f) => f.name);
       const gear = (s.equipment ?? []).filter((e) => e.equipped).map((e) => e.name);
-      const carried = (s.equipment ?? []).filter((e) => !e.equipped && (e.category === "Weapon" || e.category === "Ammunition" || /bow|arrow|bolt|dagger|sword|axe|spear|mace|staff|shield/i.test(e.name))).map((e) => `${e.name}${(e.quantity ?? 1) > 1 ? ` x${e.quantity}` : ""}`);
+      const inFight = (campaign.notes.fightFoes ?? []).length > 0;
+      const said = playerText.toLowerCase();
+      // An item counts as named when the player's message uses one of its words (four letters or more).
+      const named = (e: { name: string }) => e.name.toLowerCase().split(/[^a-z]+/).some((w) => w.length >= 4 && said.includes(w));
+      const label = (e: { name: string; quantity?: number }) => `${e.name}${(e.quantity ?? 1) > 1 ? ` x${e.quantity}` : ""}`;
       const isArms = (e: { category?: string; name: string }) =>
         e.category === "Weapon" || e.category === "Ammunition" || /bow|arrow|bolt|dagger|sword|axe|spear|mace|staff|shield/i.test(e.name);
-      const otherGear = (s.equipment ?? [])
-        .filter((e) => !e.equipped && !isArms(e))
-        .slice(0, 40)
-        .map((e) => `${e.name}${(e.quantity ?? 1) > 1 ? ` x${e.quantity}` : ""}`);
+      const spare = (s.equipment ?? []).filter((e) => !e.equipped);
+      // Carried arms: ammunition always (the counts matter), other spare weapons only when not in a fight or when the player names them.
+      const carried = spare.filter((e) => isArms(e) && (e.category === "Ammunition" || /arrow|bolt/i.test(e.name) || !inFight || named(e))).map(label);
+      const rest = spare.filter((e) => !isArms(e));
+      const shown = rest.filter((e, i) => named(e) || (!inFight && i < 12));
+      const otherGear = shown.map(label);
+      const hidden = spare.length - carried.length - shown.length;
       return [
         `- ${s.name}: level ${s.level} ${s.speciesId} ${s.subclass ? `${s.classId} (${s.subclass})` : s.classId}; HP ${s.hitPoints.current}/${s.hitPoints.max}; AC ${s.armorClass}; STR ${a.str.score} DEX ${a.dex.score} CON ${a.con.score} INT ${a.int.score} WIS ${a.wis.score} CHA ${a.cha.score}; temperament: ${c.temperament}`,
         feats.length > 0 ? `    Feats (real, from their sheet): ${feats.join(" | ")}` : "",
@@ -254,6 +261,7 @@ function partyPromptLines(campaign: Campaign): string[] {
         gear.length > 0 ? `    Equipped: ${gear.join(", ")}` : "",
         otherGear.length > 0 ? `    Other gear and tools carried (real, on their sheet; anyone in the party can use or be handed these): ${otherGear.join(", ")}` : "",
         carried.length > 0 ? `    Also carried (real, on their sheet; drawing or switching to one is a free object interaction): ${carried.join(", ")}` : "",
+        hidden > 0 ? `    (+${hidden} more spare items are on their sheet and not listed here to save space; they are real. When the player names one, the game lists it. Never say a companion lacks an item just because it is not shown.)` : "",
       ]
         .filter(Boolean)
         .join("\n");
@@ -325,7 +333,7 @@ export function buildStateText(campaign: Campaign, playerText = ""): string {
     `Current scene: ${campaign.current_scene}`,
     ...clockPromptLines(getClock(campaign.notes)),
     ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),
-    ...partyPromptLines(campaign),
+    ...partyPromptLines(campaign, playerText),
     ...ruleModuleLines(campaign, playerText),
     ...basePromptLines(campaign.notes.base),
     ...questPromptLines(campaign.notes.quests),
