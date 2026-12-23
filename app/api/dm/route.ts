@@ -884,7 +884,7 @@ function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: 
   const modifier = parts.reduce((t, m) => t + m.value, 0);
   const modsText = parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("");
   // A check or save with a real bonus of zero still shows "+0", so a missing bonus can be told from a zero one.
-  const shownMod = modsText || (/\b(check|save|saving throw)\b/i.test(cleanLabel) ? "+0" : "");
+  const shownMod = modsText || (/\b(check|save|saving throw|initiative)\b/i.test(cleanLabel) ? "+0" : "");
 
   // Two d20s in one roll can only mean advantage or disadvantage, never a sum. If the AI forgot to say which, advantage is the usual reason (attacks from hiding).
   const mode = spec[3]?.toLowerCase().startsWith("adv") ? "advantage" : spec[3] ? "disadvantage" : sides === 20 && dice.length >= 2 ? "advantage" : "normal";
@@ -915,12 +915,20 @@ function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: 
  * Initiative rolls are shown short: "Name: roll+modifier=total", no ability or item names, and a run of them
  * back to back is sorted from the highest total to the lowest, so the list itself is the turn order.
  */
-function compactInitiative(text: string): string {
+function compactInitiative(text: string, initBonus: Record<string, number> = {}): string {
   const tidy = (tok: string) => {
     const at = tok.indexOf(": ");
     if (at < 0) return tok;
     const head = tok.slice(0, at + 2);
-    const tail = tok.slice(at + 2).replace(/\s*\((?!advantage|disadvantage)[A-Za-z][A-Za-z' ]*\)/g, "");
+    let tail0 = tok.slice(at + 2).replace(/\u27E7$/, "");
+    // A party member's roll shown as a bare d20: the game adds the Initiative bonus from their sheet.
+    const bare = /^(\d+)\/20(\s*\((?:dis)?advantage:[^)]*\))?\s*$/.exec(tail0);
+    if (bare) {
+      const who = /\(([^)]*)\)/.exec(head)?.[1]?.trim().toLowerCase() ?? "";
+      const b = initBonus[who] ?? initBonus[who.split(/\s+/)[0]];
+      if (typeof b === "number") tail0 = `${tail0.trim()}${b >= 0 ? "+" : "-"}${Math.abs(b)}=${Number(bare[1]) + b}`;
+    }
+    const tail = (tok.endsWith("\u27E7") ? tail0 + "\u27E7" : tail0).replace(/\s*\((?!advantage|disadvantage)[A-Za-z][A-Za-z' ]*\)/g, "");
     const merged = tail.replace(/(?<=\/20|\))((?:[+-]\d+){2,})/g, (run) => {
       const sum = (run.match(/[+-]\d+/g) ?? []).reduce((x, y) => x + Number(y), 0);
       return sum === 0 ? "+0" : `${sum > 0 ? "+" : "-"}${Math.abs(sum)}`;
@@ -942,7 +950,7 @@ function compactInitiative(text: string): string {
 }
 
 /** Swaps roll tokens in the narration for the real rolls, and returns the rolls that were never used. */
-function insertRolls(narration: string, rolls: string[], pool: DicePool): { text: string; unused: string[] } {
+function insertRolls(narration: string, rolls: string[], pool: DicePool, initBonus: Record<string, number> = {}): { text: string; unused: string[] } {
   const used = new Set<number>();
   const taken: Record<number, Set<number>> = {};
   // Pool rolls: {{r|Label|d20:3|STR+3,Prof+2}}
@@ -959,7 +967,7 @@ function insertRolls(narration: string, rolls: string[], pool: DicePool): { text
     return "";
   });
   // Never show a broken token to the player.
-  const text = compactInitiative(withTool.replace(/\{\{[^}]*\}\}/g, ""));
+  const text = compactInitiative(withTool.replace(/\{\{[^}]*\}\}/g, ""), initBonus);
   return { text, unused: rolls.filter((_r, i) => !used.has(i)) };
 }
 
@@ -1165,6 +1173,19 @@ export async function POST(request: Request) {
     await supabase.from("campaigns").update({ notes: { ...diskNotes, pendingCostCents: total } }).eq("id", campaignId);
   };
   const turnStartedAt = Date.now();
+  // Each party member's Initiative bonus from their sheet, by name, so a bare Initiative d20 can be completed by the game.
+  const initBonusMap: Record<string, number> = {};
+  {
+    const put = (name: unknown, bonus: unknown) => {
+      if (typeof name === "string" && typeof bonus === "number" && Number.isFinite(bonus)) {
+        initBonusMap[name.trim().toLowerCase()] = bonus;
+        initBonusMap[name.trim().toLowerCase().split(/\s+/)[0]] = bonus;
+      }
+    };
+    put("you", campaign.character_sheet.initiative);
+    put(campaign.character_sheet.name, campaign.character_sheet.initiative);
+    for (const c of campaign.notes.companions ?? []) if (c.inParty) put(c.sheet.name, c.sheet.initiative);
+  }
   let ranTooLong = false;
   // After a reply is cut off (usually the model thinking for its whole budget), the retry thinks briefly instead of repeating it.
   let cutOffs = 0;
@@ -1279,7 +1300,7 @@ export async function POST(request: Request) {
         const reported = reportCall.input as { narration?: unknown };
         if (auditPasses < 2 && typeof reported.narration === "string") {
           const ac = typeof campaign.character_sheet.armorClass === "number" ? campaign.character_sheet.armorClass : null;
-          const shown = insertRolls(reported.narration, rolls, pool).text;
+          const shown = insertRolls(reported.narration, rolls, pool, initBonusMap).text;
           const problems = [
             ...auditAttacks(shown, ac),
             ...auditRollOrder(shown),
@@ -1414,7 +1435,7 @@ export async function POST(request: Request) {
     return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
   }
 
-  const inserted = insertRolls(turn.narration, rolls, pool);
+  const inserted = insertRolls(turn.narration, rolls, pool, initBonusMap);
   turn.narration = inserted.text;
 
   // Keep a copy of how things stood before this turn, so the player can redo it.
