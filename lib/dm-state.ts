@@ -25,7 +25,7 @@ import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
 import { applyDragon, applyDragonChanges, depositAtLair, enterLair, levelsAbove, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
-import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
+import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, skipDays, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
@@ -721,6 +721,17 @@ export function applyTurn(
   clock = { ...clock, carryMinutes: carried % 240 };
   const periods = (int(report.time_passed_periods) ?? 0) + periodsFromMinutes;
   if (periods > 0) clock = advanceClock(clock, periods, rand);
+  // Brumation: the DM reports only the days slept. The game moves the calendar by those days itself (the usual time
+  // fields are capped at a month), so the in-game day and the dragon's age both keep up, however long the sleep.
+  const brumDays = isRecord(report.dragon_changes) ? Math.max(0, Math.min(40000, int(report.dragon_changes.brumated_days) ?? 0)) : 0;
+  const reportedMinutes = minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240;
+  const brumExtraMinutes = Math.max(0, brumDays * 1440 - reportedMinutes);
+  if (brumExtraMinutes > 0) {
+    const total = (clock.carryMinutes ?? 0) + brumExtraMinutes;
+    const rest = total % 1440;
+    clock = skipDays({ ...clock, carryMinutes: rest % 240 }, Math.floor(total / 1440));
+    if (Math.floor(rest / 240) > 0) clock = advanceClock(clock, Math.floor(rest / 240), rand);
+  }
 
   // Sleep deprivation: time awake adds up; a long rest (or a brumation) resets it. A due save is resolved here.
   const isDragon = !!campaign.character_sheet.dragon;
@@ -902,7 +913,7 @@ export function applyTurn(
     // Every day of story time counts toward growing older, adventuring or brumating.
     if (finalSheet.dragon) {
       dragonCarryBefore = finalSheet.dragon.ageCarryMinutes ?? 0;
-      const carry = (finalSheet.dragon.ageCarryMinutes ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240;
+      const carry = (finalSheet.dragon.ageCarryMinutes ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240 + brumExtraMinutes;
       finalSheet = {
         ...finalSheet,
         dragon: {

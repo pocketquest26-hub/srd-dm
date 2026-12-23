@@ -208,6 +208,12 @@ export function advanceClock(clock: WorldClock, periods: number, rand: (maxExclu
   return c;
 }
 
+/** Jumps the calendar forward by whole days with no daily events (used for a long brumation, which is slept through). */
+export function skipDays(clock: WorldClock, days: number): WorldClock {
+  const n = Math.max(0, Math.min(40000, Math.trunc(days)));
+  return n > 0 ? { ...clock, day: clock.day + n } : clock;
+}
+
 /** The part of the AI's prompt that states the clock and what the AI may or may not do. */
 export function clockPromptLines(clock: WorldClock): string[] {
   const lines = [`WORLD CLOCK (kept by the game; do not change it yourself): ${formatClock(clock)}.`];
