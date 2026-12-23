@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, dollars, packCostFor, planSaving, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -18,8 +18,6 @@ export default function TokensPanel() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [planKey, setPlanKey] = useState(PLANS[1].key);
-  const [addDragon, setAddDragon] = useState(false);
 
   const authed = useCallback(async (path: string, init?: RequestInit) => {
     const { data } = await createClient().auth.getSession();
@@ -139,6 +137,7 @@ export default function TokensPanel() {
         )}
       </section>
 
+      {/* Order on this page: ads, Dragon Access alone, Dragon Access with tokens, token plans, token packs, then sharing. */}
       <section className={card}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-amber-100">Watch an ad, get free tokens</h2>
@@ -158,6 +157,109 @@ export default function TokensPanel() {
         </button>
       </section>
 
+      <section className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-amber-100">Dragon Access</h2>
+          {!live && <Soon />}
+        </div>
+        <p className="mt-2 text-sm text-neutral-400">
+          Create and play dragon characters. On its own, with no tokens: {DRAGON_ALONE.price} a month. It costs less when you add it to a token plan below.
+        </p>
+        {!subscribed && (
+          <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(DRAGON_ALONE.key)} className={`${buy} mt-3 w-full`}>
+            Get Dragon Access only, {DRAGON_ALONE.price}/mo
+          </button>
+        )}
+      </section>
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-amber-100">Dragon Access plus tokens</h2>
+          {!live && <Soon />}
+        </div>
+        {subscribed ? (
+          <>
+            <p className="mt-2 text-sm text-neutral-400">You have a monthly plan. Cancel or change it any time before your renewal day.</p>
+            <button type="button" disabled={busy} onClick={manage} className={`${buy} mt-3 w-full`}>
+              Manage subscription
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-neutral-400">A monthly token plan with Dragon Access included. It renews on the same day each month. Cancel before your renewal day to avoid the next charge.</p>
+            <div className="mt-3 space-y-2">
+              {PLANS.map((p) => {
+                const v = planSaving(p, true);
+                return (
+                  <div key={p.key} className="flex items-center justify-between gap-3 rounded-xl border border-neutral-700 px-3 py-3 text-sm">
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-neutral-100">{p.tokens} tokens a month + Dragon Access</span>
+                      <span className="block text-amber-100">{dollars(v.price)}/mo</span>
+                      <span className="block text-xs text-emerald-300">
+                        Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens} tokens ({dollars(packCostFor(p.tokens))}) and Dragon Access alone ({DRAGON_ALONE.price})
+                      </span>
+                    </span>
+                    <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key, true)} className={`${buy} shrink-0`}>
+                      Subscribe
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+
+      {!subscribed && (
+        <section className={card}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-amber-100">Token subscriptions</h2>
+            {!live && <Soon />}
+          </div>
+          <p className="mt-2 text-sm text-neutral-400">Monthly plans give you tokens every month. It renews on the same day each month. Cancel before your renewal day to avoid the next charge.</p>
+          <div className="mt-3 space-y-2">
+            {PLANS.map((p) => {
+              const v = planSaving(p, false);
+              return (
+                <div key={p.key} className="flex items-center justify-between gap-3 rounded-xl border border-neutral-700 px-3 py-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-neutral-100">{p.tokens} tokens a month</span>
+                    <span className="block text-amber-100">{p.price}/mo</span>
+                    <span className="block text-xs text-emerald-300">
+                      Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens} tokens ({dollars(v.separate)})
+                    </span>
+                  </span>
+                  <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key)} className={`${buy} shrink-0`}>
+                    Subscribe
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-amber-100">Buy tokens</h2>
+          {!live && <Soon />}
+        </div>
+        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.{live ? ` Your first pack comes with ${FIRST_PURCHASE_BONUS_PERCENT}% bonus tokens.` : ""}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {PACKS.map((p) => (
+            <button key={p.key} type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key)} className="rounded-xl border border-neutral-600 px-2 py-3 text-sm font-semibold text-neutral-100 hover:border-amber-400 disabled:opacity-40">
+              <span className="block text-base">{p.tokens} tokens</span>
+              <span className="text-amber-200">{p.price}</span>
+            </button>
+          ))}
+        </div>
+        {live && info?.guest && (
+          <p className="mt-3 text-xs text-amber-200">
+            You are playing as a guest. Choose Save your account on the home page to make an account, then you can buy tokens.
+          </p>
+        )}
+      </section>
+
       {info?.enforced && !info.guest && info.referralCode && (
         <section className={card}>
           <h2 className="text-lg font-semibold text-amber-100">Share with a friend</h2>
@@ -173,91 +275,6 @@ export default function TokensPanel() {
           </button>
         </section>
       )}
-
-      <section className={card}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-amber-100">Subscriptions</h2>
-          {!live && <Soon />}
-        </div>
-        {!live ? (
-          <>
-            <p className="mt-2 text-sm text-neutral-400">Monthly plans that give you tokens every month, starting from $2.99. Cancel before your renewal day to avoid the next charge.</p>
-            <button type="button" disabled className="mt-3 w-full rounded-xl border border-neutral-700 px-4 py-3 text-sm font-semibold text-neutral-500">
-              See plans
-            </button>
-          </>
-        ) : subscribed ? (
-          <>
-            <p className="mt-2 text-sm text-neutral-400">You have a monthly plan. Cancel or change it any time before your renewal day.</p>
-            <button type="button" disabled={busy} onClick={manage} className={`${buy} mt-3 w-full`}>
-              Manage subscription
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="mt-2 text-sm text-neutral-400">
-              Monthly plans give you tokens every month. It renews on the same day each month. Cancel before your renewal day to avoid the next charge.
-            </p>
-            <div className="mt-3 space-y-2">
-              {PLANS.map((p) => (
-                <label key={p.key} className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-3 text-sm ${planKey === p.key ? "border-amber-400 bg-amber-400/10" : "border-neutral-700"}`}>
-                  <span className="flex items-center gap-2">
-                    <input type="radio" name="plan" checked={planKey === p.key} onChange={() => setPlanKey(p.key)} />
-                    <span>{p.tokens} tokens a month</span>
-                  </span>
-                  <span className="font-semibold text-amber-100">{p.price}/mo</span>
-                </label>
-              ))}
-            </div>
-            <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-neutral-300">
-              <input type="checkbox" className="mt-1" checked={addDragon} onChange={(e) => setAddDragon(e.target.checked)} />
-              <span>
-                Add Dragon Access (create and play dragon characters) for {DRAGON_ADDON.price} a month more
-              </span>
-            </label>
-            <button type="button" disabled={busy || info?.guest} onClick={() => checkout(planKey, addDragon)} className={`${buy} mt-3 w-full`}>
-              Subscribe
-            </button>
-            <div className="mt-4 border-t border-neutral-800 pt-3">
-              <p className="text-sm text-neutral-400">Dragon Access on its own, no tokens: {DRAGON_ALONE.price} a month.</p>
-              <button type="button" disabled={busy || info?.guest} onClick={() => checkout(DRAGON_ALONE.key)} className="mt-2 w-full rounded-xl border border-neutral-600 px-4 py-3 text-sm font-semibold text-neutral-200 disabled:opacity-40">
-                Get Dragon Access only
-              </button>
-            </div>
-          </>
-        )}
-      </section>
-
-      <section className={card}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-amber-100">Buy tokens</h2>
-          {!live && <Soon />}
-        </div>
-        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.{live ? ` Your first pack comes with ${FIRST_PURCHASE_BONUS_PERCENT}% bonus tokens.` : ""}</p>
-        {live ? (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {PACKS.map((p) => (
-              <button key={p.key} type="button" disabled={busy || info?.guest} onClick={() => checkout(p.key)} className="rounded-xl border border-neutral-600 px-2 py-3 text-sm font-semibold text-neutral-100 hover:border-amber-400 disabled:opacity-40">
-                <span className="block text-base">{p.tokens} tokens</span>
-                <span className="text-amber-200">{p.price}</span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {PACKS.map((p) => (
-              <button key={p.key} type="button" disabled className="rounded-xl border border-neutral-700 px-2 py-3 text-sm font-semibold text-neutral-500">
-                {p.tokens} tokens, {p.price}
-              </button>
-            ))}
-          </div>
-        )}
-        {live && info?.guest && (
-          <p className="mt-3 text-xs text-amber-200">
-            You are playing as a guest. Choose Save your account on the home page to make an account, then you can buy tokens.
-          </p>
-        )}
-      </section>
 
       <p className="text-xs text-neutral-500">
         See the{" "}

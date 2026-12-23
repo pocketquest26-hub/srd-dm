@@ -32,6 +32,42 @@ export const PLANS: Plan[] = [
 export const DRAGON_ADDON = { key: "dragon_addon", price: "$1.99" };
 export const DRAGON_ALONE = { key: "dragon_alone", price: "$2.99" };
 
+/** "$4.99" to 499. */
+export function toCents(price: string): number {
+  return Math.round(parseFloat(price.replace(/[^0-9.]/g, "")) * 100);
+}
+export function dollars(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+/** The cheapest way, in cents, to buy at least this many tokens using the one-time packs. */
+export function packCostFor(tokens: number): number {
+  const best: number[] = [0];
+  for (let t = 1; t <= tokens; t++) {
+    let low = Infinity;
+    for (const p of PACKS) low = Math.min(low, best[Math.max(0, t - p.tokens)] + toCents(p.price));
+    best[t] = low;
+  }
+  return best[tokens];
+}
+
+export interface PlanSaving {
+  /** Monthly price in cents. */
+  price: number;
+  /** What the same tokens (and Dragon Access, if included) would cost bought separately. */
+  separate: number;
+  saved: number;
+  percent: number;
+}
+
+/** What a monthly plan saves compared with buying the same tokens in packs (and Dragon Access alone, when it is included). */
+export function planSaving(plan: Plan, withDragon: boolean): PlanSaving {
+  const price = toCents(plan.price) + (withDragon ? toCents(DRAGON_ADDON.price) : 0);
+  const separate = packCostFor(plan.tokens) + (withDragon ? toCents(DRAGON_ALONE.price) : 0);
+  const saved = Math.max(0, separate - price);
+  return { price, separate, saved, percent: separate > 0 ? Math.round((saved / separate) * 100) : 0 };
+}
+
 /** What /api/tokens tells the page and the adventure screen. */
 export interface TokenInfo {
   /** True when turns cost tokens (the TOKENS_ENFORCED switch is on). */
