@@ -220,7 +220,7 @@ const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, "");
 /** Catches ability or skill checks and saves shown with no modifier at all (a bare d20), which drops the character's bonus. */
 export function auditCheckModifiers(text: string, party: CheckParty[]): string[] {
   const out: string[] = [];
-  const re = /\u27e6([^\u27e6\u27e7:]*?(?:check|save|saving throw)[^\u27e6\u27e7:]*):\s*(\d{1,2})\/20([^\u27e6\u27e7]*)\u27e7/gi;
+  const re = /\u27e6([^\u27e6\u27e7:]*?(?:check|save|saving throw|initiative)[^\u27e6\u27e7:]*):\s*(\d{1,2})\/20([^\u27e6\u27e7]*)\u27e7/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const rest = m[3].trim();
