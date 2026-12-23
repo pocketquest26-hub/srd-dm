@@ -22,7 +22,9 @@ export const maxDuration = 150;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const DM_EFFORT = ["low", "medium", "high"].includes(process.env.DM_EFFORT ?? "") ? process.env.DM_EFFORT : undefined;
-const MAX_MESSAGE_LENGTH = 1500;
+// A normal turn is one short action; out-of-character questions (starting with OOC:) may be longer.
+const MAX_MESSAGE_LENGTH = 400;
+const MAX_OOC_MESSAGE_LENGTH = 1500;
 const HISTORY_LIMIT = 14; // most recent stored messages sent to the AI until the DM has written its first recap
 const HISTORY_KEEP_MIN = 6; // with a recap: always send at least this many recent messages...
 const HISTORY_CHUNK = 6; // ...and drop older ones in blocks of this size, so the sent history stays identical for several turns (and stays cached)
@@ -988,8 +990,9 @@ export async function POST(request: Request) {
   if (redo && redoReason.length < 8) return fail("Tell the Dungeon Master what was wrong with that turn.", 400);
   let playerText = typeof input.message === "string" ? input.message.trim() : "";
   if (!campaignId || (!playerText && !redo)) return fail("Missing campaign or message.", 400);
-  if (playerText.length > MAX_MESSAGE_LENGTH) {
-    return fail(`Please keep messages under ${MAX_MESSAGE_LENGTH} characters.`, 400);
+  const maxLength = /^\s*ooc\s*:/i.test(playerText) ? MAX_OOC_MESSAGE_LENGTH : MAX_MESSAGE_LENGTH;
+  if (playerText.length > maxLength) {
+    return fail(`Please keep messages under ${maxLength} characters, and give one turn at a time.`, 400);
   }
 
   // 2. Identify the user from their Supabase session token
