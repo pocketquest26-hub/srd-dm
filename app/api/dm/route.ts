@@ -1166,6 +1166,8 @@ export async function POST(request: Request) {
   };
   const turnStartedAt = Date.now();
   let ranTooLong = false;
+  // After a reply is cut off (usually the model thinking for its whole budget), the retry thinks briefly instead of repeating it.
+  let cutOffs = 0;
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
@@ -1173,12 +1175,18 @@ export async function POST(request: Request) {
       let partialSnapshot: unknown = null;
       let partialJsonTail = "";
       let partialTextLen = 0;
+      let partialThinkingLen = 0;
       const stream = client.messages.stream({
         model: MODEL,
         max_tokens: 9000,
         system,
         messages: withMessageCache(conversation),
         tools: TOOLS,
+        ...(cutOffs > 0 ? ({ output_config: { effort: "low" } } as Record<string, unknown>) : {}),
+      });
+      stream.on("streamEvent", (event: unknown) => {
+        const e = event as { type?: string; delta?: { type?: string; thinking?: string } };
+        if (e.type === "content_block_delta" && e.delta?.type === "thinking_delta") partialThinkingLen += e.delta.thinking?.length ?? 0;
       });
       stream.on("inputJson", (partial: string, snapshot: unknown) => {
         partialSnapshot = snapshot;
@@ -1237,7 +1245,8 @@ export async function POST(request: Request) {
         }
         parts.sort((a, b) => b.size - a.size);
         console.error("DM cut-off parts", JSON.stringify(parts.slice(0, 8)));
-        console.error("DM cut-off text length", partialTextLen);
+        console.error("DM cut-off text length", partialTextLen, "thinking length", partialThinkingLen);
+        cutOffs += 1;
         console.error("DM cut-off tail", partialJsonTail.slice(-700));
         const biggest = parts[0];
         const aim =
