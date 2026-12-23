@@ -720,11 +720,16 @@ export default function AdventurePage() {
                   }}
                   onChange={(e) => setInput(e.target.value)}
                   rows={4}
-                  maxLength={1500}
+                  maxLength={/^\s*ooc\s*:/i.test(input) ? 1500 : 400}
                   disabled={sending || openingLoading}
                   placeholder="What do you do?"
                   className={`w-full flex-1 resize-none rounded-xl border border-neutral-700 bg-transparent p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60 ${coloredInput ? "text-transparent caret-neutral-100" : ""}`}
                 />
+                {input.length >= 300 && (
+                  <p className={`pointer-events-none absolute bottom-1 right-3 rounded bg-neutral-900/80 px-1 text-xs ${input.length >= (/^\s*ooc\s*:/i.test(input) ? 1500 : 400) ? "text-red-300" : "text-neutral-400"}`}>
+                    {input.length} / {/^\s*ooc\s*:/i.test(input) ? 1500 : 400}. One turn at a time works best.
+                  </p>
+                )}
                 </div>
                 <div className="flex shrink-0 flex-col items-stretch gap-1.5 self-stretch">
                   <Link
