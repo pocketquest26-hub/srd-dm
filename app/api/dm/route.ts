@@ -21,6 +21,8 @@ export const runtime = "nodejs";
 export const maxDuration = 150;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+// Thinking depth for the DM. Low by default (fewer cut-off replies); set DM_EFFORT to medium or high to change it.
+const DM_EFFORT = ["low", "medium", "high"].includes(process.env.DM_EFFORT ?? "") ? (process.env.DM_EFFORT as string) : "low";
 // A normal turn is one short action; out-of-character questions (starting with OOC:) may be longer.
 const MAX_MESSAGE_LENGTH = 400;
 const MAX_OOC_MESSAGE_LENGTH = 1500;
@@ -1201,6 +1203,7 @@ export async function POST(request: Request) {
         system,
         messages: withMessageCache(conversation),
         tools: TOOLS,
+        ...({ output_config: { effort: DM_EFFORT } } as Record<string, unknown>),
         ...(cutOffs > 0 ? ({ output_config: { effort: "low" } } as Record<string, unknown>) : {}),
       });
       stream.on("streamEvent", (event: unknown) => {
