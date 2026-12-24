@@ -651,9 +651,6 @@ export default function AdventurePage() {
             {!noMoreOlder && messages.length > 0 && (
               <p className="mb-2 text-center text-[11px] text-neutral-500">Scroll up for earlier messages...</p>
             )}
-            <p className="mb-3 text-[10px] uppercase tracking-wide text-neutral-500">
-              Dungeon Master / Current scene: {campaign.current_scene}
-            </p>
             <div className="space-y-4">
               {story.map((m) =>
                 m.role === "player" ? (
