@@ -41,24 +41,27 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
             <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-amber-200">
               <span>{LEVEL_LABEL(lvl)}</span>
               {(() => {
-                if (lvl === 0) return <span className="font-normal normal-case text-neutral-400">cast at will</span>;
-                const slot = sc.slots[lvl as SpellLevel];
-                const left = slot.total - slot.expended;
-                if (slot.total <= 0) {
-                  const higher = slotLevels.filter((l) => l > lvl).reduce((n, l) => n + sc.slots[l].total - sc.slots[l].expended, 0);
+                if (lvl === 0) {
                   return (
-                    <span className="font-normal normal-case text-neutral-400">
-                      {higher > 0 ? `no level ${lvl} slots (${higher} higher slot${higher === 1 ? "" : "s"} left)` : `no level ${lvl} slots`}
+                    <span className="text-base font-normal leading-none text-amber-200" title="Cantrips can be cast as often as you like" aria-label="Cast at will">
+                      ∞
                     </span>
                   );
                 }
+                const slot = sc.slots[lvl as SpellLevel];
+                const left = slot.total - slot.expended;
+                if (slot.total <= 0) return null;
                 return (
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold normal-case ${
-                      left > 0 ? "border-amber-400/60 text-amber-200" : "border-red-400/60 text-red-300"
-                    }`}
+                    className="flex flex-wrap justify-end gap-1 text-base leading-none"
+                    title={`${left} of ${slot.total} level ${lvl} slots left`}
+                    aria-label={`${left} of ${slot.total} slots left`}
                   >
-                    {left} of {slot.total} slot{slot.total === 1 ? "" : "s"} left
+                    {Array.from({ length: slot.total }, (_, i) => (
+                      <span key={i} className={i < left ? "text-amber-200" : "text-neutral-600"}>
+                        {i < left ? "●" : "○"}
+                      </span>
+                    ))}
                   </span>
                 );
               })()}
