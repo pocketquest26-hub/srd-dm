@@ -67,16 +67,9 @@ export function sleepSaveDue(clock: WorldClock, dragon: boolean): boolean {
 
 /** Tells the AI about sleep deprivation, only when it matters. */
 export function sleepPromptLines(clock: WorldClock, dragon: boolean): string[] {
-  const hours = Math.floor((clock.awakeMinutes ?? 0) / 60);
-  if (sleepSaveDue(clock, dragon)) {
-    return [
-      `SLEEP SAVE DUE NOW: the character has gone about ${hours} hours without a long rest. Early this turn, roll a Constitution saving throw with the roll tool against DC ${sleepSaveDc(clock)} (the rolled total is final; apply the character's Constitution save bonus). Then report it in character_changes.sleep_save as "passed" or "failed" (a failed save is one more level of exhaustion; the game applies it, so do NOT also use exhaustion_change). Show the tiredness in the narration.`,
-    ];
-  }
-  if (hours >= (dragon ? 36 : 18)) {
-    return [`SLEEP: the character has gone about ${hours} hours without a long rest; show growing tiredness. A Constitution save will come due at ${dragon ? 48 : 24} hours.`];
-  }
-  return [];
+  void clock;
+  void dragon;
+  return []; // exhaustion and the sleep save were removed from the game
 }
 
 export const DEFAULT_CLOCK: WorldClock = { day: 1, time: "morning", status: "active" };
