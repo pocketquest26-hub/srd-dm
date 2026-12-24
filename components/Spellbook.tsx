@@ -38,7 +38,31 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
         if (spells.length === 0) return null;
         return (
           <section key={lvl} className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">{LEVEL_LABEL(lvl)}</h3>
+            <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-amber-200">
+              <span>{LEVEL_LABEL(lvl)}</span>
+              {(() => {
+                if (lvl === 0) return <span className="font-normal normal-case text-neutral-400">cast at will</span>;
+                const slot = sc.slots[lvl as SpellLevel];
+                const left = slot.total - slot.expended;
+                if (slot.total <= 0) {
+                  const higher = slotLevels.filter((l) => l > lvl).reduce((n, l) => n + sc.slots[l].total - sc.slots[l].expended, 0);
+                  return (
+                    <span className="font-normal normal-case text-neutral-400">
+                      {higher > 0 ? `no level ${lvl} slots (${higher} higher slot${higher === 1 ? "" : "s"} left)` : `no level ${lvl} slots`}
+                    </span>
+                  );
+                }
+                return (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold normal-case ${
+                      left > 0 ? "border-amber-400/60 text-amber-200" : "border-red-400/60 text-red-300"
+                    }`}
+                  >
+                    {left} of {slot.total} slot{slot.total === 1 ? "" : "s"} left
+                  </span>
+                );
+              })()}
+            </h3>
             <ul className="space-y-1">
               {spells.map((s) => {
                 const prepared = lvl === 0 || s.prepared !== false;
