@@ -455,7 +455,8 @@ function applyParty(
       notices.push(`${name} could not join: unknown class or species.`);
       continue;
     }
-    const level = Math.max(1, Math.min(playerLevel, int(raw.level) ?? playerLevel));
+    // Companions join at level 1 unless the story says otherwise (a veteran or tavern/quest hire); never above level 5.
+    const level = Math.max(1, Math.min(5, int(raw.level) ?? 1));
     const built = buildCompanion(
       {
         name,

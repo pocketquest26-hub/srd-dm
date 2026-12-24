@@ -264,7 +264,7 @@ const TOOLS: Anthropic.Tool[] = [
                   class: { type: "string", description: "SRD class id, lowercase (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard)." },
                   background: { type: "string", enum: ["acolyte", "criminal", "sage", "soldier"] },
                   gender: { type: "string", enum: ["Male", "Female"] },
-                  level: { type: "integer", description: "Defaults to the player's level; never higher." },
+                  level: { type: "integer", description: "Defaults to 1. Villagers, rescued captives or slaves, farmers, servants and other ordinary folk are level 1. Only battle-hardened veterans, soldiers, caravan guards, sellswords hired in taverns or recruited through a quest may be higher, and never above 5 (level 2 to 3 for seasoned fighters, 4 to 5 only for clear veterans or elites)." },
                   temperament: { type: "string", description: "A few words on personality and outlook, used later to guide how they grow." },
                   backstory: { type: "string" },
                   appearance: { type: "string" },
