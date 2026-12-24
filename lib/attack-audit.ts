@@ -193,6 +193,22 @@ export function auditLootRecorded(text: string, report: unknown): string[] {
 }
 
 
+/** Flags a turn whose story says XP was awarded for a task but whose report recorded no xp_gained (so the sheet never changes). */
+export function auditXpRecorded(text: string, report: unknown): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const said = /\b(?:awarded|earn(?:s|ed)?|gain(?:s|ed)?|receive[sd]?|add(?:s|ed)?|give(?:s|n)?|gave|grant(?:s|ed)?)\b[^.\n]{0,40}\b\d{1,5}\s*(?:xp|exp|experience)\b|\b\d{1,5}\s*(?:xp|exp|experience)\b[^.\n]{0,30}\b(?:awarded|earned|gained|added|granted|received)\b/i;
+  if (!said.test(prose)) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  if (Number(cc.xp_gained) > 0) return [];
+  // A fight's XP is paid by the game from the foe ledger, so a fight turn is left alone.
+  if (Array.isArray(r.fight_foes) && r.fight_foes.length > 0) return [];
+  if (Array.isArray(r.fight_foes_remove) && r.fight_foes_remove.length > 0) return [];
+  return [
+    "The narration says Experience Points were awarded, but character_changes.xp_gained is missing or 0, so the character sheet will not change. Call report_turn again with the SAME rolls and put the awarded number in character_changes.xp_gained (a positive whole number), and do not mention XP amounts in the story text itself.",
+  ];
+}
+
 /** Catches words written between an attack roll and its damage roll (the rolls must sit back to back, then the story). */
 export function auditRollOrder(text: string): string[] {
   const toks: { raw: string; at: number; end: number }[] = [];
