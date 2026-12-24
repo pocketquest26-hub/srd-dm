@@ -48,14 +48,14 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
     }
   }
 
-  async function recreate() {
+  async function recreate(fresh: boolean) {
     setBusy(true);
     setPortraitMsg(null);
     try {
       const res = await fetch("/api/portrait", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campaignId: campaign.id, mode: "recreate", request }),
+        body: JSON.stringify({ campaignId: campaign.id, mode: "recreate", request, fresh }),
       });
       const d = (await res.json().catch(() => null)) as
         | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean; status?: number; pending?: boolean })
@@ -174,11 +174,11 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
                 className="mt-2 w-full rounded-lg border border-neutral-600 bg-neutral-950 p-2 text-sm"
               />
               <p className="mt-2 text-xs text-amber-200">
-                The pose and background stay the same unless you ask to change them. Heads up: you can recreate your portrait only once a day. When your character&apos;s look changes in the
+                Adjust this portrait keeps the same picture and changes only what you describe. Start new portrait paints a brand new picture and does not use the current one. Heads up: you can recreate your portrait only once a day. When your character&apos;s look changes in the
                 story, the portrait updates by itself (up to 2 times a day) and that does not use up your recreate.
               </p>
               {portraitMsg && <p className="mt-2 text-xs text-red-300">{portraitMsg}</p>}
-              <div className="mt-4 flex gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={busy}
@@ -190,10 +190,18 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
                 <button
                   type="button"
                   disabled={busy || recreatedToday}
-                  onClick={recreate}
-                  className="flex-1 rounded-xl bg-amber-400 px-4 py-2 font-bold text-neutral-950 disabled:opacity-50"
+                  onClick={() => recreate(false)}
+                  className="flex-1 rounded-xl bg-amber-400 px-3 py-2 text-sm font-bold text-neutral-950 disabled:opacity-50"
                 >
-                  {busy ? "Painting..." : "Recreate"}
+                  {busy ? "Painting..." : "Adjust this portrait"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || recreatedToday}
+                  onClick={() => recreate(true)}
+                  className="flex-1 rounded-xl bg-amber-400 px-3 py-2 text-sm font-bold text-neutral-950 disabled:opacity-50"
+                >
+                  {busy ? "Painting..." : "Start new portrait"}
                 </button>
               </div>
             </div>

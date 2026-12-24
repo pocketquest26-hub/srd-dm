@@ -131,12 +131,14 @@ export async function POST(req: Request) {
   let request = "";
   let newUrl = "";
   let auto = false;
+  let fresh = false;
   try {
-    const body = (await req.json()) as { campaignId?: string; mode?: string; request?: string; newUrl?: string; auto?: boolean };
+    const body = (await req.json()) as { campaignId?: string; mode?: string; request?: string; newUrl?: string; auto?: boolean; fresh?: boolean };
     campaignId = String(body.campaignId ?? "");
     mode = body.mode === "recreate" || body.mode === "accept" || body.mode === "discard" ? body.mode : "auto";
     newUrl = String(body.newUrl ?? "").slice(0, 600);
     auto = body.auto === true;
+    fresh = body.fresh === true;
     request = String(body.request ?? "").slice(0, REQUEST_MAX_CHARS);
   } catch {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
@@ -226,7 +228,7 @@ export async function POST(req: Request) {
   lastStatus = 0;
   try {
     let bytes: Uint8Array | null = null;
-    if ((kind === "change" || kind === "recreate") && row.portrait_url) {
+    if ((kind === "change" || (kind === "recreate" && !fresh)) && row.portrait_url) {
       // A look change keeps the same person, pose and background: edit the current picture, and only paint anew if that fails.
       bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(sheetNow), 10000);
     }
