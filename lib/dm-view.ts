@@ -254,7 +254,6 @@ export function sheetForDm(sheet: PlaySheet, withEquipment = true): Rec {
   if (isRec(s.deathSaves) && (num(s.deathSaves.successes) > 0 || num(s.deathSaves.failures) > 0)) {
     view.deathSaves = `${num(s.deathSaves.successes)} successes, ${num(s.deathSaves.failures)} failures`;
   }
-  if (num(s.exhaustionLevel) > 0) view.exhaustionLevel = num(s.exhaustionLevel);
   if (s.heroicInspiration === true) view.heroicInspiration = true;
   if (s.shieldEquipped === true) view.shieldEquipped = true;
   view.passivePerception = num(s.passivePerception);

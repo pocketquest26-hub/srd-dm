@@ -206,12 +206,6 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     next.hitPoints.current = Math.min(next.hitPoints.max, Math.max(0, next.hitPoints.current + hp));
   }
 
-  // Exhaustion (other causes; the sleep save is handled in applyTurn)
-  const exh = int(changes.exhaustion_change);
-  if (exh !== null && exh !== 0) {
-    next.exhaustionLevel = Math.max(0, Math.min(6, (next.exhaustionLevel ?? 0) + Math.max(-2, Math.min(2, exh))));
-  }
-
   // Experience points (the player levels up themselves with the Level Up button)
   const xp = int(changes.xp_gained);
   if (xp !== null && xp > 0) {
@@ -318,7 +312,6 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     if (long) {
       // Human Resourceful: Heroic Inspiration after every Long Rest
       if (next.speciesId === "human" || (next.hybridTraits ?? []).includes("resourceful")) next.heroicInspiration = true;
-      if ((next.exhaustionLevel ?? 0) > 0) next.exhaustionLevel = (next.exhaustionLevel ?? 0) - 1;
       next.hitPoints.current = next.hitPoints.max;
       next.hitPoints.temporary = 0;
       // Regain up to half of your total Hit Dice (at least one).
@@ -831,7 +824,6 @@ export function applyTurn(
       });
     }
   }
-  if (sleepResult === "failed") changedSheet.exhaustionLevel = Math.min(6, (changedSheet.exhaustionLevel ?? 0) + 1);
 
   // Home or base: storage moves between the character and the base, and the game rolls for thieves.
   const baseResult = applyBase(

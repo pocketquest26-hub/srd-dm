@@ -121,11 +121,10 @@ export default function SheetView({
         />
       </div>
 
-      <Panel title="Death saves, exhaustion, conditions">
+      <Panel title="Death saves, conditions">
         <p className="text-sm text-neutral-300">
           Successes {pips(sheet.deathSaves.successes, 3)} / Failures {pips(sheet.deathSaves.failures, 3)}
         </p>
-        <p className="text-sm text-neutral-300">Exhaustion level: {sheet.exhaustionLevel}</p>
         <p className="text-sm text-neutral-300">
           Conditions: {sheet.conditions.length ? sheet.conditions.join(", ") : "None"}
         </p>

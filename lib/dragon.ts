@@ -878,7 +878,7 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
   });
   traits.push({
     name: "Lair",
-    description: `Lair radius ${age.lair}. Home Sense: you feel creatures larger than Tiny crossing the lair's edge. Hoard Rest: a long rest on the hoard gives temporary hit points equal to 5 times your proficiency bonus and removes one more exhaustion level.${d.age >= 3 ? " Home Ground (once per long rest, bonus action): turn the ground into difficult terrain for creatures you choose, for 1 minute." : ""}${d.age >= 4 ? " Lair Resistance: one extra Legendary Resistance use in your lair." : ""}`,
+    description: `Lair radius ${age.lair}. Home Sense: you feel creatures larger than Tiny crossing the lair's edge. Hoard Rest: a long rest on the hoard gives temporary hit points equal to 5 times your proficiency bonus.${d.age >= 3 ? " Home Ground (once per long rest, bonus action): turn the ground into difficult terrain for creatures you choose, for 1 minute." : ""}${d.age >= 4 ? " Lair Resistance: one extra Legendary Resistance use in your lair." : ""}`,
     source: "Dragon",
   });
   traits.push({
