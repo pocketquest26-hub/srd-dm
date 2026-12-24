@@ -230,10 +230,10 @@ export async function POST(req: Request) {
     let bytes: Uint8Array | null = null;
     if ((kind === "change" || (kind === "recreate" && !fresh)) && row.portrait_url) {
       // A look change keeps the same person, pose and background: edit the current picture, and only paint anew if that fails.
-      bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(sheetNow), 10000);
+      bytes = await editPicture(apiKey, row.portrait_url, portraitPrompt(sheetNow, undefined, campaignId), 10000);
     }
     if (!bytes) {
-      bytes = await paint(apiKey, portraitPrompt(sheetNow), startedAt + 50000);
+      bytes = await paint(apiKey, portraitPrompt(sheetNow, undefined, campaignId), startedAt + 50000);
     }
     const type = bytes && bytes.length <= MAX_BYTES ? imageType(bytes) : null;
     if (!bytes || !type) {

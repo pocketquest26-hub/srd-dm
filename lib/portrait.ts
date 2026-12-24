@@ -96,13 +96,39 @@ export function utcDay(d: Date = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): string {
+/** Short, calm backdrops. Each character keeps ONE of these for every portrait, so repaints do not change the setting. */
+const BACKGROUNDS = [
+  "a softly lit dark stone wall",
+  "a misty dark forest at dusk",
+  "a dim candlelit stone hall",
+  "a stormy dusk sky over distant hills",
+  "a dark rocky cave wall with faint glowing embers",
+  "a dark charcoal backdrop with faint warm firelight",
+  "a quiet moonlit courtyard in shadow",
+  "a dark wooden tavern wall with warm lantern glow",
+];
+
+/** The character's fixed portrait background: set on the sheet when known, otherwise chosen steadily from the adventure's id. */
+export function portraitBackground(sheet: PlaySheet, campaignId?: string): string {
+  const custom = (sheet as { portraitBackground?: unknown }).portraitBackground;
+  if (typeof custom === "string" && custom.trim()) return custom.trim().slice(0, 120);
+  const key = campaignId || sheet.name || "x";
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return BACKGROUNDS[(h >>> 0) % BACKGROUNDS.length];
+}
+
+export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string, campaignId?: string): string {
+  const backdrop = portraitBackground(sheet, campaignId);
   const paintLook = withoutCreatureNames(lookText(sheet));
   if (sheet.dragon) {
     const dr = sheet.dragon;
     const age = AGES[dr.age].name.toLowerCase();
     return [
-      `Digital art fantasy portrait of ${/^[aeiou]/.test(age) ? "an" : "a"} ${age} ${dr.color} dragon, painterly style, soft dramatic lighting, plain dark background. Show the whole upper body, head, neck, wings and claws, facing the viewer. ${AGES[dr.age].size} size.`,
+      `Digital art fantasy portrait of ${/^[aeiou]/.test(age) ? "an" : "a"} ${age} ${dr.color} dragon, painterly style, soft dramatic lighting, The background is ${backdrop}, the same backdrop every time. Show the whole upper body, head, neck, wings and claws, facing the viewer. ${AGES[dr.age].size} size.`,
       paintLook ? `Appearance: ${paintLook}` : "",
       requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${withoutCreatureNames(requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS))}.` : "",
       "No people, no text, no watermark.",
@@ -129,7 +155,7 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
     requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${withoutCreatureNames(requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS))}.` : "",
     `The character is ${article(who)} ${who}, ${article(cls)} ${cls.toLowerCase()}.`,
     gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
-    "Digital art fantasy character portrait, painterly style, soft dramatic lighting, plain dark background. WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the upper body, both shoulders, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
+    "Digital art fantasy character portrait, painterly style, soft dramatic lighting. " + "The background is " + backdrop + ", the same backdrop every time" + ". WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the upper body, both shoulders, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
     "No text, no watermark.",
     SAFE_TAIL,
   ];
