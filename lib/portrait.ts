@@ -101,16 +101,21 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
   const gender = ((sheet as SavedSheet).gender ?? "").toLowerCase();
   const isHybrid = sheet.speciesId === "hybrid";
   const species = isHybrid
-    ? "a monstrous hybrid humanoid made of several different creatures"
+    ? ""
     : speciesLabel(sheet.speciesId, sheet.speciesOptionId) || SPECIES[sheet.speciesId]?.name || "humanoid";
   const cls = CLASSES[sheet.classId]?.name ?? "adventurer";
-  const gear = visibleGear(sheet);
+  // Not part of the fingerprint, so older portraits are not repainted: an unarmed strike is not an item to paint.
+  const gear = visibleGear(sheet).filter((g) => !/unarmed/i.test(g));
+  const article = (w: string) => (/^[aeiou]/i.test(w) ? "an" : "a");
+  const subject = isHybrid ? "monstrous hybrid humanoid made of several different creatures" : species;
+  const who = `${gender ? gender + " " : ""}${subject}`;
   const parts = [
-    "Digital art fantasy character portrait, painterly style, soft dramatic lighting, plain dark background. WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the upper body, both shoulders, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
-    `A ${gender ? gender + " " : ""}${species} ${cls.toLowerCase()}.`,
+    // The player's own description comes first, because the painter pays most attention to the start of the prompt.
     lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
-    gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
     requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
+    `The character is ${article(who)} ${who}, ${article(cls)} ${cls.toLowerCase()}.`,
+    gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
+    "Digital art fantasy character portrait, painterly style, soft dramatic lighting, plain dark background. WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the upper body, both shoulders, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
     "No text, no watermark.",
     SAFE_TAIL,
   ];
