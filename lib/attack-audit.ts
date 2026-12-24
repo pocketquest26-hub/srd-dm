@@ -193,6 +193,22 @@ export function auditLootRecorded(text: string, report: unknown): string[] {
 }
 
 
+/** Flags a turn where the player pays for something and it is handed over, but no item was added to the sheet. */
+export function auditPurchaseRecorded(text: string, report: unknown): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const paid = /\b(?:count|counts|counted|pay|pays|paid|hand|hands|handed|push|pushes|pushed|slide|slides|slid|drop|drops|dropped|toss|tosses|tossed|lay|lays|laid|set|sets|place|places|placed)\b[^.\n]{0,50}\b(?:coins?|gold|silver|copper|gp|sp|cp|purse|sack of coins)\b/i;
+  const handed = /\b(?:sweeps?|swept|slides?|slid|hands?|handed|passes|passed|pushes|pushed|gives?|gave|sets?|places?|placed|tosses|tossed|wraps?|wrapped|bundles?|bundled)\b[^.\n]{0,70}\b(?:toward|towards|across to|over to|to|into) (?:you|your (?:pack|claws|talons|harness))\b|\byou (?:take|collect|pick up|accept|stow|tuck|pack) (?:them|it|the|your|both|each)\b/i;
+  if (!paid.test(prose) || !handed.test(prose)) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  const pc = r.party_changes && typeof r.party_changes === "object" ? (r.party_changes as Record<string, unknown>) : {};
+  const hasList = (v: unknown) => Array.isArray(v) && v.length > 0;
+  if (hasList(cc.equipment_changes) || hasList(pc.gear) || hasList(pc.recruit)) return [];
+  return [
+    "The narration shows the player paying and being handed something, but no item was added to the sheet. If an item was bought, call report_turn again with the SAME rolls and add every item bought to character_changes.equipment_changes with its full quantity (and coin_changes for the price, if not already recorded). If it was only a service, a tip or a bribe with nothing handed over, call report_turn again unchanged.",
+  ];
+}
+
 /** Flags a turn whose story says XP was awarded for a task but whose report recorded no xp_gained (so the sheet never changes). */
 export function auditXpRecorded(text: string, report: unknown): string[] {
   const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
