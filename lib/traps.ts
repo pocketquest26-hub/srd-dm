@@ -100,7 +100,7 @@ export function tickTraps(line: TrapLine | undefined, clock: WorldClock, rand: (
   return { ...line, traps, lastRoll };
 }
 
-function addFood(sheet: PlaySheet, name: string, toCamp: "hoard" | "store"): PlaySheet {
+function addFood(sheet: PlaySheet, name: string, dest: "pack" | "hoard" | "store"): PlaySheet {
   const table = [...SMALL_GAME, ...MEDIUM_GAME];
   const weight = table.find((a) => a.name === name)?.weight ?? 2;
   const itemName = `${name} (fresh catch)`;
@@ -115,8 +115,8 @@ function addFood(sheet: PlaySheet, name: string, toCamp: "hoard" | "store"): Pla
       equipped: false,
       weight,
       category: "Food",
-      notes: "Caught in the player's traps; goes to the camp when the party is there.",
-      ...(toCamp === "hoard" ? { forHoard: true } : { forStore: true }),
+      notes: dest === "pack" ? "Caught in the player's traps." : "Brought in from the traps by the player's people; goes to the camp.",
+      ...(dest === "hoard" ? { forHoard: true } : dest === "store" ? { forStore: true } : {}),
     };
     equipment.push(item);
   }
@@ -188,11 +188,13 @@ export function applyTrapChanges(
     }
   }
 
-  if (change.collect === true) {
-    const toCamp = next.dragon ? "hoard" : "store";
+  // The player checks the traps: the catches go in their own pack. Members of their organization check them: the catches go to the camp (the hoard for a dragon).
+  const who = change.collect === "members" ? "members" : change.collect === true || change.collect === "player" ? "player" : null;
+  if (who) {
+    const dest = who === "player" ? "pack" : next.dragon ? "hoard" : "store";
     for (const t of out.traps) {
       if (!t.catch) continue;
-      next = addFood(next, t.catch, toCamp);
+      next = addFood(next, t.catch, dest);
       delete t.catch;
     }
   }
@@ -215,7 +217,7 @@ export function trapPromptLines(line: TrapLine | undefined): string[] {
   return [
     `TRAPLINE (private; the game rolls the catches, never you): ${parts.join("; ")}. ${
       held.length > 0
-        ? `Holding a catch right now: ${held.join(", ")}. Tell the player exactly this when they check the traps, then report trap_changes.collect true.`
+        ? `Holding a catch right now: ${held.join(", ")}. Tell the player exactly this when they check the traps, then report trap_changes.collect (\"player\" if the player checks them, \"members\" if people of their organization do).`
         : "Nothing is caught right now, so if the player checks the traps they are all empty."
     } Each trap holds one catch at most. Do not invent catches.`,
   ];

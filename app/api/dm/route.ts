@@ -177,7 +177,7 @@ const TOOLS: Anthropic.Tool[] = [
                 required: ["kind", "count"],
               },
             },
-            collect: { type: "boolean", description: "True in the turn the player checks the traps and takes what they hold. The game moves the catches to the camp inventory (the hoard for a dragon) and the traps stay set." },
+            collect: { type: "string", enum: ["player", "members"], description: "In the turn the traps are checked and emptied: \"player\" when the player checks them (the catches go in their pack), \"members\" when people of their organization check them (the catches go to the camp inventory, or the hoard for a dragon). The traps stay set." },
           },
         },
         domain_changes: {
