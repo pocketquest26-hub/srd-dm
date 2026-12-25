@@ -1,5 +1,6 @@
 "use client";
 
+import { longNote, rowNote } from "@/lib/magic-initiate";
 import { useState } from "react";
 import type { Campaign } from "@/lib/campaign";
 import { findSpell } from "@/lib/srd-spells";
@@ -87,13 +88,13 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                           isOpen ? "border-amber-400/70 bg-amber-400/10" : "border-neutral-700 hover:border-amber-400/70"
                         } ${disabled ? "text-neutral-500" : "text-neutral-100"}`}
                       >
-                        <span>
+                        <span className="min-w-0 break-words">
                           {s.name}
                           {s.concentration ? " (C)" : ""}
                           {s.ritual ? " (R)" : ""}
                         </span>
                         <span className="ml-2 shrink-0 text-xs text-neutral-500">
-                          {!castable ? "not prepared" : ritualOnly ? "ritual only" : noSlots ? "no slots left" : s.notes ?? ""}
+                          {!castable ? "not prepared" : ritualOnly ? "ritual only" : noSlots ? "no slots left" : rowNote(s.notes)}
                           <span className="ml-2">{isOpen ? "▲" : "▼"}</span>
                         </span>
                       </button>
@@ -108,6 +109,7 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                     </div>
                     {isOpen && (
                       <div className="mt-1 rounded-lg border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-300">
+                        {longNote(s.notes) && <p className="mb-2 text-xs text-amber-200">{longNote(s.notes)}</p>}
                         {info ? (
                           <>
                             <p className="text-xs text-neutral-400">

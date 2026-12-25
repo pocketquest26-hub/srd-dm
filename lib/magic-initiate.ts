@@ -100,3 +100,16 @@ export function applyMagicInitiate(sheet: CharacterSheet, featName: string, pick
   );
   return next;
 }
+
+/** The short label shown on a spell's row; long notes (such as Magic Initiate's) are kept for the opened description. */
+export function rowNote(notes: string | undefined): string {
+  if (!notes) return "";
+  if (notes.startsWith("Magic Initiate")) return "Magic Initiate";
+  return notes.length > 28 ? "" : notes;
+}
+
+/** The full note to show inside the opened description, when the row only shows a short label. */
+export function longNote(notes: string | undefined): string {
+  if (!notes) return "";
+  return notes.startsWith("Magic Initiate") || notes.length > 28 ? notes : "";
+}

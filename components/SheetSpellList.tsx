@@ -1,5 +1,6 @@
 "use client";
 
+import { longNote, rowNote } from "@/lib/magic-initiate";
 import { useState } from "react";
 import { findSpell } from "@/lib/srd-spells";
 import type { SpellEntry } from "@/lib/srd-data";
@@ -29,7 +30,7 @@ export default function SheetSpellList({ spells, onCast }: { spells: SpellEntry[
                   {sp.level === 0 ? "Cantrip" : `Level ${sp.level}`}: {sp.name}
                   {sp.level > 0 && sp.prepared === false ? " (in spellbook, not prepared)" : ""}
                   {sp.level > 0 && sp.prepared ? " (prepared)" : ""}
-                  {sp.notes ? ` (${sp.notes})` : ""}
+                  {rowNote(sp.notes) ? ` (${rowNote(sp.notes)})` : ""}
                 </span>
                 <span className="shrink-0 text-xs text-neutral-500">{isOpen ? "▲" : "▼"}</span>
               </button>
@@ -45,6 +46,7 @@ export default function SheetSpellList({ spells, onCast }: { spells: SpellEntry[
             </div>
             {isOpen && (
               <div className="mt-1 rounded-lg border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-300">
+                {longNote(sp.notes) && <p className="mb-2 text-xs text-amber-200">{longNote(sp.notes)}</p>}
                 {info ? (
                   <>
                     <p className="text-xs text-neutral-400">
