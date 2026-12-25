@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import SheetView from "@/components/SheetView";
 import SpellPicker from "@/components/SpellPicker";
+import MagicInitiateChooser from "@/components/MagicInitiateChooser";
 import { ALL_SPELLS, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { spellPlan } from "@/lib/spellcasting";
 import { FIGHTING_STYLES } from "@/lib/feats";
@@ -63,6 +64,8 @@ import {
   finalScores,
   initialState,
   isStepValid,
+  miNeeds,
+  EMPTY_MI,
   overlappingSkills,
   sanitize,
   stepsFor,
@@ -739,8 +742,8 @@ function OptionsStep({ state, patch }: StepProps) {
               ))}
             </div>
             <p className="mt-2 text-xs text-neutral-400">
-              Tap a feat to choose it, and tap it again to unselect. Spell picks for Magic Initiate come in a later
-              phase.
+              Tap a feat to choose it, and tap it again to unselect. You choose the spells for Magic Initiate after you pick
+              your background.
             </p>
           </Panel>
           {state.versatileFeat === "Skilled" && (
@@ -1072,6 +1075,33 @@ function SpellsStep({ state, patch }: StepProps) {
 /* Step 6: Background                                                  */
 /* ------------------------------------------------------------------ */
 
+function InitiateStep({ state, patch }: StepProps) {
+  const needs = miNeeds(state);
+  const known = [...state.cantrips, ...state.spells];
+  return (
+    <div>
+      <Bubble>
+        Magic Initiate gives you two cantrips and one level 1 spell from a spell list, and you pick the ability that powers
+        them. Tap a spell to read it and choose it; tap it again to deselect it.
+      </Bubble>
+      {needs.map((n) => (
+        <div key={n.key} className="mb-6">
+          <h2 className="mb-2 text-base font-bold text-amber-100">
+            {n.feat}
+            {n.key === "miVer" ? " (from your Human Versatile feat)" : " (from your background)"}
+          </h2>
+          <MagicInitiateChooser
+            fixedList={n.fixed}
+            value={state[n.key] ?? EMPTY_MI}
+            known={n.key === "miVer" ? [...known, ...(state.miBg?.cantrips ?? []), ...(state.miBg?.spell ? [state.miBg.spell] : [])] : known}
+            onChange={(v) => patch({ [n.key]: v } as Partial<WizardState>)}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function BackgroundStep({ state, patch }: StepProps) {
   const bg = state.backgroundId ? BACKGROUNDS[state.backgroundId] : null;
   const overlap = overlappingSkills(state);
@@ -1395,7 +1425,8 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
   const [difficulty, setDifficulty] = useState(0);
   const router = useRouter();
 
-  const steps = useMemo(() => stepsFor(state.speciesId, state.classId), [state.speciesId, state.classId]);
+  const withInitiate = miNeeds(state).length > 0;
+  const steps = useMemo(() => stepsFor(state.speciesId, state.classId, withInitiate), [state.speciesId, state.classId, withInitiate]);
   const current: StepId = steps[Math.min(stepIndex, steps.length - 1)];
   const sheet = useMemo(() => buildCharacterSheet(state), [state]);
 
@@ -1486,6 +1517,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
       {current === "class" && <ClassStep state={state} patch={patch} />}
       {current === "spells" && <SpellsStep state={state} patch={patch} />}
       {current === "background" && <BackgroundStep state={state} patch={patch} />}
+      {current === "initiate" && <InitiateStep state={state} patch={patch} />}
       {current === "backstory" && <BackstoryStep state={state} patch={patch} />}
       {current === "appearance" && <AppearanceStep state={state} patch={patch} />}
 

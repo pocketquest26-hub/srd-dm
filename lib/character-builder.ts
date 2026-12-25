@@ -7,6 +7,7 @@
  * Contains SRD 5.2.1 material (see the attribution in lib/srd-data.ts).
  */
 
+import { applyMagicInitiate, isMiFeat, miIsComplete, miListOfName, type MiList, type MiPick } from "@/lib/magic-initiate";
 import { attacksFor, computeArmorClass, gearOption, gearOptions, hasShield, toEquipment } from "@/lib/class-gear";
 import { SPELLS_LOADED } from "@/lib/srd-spells";
 import { makeSpellEntries, spellPlan } from "@/lib/spellcasting";
@@ -71,6 +72,7 @@ export type StepId =
   | "class"
   | "spells"
   | "background"
+  | "initiate"
   | "backstory"
   | "appearance"
   | "sheet"
@@ -95,6 +97,15 @@ export type Gender = "Male" | "Female";
 
 /** The finished sheet plus the character's gender. */
 export type SavedSheet = CharacterSheet & { gender: Gender };
+
+/** The spells being chosen for a Magic Initiate feat. */
+export interface MiDraft {
+  list: MiList | null;
+  ability: AbilityKey | null;
+  cantrips: string[];
+  spell: string | null;
+}
+export const EMPTY_MI: MiDraft = { list: null, ability: null, cantrips: [], spell: null };
 
 export interface WizardState {
   gender: Gender | null;
@@ -121,6 +132,9 @@ export interface WizardState {
   cantrips: string[];
   spells: string[];
   prepared: string[];
+  /** Magic Initiate spell picks: one set for the background's feat, one for the Human Versatile feat. */
+  miBg?: MiDraft;
+  miVer?: MiDraft;
   backgroundId: BackgroundId | null;
   bgBonusMode: "2-1" | "1-1-1";
   bgPlus2: AbilityKey | null;
@@ -157,6 +171,8 @@ export const initialState: WizardState = {
   spells: [],
   prepared: [],
   backgroundId: null,
+  miBg: EMPTY_MI,
+  miVer: EMPTY_MI,
   bgBonusMode: "2-1",
   bgPlus2: null,
   bgPlus1: null,
@@ -177,7 +193,16 @@ export function speciesHasChoices(id: SpeciesId | null): boolean {
   return Boolean(sp.optionGroup) || sp.sizes.length > 1 || id === "elf" || id === "human";
 }
 
-export function stepsFor(speciesId: SpeciesId | null, classId: ClassId | null = null): StepId[] {
+/** Which Magic Initiate feats still need spell choices: the background's and the Human Versatile one. */
+export function miNeeds(s: WizardState): { key: "miBg" | "miVer"; feat: string; fixed: MiList | null }[] {
+  const out: { key: "miBg" | "miVer"; feat: string; fixed: MiList | null }[] = [];
+  const bgFeat = s.backgroundId ? BACKGROUNDS[s.backgroundId].originFeat : "";
+  if (isMiFeat(bgFeat)) out.push({ key: "miBg", feat: bgFeat, fixed: miListOfName(bgFeat) });
+  if (s.versatileFeat === "Magic Initiate" && !(out.length > 0 && featConflict(s))) out.push({ key: "miVer", feat: "Magic Initiate", fixed: null });
+  return out;
+}
+
+export function stepsFor(speciesId: SpeciesId | null, classId: ClassId | null = null, withInitiate = false): StepId[] {
   const all: StepId[] = [
     "gender",
     "species",
@@ -186,13 +211,14 @@ export function stepsFor(speciesId: SpeciesId | null, classId: ClassId | null = 
     "class",
     "spells",
     "background",
+    "initiate",
     "backstory",
     "appearance",
     "sheet",
     "confirm",
   ];
   const casts = classId !== null && CLASSES[classId].caster !== "none" && SPELLS_LOADED;
-  return all.filter((s) => (s !== "options" || speciesHasChoices(speciesId)) && (s !== "spells" || casts));
+  return all.filter((s) => (s !== "options" || speciesHasChoices(speciesId)) && (s !== "spells" || casts) && (s !== "initiate" || withInitiate));
 }
 
 /* ------------------------------------------------------------------ */
@@ -466,6 +492,18 @@ export function sanitize(s: WizardState): WizardState {
     next.prepared = [];
   }
 
+  // Magic Initiate picks only while that feat is in play, and only from its list
+  const needs = miNeeds(next);
+  for (const key of ["miBg", "miVer"] as const) {
+    const need = needs.find((n) => n.key === key);
+    const d = next[key] ?? EMPTY_MI;
+    if (!need) {
+      if (d !== EMPTY_MI && (d.list || d.ability || d.cantrips.length || d.spell)) next[key] = EMPTY_MI;
+    } else if (need.fixed && d.list !== need.fixed) {
+      next[key] = { ...d, list: need.fixed, cantrips: [], spell: null };
+    }
+  }
+
   if (next.classId && !gearOptions(next.classId).some((o) => o.id === next.classEquipment)) next.classEquipment = "A";
 
   const base = baseProficientSkills(next);
@@ -560,6 +598,12 @@ export function isStepValid(step: StepId, s: WizardState): boolean {
       if (featConflict(s)) return false;
       return true;
     }
+
+    case "initiate":
+      return miNeeds(s).every((n) => {
+        const d = s[n.key] ?? EMPTY_MI;
+        return Boolean((n.fixed ?? d.list) && d.ability && d.cantrips.length === 2 && d.spell);
+      });
 
     case "backstory":
       return s.name.trim().length > 0 && s.alignment.length > 0;
@@ -854,5 +898,13 @@ export function buildCharacterSheet(s: WizardState): SavedSheet | null {
     spellcasting,
   };
 
-  return { ...sheet, gender: s.gender };
+  let finished: CharacterSheet = sheet;
+  for (const n of miNeeds(s)) {
+    const d = s[n.key] ?? EMPTY_MI;
+    const list = n.fixed ?? d.list;
+    const pick: Partial<MiPick> = { list: list ?? undefined, ability: d.ability ?? undefined, cantrips: d.cantrips, spell: d.spell ?? undefined };
+    if (miIsComplete(pick)) finished = applyMagicInitiate(finished, n.feat, pick);
+  }
+
+  return { ...finished, gender: s.gender };
 }

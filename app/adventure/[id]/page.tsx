@@ -14,6 +14,8 @@ import HybridTraitModal from "@/components/HybridTraitModal";
 import { isHybridSheet, traitPoints } from "@/lib/hybrid-growth";
 import { AGES as DRAGON_AGES, COLORS as DRAGON_COLORS, nextStep as dragonNextStep, perkPointsLeft, ageUpCheck } from "@/lib/dragon";
 import SpellPrepModal from "@/components/SpellPrepModal";
+import MagicInitiateModal from "@/components/MagicInitiateModal";
+import { pendingMiFeats } from "@/lib/magic-initiate";
 import PartyMasteryModal from "@/components/PartyMasteryModal";
 import { masteryWaiting } from "@/lib/weapon-mastery";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
@@ -140,6 +142,7 @@ export default function AdventurePage() {
   }, [tradeId, hasSaleStacks]);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
+  const [showMi, setShowMi] = useState(true);
   const [showMastery, setShowMastery] = useState(false);
   const masteryAsked = useRef<string | null>(null);
   const [input, setInput] = useState("");
@@ -584,6 +587,15 @@ export default function AdventurePage() {
               Weapon Mastery
             </button>
           )}
+          {pendingMiFeats(sheet).length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowMi(true)}
+              className="shrink-0 animate-pulse rounded-lg border border-amber-400 px-3 py-1 text-xs font-bold text-amber-100"
+            >
+              Choose Spells
+            </button>
+          )}
           {(sheet.spellPrep?.length ?? 0) > 0 && (
             <button
               type="button"
@@ -1008,6 +1020,9 @@ export default function AdventurePage() {
           onClose={() => setShowMastery(false)}
           onDone={(updated) => setCampaign(updated)}
         />
+      )}
+      {showMi && pendingMiFeats(sheet).length > 0 && (
+        <MagicInitiateModal campaign={campaign} onClose={() => setShowMi(false)} onDone={(updated) => setCampaign(updated)} />
       )}
       {showPrep && (sheet.spellPrep?.length ?? 0) > 0 && (
         <SpellPrepModal
