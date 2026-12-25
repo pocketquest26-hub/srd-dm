@@ -2,21 +2,22 @@
  * lib/base.ts
  *
  * A home, camp, or other base the party works out of, with a Storage section for gear and coins the
- * party is not carrying. If nobody guards it, there is a very small chance each day that thieves
- * help themselves while the party is away. The game rolls that chance, never the AI.
+ * party is not carrying. While the party is away, once a night at midnight there is a small chance that thieves
+ * try it: 3% if nobody guards it, 1% if guarded (then the guards and traps decide how it goes). The game rolls
+ * that chance, never the AI.
  */
 
 import type { BaseStash, PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem } from "@/lib/srd-data";
-import { NIGHT_TIMES, TIMES, type TimeOfDay } from "@/lib/world-clock";
+import { TIMES, type TimeOfDay } from "@/lib/world-clock";
 
 const COIN_KEYS = ["cp", "sp", "ep", "gp", "pp"] as const;
 const MAX_STORED_KINDS = 200;
 const MAX_CARRIED_KINDS = 80;
-/** Each dark block (dusk, midnight, pre-dawn) an unguarded, empty-handed base has a 3% chance that thieves try it. */
-const ATTEMPT_CHANCE_PER_10000 = 300;
-/** A separate roll: this share, out of 100, of break-in attempts get away with something. */
-const SUCCESS_CHANCE_PER_100 = 20;
+/** Once a night, at midnight: an unguarded base has a 3% chance that thieves get in. */
+const UNGUARDED_THEFT_PER_100 = 3;
+/** Once a night, at midnight: a guarded base has a 1% chance that anyone tries it. */
+const GUARDED_ATTEMPT_PER_100 = 1;
 const MAX_THEFT_PERIODS = 180;
 
 type Rec = Record<string, unknown>;
@@ -194,41 +195,60 @@ export function applyBase(
     next.equipment = keep;
   }
 
-  // Thieves: only at night, only an unguarded base, with the party away, with something worth taking.
-  if (base && !base.guarded && !base.playerHere && (base.items.length > 0 || hasCoins(base.coins))) {
+  // Thieves: one roll each night, at midnight, only with the party away and something worth taking.
+  // Unguarded: a 3% chance the thieves get in and take things. Guarded: only a 1% chance anyone tries, and the guards
+  // and traps then decide how it goes (the thieves may be caught or killed, turned back, or one of them slips through).
+  if (base && !base.playerHere && (base.items.length > 0 || hasCoins(base.coins))) {
     const steps = Math.max(0, Math.min(MAX_THEFT_PERIODS, Math.trunc(periods)));
-    let robbed = false;
     let tried = false;
     let idx = TIMES.indexOf(startTime);
     for (let s = 0; s < steps && !tried; s++) {
       idx = (idx + 1) % TIMES.length;
-      if (!NIGHT_TIMES.includes(TIMES[idx])) continue;
-      if (rand(10000) < ATTEMPT_CHANCE_PER_10000) {
-        tried = true;
-        robbed = rand(100) < SUCCESS_CHANCE_PER_100;
-      }
+      if (TIMES[idx] !== "midnight") continue;
+      if (rand(100) < (base.guarded ? GUARDED_ATTEMPT_PER_100 : UNGUARDED_THEFT_PER_100)) tried = true;
     }
-    if (tried && !robbed) {
-      base.pendingTheft = `Thieves tried to break into the unguarded ${base.name} while the party was away, but failed and took nothing.`.slice(0, 400);
-    }
-    if (robbed) {
-      const taken: string[] = [];
-      const kinds = 1 + rand(3);
-      for (let k = 0; k < kinds && base.items.length > 0; k++) {
-        const i = rand(base.items.length);
-        const stolen = base.items[i];
-        taken.push(stolen.quantity > 1 ? `${stolen.name} x${stolen.quantity}` : stolen.name);
-        base.items.splice(i, 1);
-      }
-      for (const key of COIN_KEYS) {
-        const half = Math.floor(base.coins[key] / 2);
-        if (half > 0) {
-          base.coins[key] -= half;
-          taken.push(`${half} ${key}`);
+    if (tried) {
+      const takeSome = (kinds: number, coinShare: number): string[] => {
+        const taken: string[] = [];
+        for (let k = 0; k < kinds && base.items.length > 0; k++) {
+          const i = rand(base.items.length);
+          const stolen = base.items[i];
+          taken.push(stolen.quantity > 1 ? `${stolen.name} x${stolen.quantity}` : stolen.name);
+          base.items.splice(i, 1);
         }
-      }
-      if (taken.length > 0) {
-        base.pendingTheft = `Thieves broke into the unguarded ${base.name} while the party was away and took: ${taken.join(", ")}.`.slice(0, 400);
+        for (const key of COIN_KEYS) {
+          const part = Math.floor(base.coins[key] * coinShare);
+          if (part > 0) {
+            base.coins[key] -= part;
+            taken.push(`${part} ${key}`);
+          }
+        }
+        return taken;
+      };
+      if (!base.guarded) {
+        const taken = takeSome(1 + rand(3), 0.5);
+        base.pendingTheft = (
+          taken.length > 0
+            ? `Thieves broke into the unguarded ${base.name} while the party was away and took: ${taken.join(", ")}.`
+            : `Thieves broke into the unguarded ${base.name} while the party was away, but found nothing worth taking.`
+        ).slice(0, 400);
+      } else {
+        const roll = rand(100) + 1;
+        const guards = base.guardNote ? ` (its guards and traps: ${base.guardNote})` : "";
+        if (roll <= 15) {
+          base.pendingTheft = `Thieves tried the guarded ${base.name}${guards} while the party was away. The guards and traps killed the thief or thieves. Tell the player, naturally, when they return: bodies, blood and what was found on them are for you to describe.`.slice(0, 400);
+        } else if (roll <= 35) {
+          base.pendingTheft = `Thieves tried the guarded ${base.name}${guards} while the party was away. The guards caught the thief or thieves alive and hold them. Tell the player when they return; who sent them and what they know is for you to decide.`.slice(0, 400);
+        } else if (roll <= 70) {
+          base.pendingTheft = `Thieves tried the guarded ${base.name}${guards} while the party was away, but the guards and traps turned them back and nothing was taken.`.slice(0, 400);
+        } else {
+          const taken = takeSome(1, 0.05);
+          base.pendingTheft = (
+            taken.length > 0
+              ? `A thief slipped past the guards at ${base.name}${guards} while the party was away and got out with: ${taken.join(", ")}. The guards raised the alarm too late.`
+              : `A thief slipped past the guards at ${base.name}${guards} but found nothing worth carrying.`
+          ).slice(0, 400);
+        }
       }
     }
   }
