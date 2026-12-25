@@ -236,7 +236,7 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
 
   const dragon = campaign.character_sheet.dragon;
   const isDragon = Boolean(dragon);
-  const [tab, setTab] = useState<"pack" | "hoard">("pack");
+  const [tab, setTab] = useState<"pack" | "hoard" | "camp">("pack");
   const [coinInput, setCoinInput] = useState("");
   const [coinKind, setCoinKind] = useState<CoinKind>("gp");
   const [picker, setPicker] = useState<{ line: ItemLine; count: number; kind: MarkKind } | null>(null);
@@ -424,9 +424,9 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
           </button>
         </div>
 
-        {isDragon && (
+        {(isDragon || campaign.notes.base) && (
           <div className="mb-4 flex gap-2">
-            {(["pack", "hoard"] as const).map((t) => (
+            {(["pack", ...(isDragon ? ["hoard"] : []), ...(campaign.notes.base ? ["camp"] : [])] as ("pack" | "hoard" | "camp")[]).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -435,13 +435,15 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
                   tab === t ? "border-amber-400 bg-amber-400/10 text-amber-100" : "border-neutral-700 text-neutral-300"
                 }`}
               >
-                {t === "pack" ? "Inventory" : "Hoard"}
+                {t === "pack" ? "Inventory" : t === "hoard" ? "Hoard" : "Camp"}
               </button>
             ))}
           </div>
         )}
 
-        {isDragon && tab === "hoard" && dragon ? (
+        {tab === "camp" && campaign.notes.base ? (
+          <StorageSection base={campaign.notes.base} />
+        ) : isDragon && tab === "hoard" && dragon ? (
           <HoardTab
             dragon={dragon}
             chance={merchantChancePct(campaign.character_sheet)}
@@ -519,8 +521,6 @@ export default function InventoryModal({ campaign, onClose, onChange, onPickText
             </ul>
           </section>
         )}
-
-        {campaign.notes.base && <StorageSection base={campaign.notes.base} />}
 
         {load.containers.map((c, i) => (
           <section key={`${c.name}-${i}`} className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
@@ -625,6 +625,7 @@ function HoardTab({
           <span className="text-xs font-semibold uppercase tracking-wide text-amber-200">Your hoard</span>
           <span className="text-lg font-bold text-amber-100">{gp(total)}</span>
         </div>
+        {dragon.layout && <p className="mt-1 text-sm text-neutral-300">{dragon.layout}</p>}
         <p className="mt-1 text-sm text-neutral-300">
           {dragon.atLair ? "You are in your lair now." : "You are away from your lair."} Items you tick Hoard on in the Inventory move in when you
           enter the lair, and items you tick Take come out when you leave.

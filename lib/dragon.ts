@@ -84,6 +84,8 @@ export interface DragonState {
   /** Swaps still available after an age-up. */
   swapsLeft: number;
   ledger: HoardItem[];
+  /** What the lair looks like and has (chambers, entrances, defenses, how the hoard is laid out), kept short; the DM rewrites it when it changes. */
+  layout?: string;
   /** True while the dragon is in its main lair (reported by the Dungeon Master as it enters and leaves). */
   atLair?: boolean;
   /** Gold the player set aside to put in the hoard the next time the dragon enters its lair (older saves; newer ones use stashCoins). */
@@ -1174,6 +1176,16 @@ export function applyDragonChanges(sheet: PlaySheet, changes: unknown): PlayShee
     lairLine = moved.line;
   }
 
+  if (typeof changes.layout === "string") {
+    const text = changes.layout.trim().slice(0, 450);
+    if (text) d = { ...d, layout: text };
+    else {
+      const { layout: _drop, ...rest } = d;
+      void _drop;
+      d = rest;
+    }
+  }
+
   const killed = typeof changes.merchants_killed === "number" && Number.isFinite(changes.merchants_killed) ? Math.max(0, Math.min(3, Math.trunc(changes.merchants_killed))) : 0;
   if (killed > 0) d = { ...d, merchantsKilled: Math.min(3, (d.merchantsKilled ?? 0) + killed) };
 
@@ -1294,6 +1306,8 @@ export function dragonStateLines(sheet: PlaySheet): string[] {
   if (!sheet.equipment.some((e) => /\b(back)?pack\b/i.test(e.name))) {
     lines.push("NO BACKPACK ON THE SHEET: this dragon has no Backpack yet. Follow the rule HOW A DRAGON CARRIES THINGS: quietly add a Backpack (category Container) in equipment_changes this turn, with no scene and no narration about it.");
   }
+  if (d.layout) lines.push(`LAIR LAYOUT (keep it consistent in every scene in the lair; when something is dug, built, changed or damaged, report the new full text in dragon_changes.layout): ${d.layout}`);
+  else lines.push("LAIR LAYOUT: none recorded yet. When the lair is first described or built, report dragon_changes.layout (1 to 3 short sentences).");
   if (d.pendingHoard) lines.push(d.pendingHoard);
   const marked = sheet.equipment.filter((e) => e.forHoard || e.forStore).map((e) => (e.markQty && e.markQty < e.quantity ? `${e.name} x${e.markQty}` : e.name));
   const stashText = coinText(stashOf(d));
