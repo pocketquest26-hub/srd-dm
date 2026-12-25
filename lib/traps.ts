@@ -19,6 +19,8 @@ export interface SetTrap {
   where: string;
   /** What it is holding right now, if anything. */
   catch?: string;
+  /** Fish traps hold several fish at once (up to FISH_TRAP_MAX). */
+  haul?: string[];
 }
 
 export interface TrapLine {
@@ -30,6 +32,7 @@ export interface TrapLine {
 
 export const MAX_TRAPS = 24;
 const MAX_CATCHUP_DAYS = 14;
+const FISH_TRAP_MAX = 4;
 const DAY = 1440;
 /** Chance out of 100, per trap per day, that something is caught. */
 const CHANCE: Record<TrapKind, number> = { snare: 40, iron: 30, fish: 40 };
@@ -102,6 +105,16 @@ export function tickTraps(line: TrapLine | undefined, clock: WorldClock, rand: (
   const traps = line.traps.map((t) => ({ ...t }));
   for (let d = 0; d < days; d++) {
     for (const t of traps) {
+      if (t.kind === "fish") {
+        const have = t.haul?.length ?? 0;
+        if (have < FISH_TRAP_MAX && rand(100) < CHANCE.fish) {
+          const n = Math.min(FISH_TRAP_MAX - have, 1 + rand(2));
+          const got: string[] = [];
+          for (let i = 0; i < n; i++) got.push(FISH[rand(FISH.length)].name);
+          t.haul = [...(t.haul ?? []), ...got];
+        }
+        continue;
+      }
       if (t.catch) continue;
       if (rand(100) < CHANCE[t.kind]) {
         const table = t.kind === "snare" ? SMALL_GAME : t.kind === "fish" ? FISH : MEDIUM_GAME;
@@ -205,6 +218,10 @@ export function applyTrapChanges(
   if (who) {
     const dest = who === "player" ? "pack" : next.dragon ? "hoard" : "store";
     for (const t of out.traps) {
+      if (t.haul && t.haul.length > 0) {
+        for (const f of t.haul) next = addFood(next, f, dest);
+        delete t.haul;
+      }
       if (!t.catch) continue;
       next = addFood(next, t.catch, dest);
       delete t.catch;
@@ -224,12 +241,12 @@ export function trapPromptLines(line: TrapLine | undefined): string[] {
     if (list.length === 0) continue;
     parts.push(`${list.length} ${KIND_LABEL[k]}${list.length === 1 ? "" : "s"} set`);
   }
-  const held = line.traps.filter((t) => t.catch).map((t) => t.catch as string);
+  const held = line.traps.flatMap((t) => [...(t.catch ? [t.catch] : []), ...(t.haul ?? [])]);
   return [
     `TRAPLINE (private; the game rolls the catches, never you): ${parts.join("; ")}. ${
       held.length > 0
         ? `Holding a catch right now: ${held.join(", ")}. Tell the player exactly this when they check the traps, then report trap_changes.collect (\"player\" if the player checks them, \"members\" if people of their organization do).`
         : "Nothing is caught right now, so if the player checks the traps they are all empty."
-    } Each trap holds one catch at most. Do not invent catches.`,
+    } A snare or iron trap holds one catch at most; a fish trap can hold up to 4 fish. Do not invent catches.`,
   ];
 }
