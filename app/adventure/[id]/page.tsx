@@ -1009,6 +1009,11 @@ export default function AdventurePage() {
             setShowSheet(false);
             setTab("adventure");
           }}
+          onUseResourceText={(name) => {
+            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I use ${name}. (My sheet already shows it spent, so do not spend it again.)`);
+            setShowSheet(false);
+            setTab("adventure");
+          }}
           onCompanionCast={(who, spell) => {
             setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${who} casts ${spell}.`);
             setShowSheet(false);

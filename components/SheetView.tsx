@@ -54,6 +54,20 @@ function FeatureList({ items }: { items: { name: string; description: string; so
   );
 }
 
+/** The sheet's own description of an ability that a resource counts uses of (matched by name, ignoring bracketed notes). */
+function resourceDescription(sheet: PlaySheet, resourceName: string): string {
+  const norm = (n: string) => n.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z' ]/g, "").trim();
+  const want = norm(resourceName);
+  if (!want) return "";
+  const all = [...(sheet.classFeatures ?? []), ...(sheet.speciesTraits ?? []), ...(sheet.feats ?? [])];
+  const exact = all.find((f) => norm(f.name) === want);
+  const loose = all.find((f) => {
+    const n = norm(f.name);
+    return n.length > 3 && (n.startsWith(want) || want.startsWith(n));
+  });
+  return (exact ?? loose)?.description ?? "";
+}
+
 export default function SheetView({
   sheet,
   onCast,
@@ -273,36 +287,42 @@ export default function SheetView({
 
       {resourcesFor(sheet).length > 0 && (
         <Panel title="Class resources">
-          <ul className="text-sm text-neutral-300">
-            {resourcesFor(sheet).map((r) => (
-              <li key={r.id}>
-                {r.name}: {r.max <= 12 ? `${pips(r.max - r.used, r.max)} ` : ""}({r.max - r.used} of {r.max} available)
-                <span className="text-xs text-neutral-500">
-                  {" "}
-                  / returns: {rechargeLabel(r.recharge)}
-                </span>
-                {sheet.dragon && onUseResource && (
-                  <span className="ml-2 inline-flex gap-1 align-middle">
-                    <button
-                      type="button"
-                      disabled={r.used >= r.max}
-                      onClick={() => onUseResource(r.id, 1)}
-                      className="rounded border border-amber-400/60 px-2 py-0.5 text-xs text-amber-100 disabled:opacity-40"
-                    >
-                      Use
-                    </button>
-                    <button
-                      type="button"
-                      disabled={r.used <= 0}
-                      onClick={() => onUseResource(r.id, -1)}
-                      className="rounded border border-neutral-600 px-2 py-0.5 text-xs text-neutral-300 disabled:opacity-40"
-                    >
-                      {r.id === "dragon-breath" ? "Recharged" : "Give back"}
-                    </button>
-                  </span>
-                )}
-              </li>
-            ))}
+          <ul className="space-y-3 text-sm text-neutral-300">
+            {resourcesFor(sheet).map((r) => {
+              const description = resourceDescription(sheet, r.name);
+              return (
+                <li key={r.id}>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-semibold text-neutral-100">{r.name}</span>
+                    <span>
+                      {r.max <= 12 ? `${pips(r.max - r.used, r.max)} ` : ""}({r.max - r.used} of {r.max} available)
+                    </span>
+                    {onUseResource && (
+                      <span className="inline-flex gap-1 align-middle">
+                        <button
+                          type="button"
+                          disabled={r.used >= r.max}
+                          onClick={() => onUseResource(r.id, 1)}
+                          className="rounded border border-amber-400/60 px-2 py-0.5 text-xs text-amber-100 disabled:opacity-40"
+                        >
+                          Use
+                        </button>
+                        <button
+                          type="button"
+                          disabled={r.used <= 0}
+                          onClick={() => onUseResource(r.id, -1)}
+                          className="rounded border border-neutral-600 px-2 py-0.5 text-xs text-neutral-300 disabled:opacity-40"
+                        >
+                          {r.id === "dragon-breath" ? "Recharged" : "Give back"}
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-neutral-500">Returns: {rechargeLabel(r.recharge)}</div>
+                  {description && <p className="mt-1 text-xs text-neutral-400">{description}</p>}
+                </li>
+              );
+            })}
           </ul>
         </Panel>
       )}

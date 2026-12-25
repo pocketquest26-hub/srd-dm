@@ -18,10 +18,11 @@ interface Props {
   /** A companion's Cast button: puts "<Name> casts <Spell>." in the message box and returns to the story. */
   onCompanionCast: (companionName: string, spell: string) => void;
   onUseAttack?: (attackName: string) => void;
+  onUseResourceText?: (resourceName: string) => void;
 }
 
 /** The character sheet window: your sheet and your companions' sheets. */
-export default function SheetModal({ campaign, onClose, onCompanionLevels, onPortrait, onCompanionCast, onUseAttack }: Props) {
+export default function SheetModal({ campaign, onClose, onCompanionLevels, onPortrait, onCompanionCast, onUseAttack, onUseResourceText }: Props) {
   const [who, setWho] = useState<string>("me");
   const [recreating, setRecreating] = useState(false);
   const [request, setRequest] = useState("");
@@ -38,6 +39,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
     if (!res) return;
     const used = Math.min(res.max, Math.max(0, res.used + delta));
     if (used === res.used) return;
+    if (delta > 0 && !sheet.dragon) onUseResourceText?.(res.name);
     const next = { ...sheet, resourceUsed: { ...(sheet.resourceUsed ?? {}), [id]: used } };
     onPortrait({ character_sheet: next }); // shows the change at once; the same callback merges any campaign field
     try {
