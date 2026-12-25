@@ -8,7 +8,7 @@
 
 import { clampDifficulty } from "@/lib/encounters";
 import type { Campaign, CampaignNotes, Loadout, NoteEntry, PlaySheet } from "@/lib/campaign";
-import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
+import type { ClassId, EquipmentItem, SpellLevel } from "@/lib/srd-data";
 import { applyIntel } from "@/lib/intel";
 import { applyCast, applyQuests, settleIntel } from "@/lib/quests";
 import { addFightToPlace } from "@/lib/world";
@@ -16,7 +16,7 @@ import { findResource, resourcesFor, usedAfterRest } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { offerMasterySwap } from "@/lib/weapon-mastery";
-import { buildCompanion, isBackgroundId, isClassId, isSpeciesId, returnGear } from "@/lib/companions";
+import { buildCompanion, isBackgroundId, isClassId, isSpeciesId, returnGear, type CompanionSpec } from "@/lib/companions";
 import { attacksFor, computeArmorClass, hasShield, isKnownWeapon, weaponCategory } from "@/lib/class-gear";
 import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
@@ -361,7 +361,9 @@ function refitCompanion(sheet: PlaySheet, oldEquipment: EquipmentItem[]): PlaySh
   for (const item of sheet.equipment) {
     if (!item.equipped || !isKnownWeapon(item.name)) continue;
     const cat = weaponCategory(item.name);
-    const proficient = (cat !== null && profs.includes(cat)) || profs.includes(item.name.toLowerCase());
+    // A class trained only in "martial weapons with the Finesse or Light property" is not trained in a heavy or two-handed one.
+    const limitedMartial = cat === "martial" && profs.includes("martial weapons with") && !/(finesse|light)/i.test(item.notes ?? "finesse");
+    const proficient = !limitedMartial && ((cat !== null && profs.includes(cat)) || profs.includes(item.name.toLowerCase()));
     weaponLines.push(
       ...attacksFor([item], sheet.abilities.str.modifier, dex, proficient ? sheet.proficiencyBonus : 0).map((a) => ({
         ...a,
@@ -377,6 +379,43 @@ function refitCompanion(sheet: PlaySheet, oldEquipment: EquipmentItem[]): PlaySh
   };
 }
 
+/**
+ * Rebuilds a companion as another class at the same level: new class features, skills, hit points and scores,
+ * while name, looks, story, experience, gear (kept as it is, with armor class and attacks re-worked), coins and conditions stay.
+ */
+export function reclassCompanion(c: Companion, classId: ClassId): Companion | null {
+  const old = c.sheet;
+  if (!isSpeciesId(old.speciesId)) return null;
+  const spec: CompanionSpec = {
+    name: old.name,
+    classId,
+    speciesId: old.speciesId,
+    backgroundId: isBackgroundId(old.backgroundId) ? old.backgroundId : undefined,
+    gender: old.gender === "Female" ? "Female" : "Male",
+    level: old.level,
+    alignment: old.alignment,
+    backstory: (old as { backstoryAndPersonality?: string }).backstoryAndPersonality ?? "",
+    appearance: (old as { appearance?: string }).appearance ?? "",
+    temperament: c.temperament,
+  };
+  const fresh = buildCompanion(spec, c.id);
+  if (!fresh) return null;
+  const hpMax = fresh.sheet.hitPoints.max;
+  const ratio = old.hitPoints.max > 0 ? old.hitPoints.current / old.hitPoints.max : 1;
+  let sheet: PlaySheet = {
+    ...fresh.sheet,
+    equipment: old.equipment,
+    coins: old.coins,
+    conditions: old.conditions,
+    xp: Math.max(old.xp, fresh.sheet.xp),
+    hitPoints: { max: hpMax, current: Math.max(old.hitPoints.current === 0 ? 0 : 1, Math.min(hpMax, Math.round(hpMax * ratio))), temporary: old.hitPoints.temporary },
+    ...(old.appearanceNotes ? { appearanceNotes: old.appearanceNotes } : {}),
+    heroicInspiration: old.heroicInspiration,
+  };
+  sheet = refitCompanion(sheet, fresh.sheet.equipment);
+  return { ...c, sheet };
+}
+
 const MAX_PARTY = 4;
 
 /** Recruits and dismisses party members from the AI's report. Sheets are built by the game, never by the AI. */
@@ -385,11 +424,12 @@ function applyParty(
   change: unknown,
   playerLevel: number,
   makeId: () => string,
-): { companions: Companion[]; notices: string[]; gearNotes: { title: string; details: string }[] } {
+): { companions: Companion[]; notices: string[]; gearNotes: { title: string; details: string }[]; choices: { companionId: string; name: string; options: string[] }[] } {
   let companions = existing.map((c) => ({ ...c }));
+  const choices: { companionId: string; name: string; options: string[] }[] = [];
   const notices: string[] = [];
   const gearNotes: { title: string; details: string }[] = [];
-  if (!isRecord(change)) return { companions, notices, gearNotes };
+  if (!isRecord(change)) return { companions, notices, gearNotes, choices };
 
   for (const raw of list(change.dismiss).slice(0, 8)) {
     const name = text(raw, 60).toLowerCase();
@@ -504,6 +544,9 @@ function applyParty(
       }
     }
     companions.push(built);
+    // The story named two classes that fit this recruit: the player may choose between them.
+    const options = [...new Set([raw.class as string, ...stringList(raw.class_choices, 4).map((x) => x.toLowerCase())])].filter(isClassId).slice(0, 2);
+    if (options.length === 2) choices.push({ companionId: built.id, name: built.sheet.name, options });
     if (built.heldGear) {
       const kit = built.heldGear.equipment.map((e) => e.name).slice(0, 12).join(", ");
       gearNotes.push({
@@ -512,7 +555,7 @@ function applyParty(
       });
     }
   }
-  return { companions: companions.slice(-12), notices, gearNotes };
+  return { companions: companions.slice(-12), notices, gearNotes, choices };
 }
 
 export interface TurnResult {
@@ -791,6 +834,12 @@ export function applyTurn(
     () => Math.random().toString(36).slice(2, 10),
   );
   if (party.companions.length > 0) notes.companions = party.companions;
+  {
+    const pending = [...(campaign.notes.classChoice ?? []), ...party.choices]
+      .filter((x) => party.companions.some((c) => c.id === x.companionId && c.inParty))
+      .slice(-4);
+    if (pending.length > 0) notes.classChoice = pending;
+  }
   if (party.gearNotes.length > 0) notes.items = [...notes.items, ...party.gearNotes].slice(-MAX_NOTES);
 
   // Key NPCs: drop people who removed themselves from the story, nameless extras, and anyone now in the party.

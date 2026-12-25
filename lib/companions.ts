@@ -341,6 +341,27 @@ export function levelCompanionTo(
   return { sheet: cur, summary };
 }
 
+/** A Rogue's Expertise: the two best of their trained skills for scouting and sneaking are doubled. */
+function withRogueExpertise(sheet: PlaySheet): PlaySheet {
+  if (sheet.classId !== "rogue") return sheet;
+  if (Object.values(sheet.skills).some((sk) => sk.expertise)) return sheet;
+  const order = ["perception", "stealth", "sleightOfHand", "investigation", "acrobatics", "insight", "deception"] as const;
+  const picks = order.filter((k) => sheet.skills[k]?.proficient).slice(0, 2);
+  if (picks.length === 0) return sheet;
+  const skills = { ...sheet.skills };
+  for (const k of picks) skills[k] = { ...skills[k], expertise: true, bonus: skills[k].bonus + sheet.proficiencyBonus };
+  const names = picks.map((k) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()));
+  return {
+    ...sheet,
+    skills,
+    classFeatures: sheet.classFeatures.map((f) =>
+      f.name === "Expertise" ? { ...f, description: `Double your proficiency bonus for two chosen skills: ${names.join(" and ")}.` } : f,
+    ),
+    passivePerception: picks.includes("perception") ? sheet.passivePerception + sheet.proficiencyBonus : sheet.passivePerception,
+    passiveInvestigation: picks.includes("investigation") ? sheet.passiveInvestigation + sheet.proficiencyBonus : sheet.passiveInvestigation,
+  };
+}
+
 /** Builds a companion's sheet at the wanted level. Returns null if creation fails. */
 export function buildCompanion(spec: CompanionSpec, id: string): Companion | null {
   const state = autoWizardState(spec);
@@ -354,6 +375,7 @@ export function buildCompanion(spec: CompanionSpec, id: string): Companion | nul
     return null;
   }
   sheet.xp = xpForLevel(sheet.level) ?? 0;
+  sheet = withRogueExpertise(sheet);
   if (spec.gearTaken) {
     const stripped = takeGear(sheet, spec.gearWhere ?? "somewhere nearby");
     return { id, sheet: stripped.sheet, temperament: spec.temperament, inParty: true, heldGear: stripped.held };

@@ -294,6 +294,7 @@ const TOOLS: Anthropic.Tool[] = [
                   name: { type: "string" },
                   species: { type: "string", description: "SRD species id, lowercase (for example human, elf, dwarf, halfling, gnome, orc, goliath, dragonborn, tiefling)." },
                   class: { type: "string", description: "SRD class id, lowercase (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard)." },
+                  class_choices: { type: "array", items: { type: "string" }, description: "Two SRD class ids the player may choose between for this recruit, the first being the same as class: a fighter type (fighter or barbarian), a magic user (two of wizard, sorcerer, warlock, bard, druid), a holy person (paladin or cleric), a wanderer or loner (ranger or rogue). Other types: the two classes that fit the story best." },
                   background: { type: "string", enum: ["acolyte", "criminal", "sage", "soldier"] },
                   gender: { type: "string", enum: ["Male", "Female"] },
                   level: { type: "integer", description: "Defaults to 1. Villagers, rescued captives or slaves, farmers, servants and other ordinary folk are level 1. Only battle-hardened veterans, soldiers, caravan guards, sellswords hired in taverns or recruited through a quest may be higher, and never above 5 (level 2 to 3 for seasoned fighters, 4 to 5 only for clear veterans or elites)." },

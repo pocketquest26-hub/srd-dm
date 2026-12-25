@@ -15,6 +15,7 @@ import { isHybridSheet, traitPoints } from "@/lib/hybrid-growth";
 import { AGES as DRAGON_AGES, COLORS as DRAGON_COLORS, nextStep as dragonNextStep, perkPointsLeft, ageUpCheck } from "@/lib/dragon";
 import SpellPrepModal from "@/components/SpellPrepModal";
 import MagicInitiateModal from "@/components/MagicInitiateModal";
+import CompanionClassChoice from "@/components/CompanionClassChoice";
 import { pendingMiFeats } from "@/lib/magic-initiate";
 import PartyMasteryModal from "@/components/PartyMasteryModal";
 import { masteryWaiting } from "@/lib/weapon-mastery";
@@ -143,6 +144,7 @@ export default function AdventurePage() {
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
   const [showMi, setShowMi] = useState(true);
+  const [showClassChoice, setShowClassChoice] = useState(true);
   const [showMastery, setShowMastery] = useState(false);
   const masteryAsked = useRef<string | null>(null);
   const [input, setInput] = useState("");
@@ -1019,6 +1021,16 @@ export default function AdventurePage() {
           campaign={campaign}
           onClose={() => setShowMastery(false)}
           onDone={(updated) => setCampaign(updated)}
+        />
+      )}
+      {showClassChoice && (campaign.notes.classChoice ?? []).length > 0 && (
+        <CompanionClassChoice
+          campaign={campaign}
+          onClose={() => setShowClassChoice(false)}
+          onDone={({ campaign: updated, message }) => {
+            setCampaign(updated);
+            if (message) setMessages((m) => [...m, message]);
+          }}
         />
       )}
       {showMi && pendingMiFeats(sheet).length > 0 && (

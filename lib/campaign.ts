@@ -100,6 +100,8 @@ export interface CampaignNotes {
   domain?: Domain;
   /** Snares and iron hunting traps the player has set out. Kept by the game. */
   traps?: TrapLine;
+  /** New companions whose class the player may still choose between two options (cleared once chosen or kept). */
+  classChoice?: { companionId: string; name: string; options: string[] }[];
   /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
   clock?: WorldClock;
   /** Hidden loyalty of each group the player leads (0 to 10), with its basis. Never shown to the player. */
