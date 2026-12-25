@@ -53,6 +53,20 @@ const CATEGORY_AVERAGE: { match: RegExp; gp: number }[] = [
   { match: /\b(ring|necklace|brooch|bracelet|crown|circlet|goblet|chalice|statue|figurine|idol|painting|tapestry|art)\b/i, gp: 250 },
 ];
 
+/**
+ * Raw and cured hides, pelts, furs and leather pieces. The SRD gives no price for these, so the game uses fair house
+ * values by the size of the animal (a goat's hide is not "hide armor", which would be 10 gp).
+ */
+function rawHideGp(lower: string, category?: string): number | null {
+  if (!/(pelt|skin|hide|fur|leather)s?\b/.test(lower)) return null;
+  if (/armou?r|shield|boots?|gloves?|bracers?|jerkin|vest|cap\b|tools?|kit|waterskin|wineskin|bag|pouch|sack|backpack|satchel|belt|strap|bound|cover|sheath|scabbard/.test(lower)) return null;
+  if (/armor|weapon|tool/i.test(category ?? "")) return null;
+  if (/\b(rabbit|hare|squirrel|rat|weasel|stoat|marten|muskrat|mink|bird|grouse|chicken)\b/.test(lower)) return 0.2;
+  if (/\b(wolf|bear|elk|moose|cow|ox|bull|horse|cattle|tiger|lion|boar|stag|dire|giant)\b/.test(lower)) return 5;
+  if (/\b(fox|otter|badger|beaver|lynx|deer|doe|fawn|bobcat|wolverine|coyote)\b/.test(lower)) return 2;
+  return 1; // goat, sheep, lamb, kid, pig, calf, or an unnamed hide or leather piece
+}
+
 /** Gold value of a single one of an item. Magic items go by rarity; the rest by SRD price or the average of their kind. */
 export function unitValueGp(item: Pick<EquipmentItem, "name" | "category" | "rarity"> & Partial<EquipmentItem>): number {
   const plus = /\+\s*([123])\b/.exec(item.name);
@@ -66,6 +80,8 @@ export function unitValueGp(item: Pick<EquipmentItem, "name" | "category" | "rar
     if (r.includes("common")) return 100;
   }
   const lower = item.name.toLowerCase().replace(/\s+x\d+$/, "").trim();
+  const raw = rawHideGp(lower, item.category);
+  if (raw !== null) return raw;
   if (PRICES[lower] !== undefined) return PRICES[lower];
   const singular = lower.replace(/s$/, "");
   if (PRICES[singular] !== undefined) return PRICES[singular];
