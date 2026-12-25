@@ -162,10 +162,10 @@ const TOOLS: Anthropic.Tool[] = [
                 properties: {
                   kind: { type: "string", enum: ["snare", "iron"] },
                   count: { type: "integer" },
-                  where: { type: "string", description: "Short place, such as 'the stream runs below the cave'." },
+                  where: { type: "string", description: "Optional. Leave out; locations are not tracked." },
                   made_on_the_spot: { type: "boolean", description: "True only for snares the player just made from rope and wire, so none leave the pack." },
                 },
-                required: ["kind", "count", "where"],
+                required: ["kind", "count"],
               },
             },
             pick_up: {

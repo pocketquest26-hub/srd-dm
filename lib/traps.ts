@@ -162,7 +162,7 @@ export function applyTrapChanges(
     // Traps the player made on the spot (rope and wire) need no pack item; bought or carried ones leave the pack.
     const made = raw.made_on_the_spot === true;
     const placed = made ? count : take(kind, count);
-    const where = txt(raw.where, 80) || "near the camp";
+    const where = txt(raw.where, 80);
     if (out.traps.length === 0) out.lastRoll = absMinutes(clock);
     for (let i = 0; i < placed; i++) out.traps.push({ id: `t${out.nextId++}`, kind, where });
   }
@@ -210,8 +210,7 @@ export function trapPromptLines(line: TrapLine | undefined): string[] {
   for (const k of ["snare", "iron"] as TrapKind[]) {
     const list = byKind(k);
     if (list.length === 0) continue;
-    const places = [...new Set(list.map((t) => t.where))].join("; ");
-    parts.push(`${list.length} ${KIND_LABEL[k]}${list.length === 1 ? "" : "s"} set (${places})`);
+    parts.push(`${list.length} ${KIND_LABEL[k]}${list.length === 1 ? "" : "s"} set`);
   }
   const held = line.traps.filter((t) => t.catch).map((t) => t.catch as string);
   return [
