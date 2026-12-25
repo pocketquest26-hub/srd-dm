@@ -65,6 +65,8 @@ export function auditAttacks(text: string, playerAc: number | null): string[] {
       problems.push(`"${a.label}" rolled a natural 20, which always hits, but there is no damage roll after it.`);
     } else if (a.die !== 20 && a.hasAbility && a.total !== null && a.total >= 21 && !dealt) {
       problems.push(`"${a.label}" totals ${a.total}, which beats almost any Armor Class (the highest ordinary one is 20), but the narration shows no damage. Narrate it as a hit with a damage roll.`);
+    } else if (!a.hasAbility && a.total === null && a.die !== 1 && a.die !== 20) {
+      problems.push(`"${a.label}" is shown as a bare d20 with no attack bonus, so it cannot be compared with Armor Class. Show the attacker's real attack bonus as a number (for example 8/20+4=12), compare the total to the target's Armor Class${playerAc !== null ? ` (the player's is ${playerAc})` : ""}, and only roll damage and narrate a hit if the total is at or above it.`);
     } else if (playerAc !== null && !a.hasAbility && a.total !== null && a.die !== 1 && a.die !== 20) {
       const shouldHit = a.total >= playerAc;
       if (shouldHit && !dealt) {
