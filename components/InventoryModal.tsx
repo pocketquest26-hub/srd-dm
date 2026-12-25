@@ -186,6 +186,7 @@ function StorageSection({ base }: { base: BaseStash }) {
         </span>
       </div>
       {base.guarded && base.guardNote && <p className="mb-2 text-sm text-neutral-400">{base.guardNote}</p>}
+      {base.layout && <p className="mb-2 text-sm text-neutral-300">{base.layout}</p>}
       {!base.guarded && (
         <p className="mb-2 text-sm text-neutral-400">
           No one is watching it. If you are away after dark, thieves may try it, though it is rare, and they do not always succeed. Sleeping here or paying someone to guard it keeps it safe.

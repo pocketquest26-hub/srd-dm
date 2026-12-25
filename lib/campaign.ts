@@ -229,6 +229,8 @@ export interface BaseStash {
   /** True only when someone reliable watches it (family, a hired guard, a companion staying behind). */
   guarded: boolean;
   guardNote?: string;
+  /** What the camp or home looks like and has built (structures, walls, gates, fire pit), kept short; the DM rewrites it when it changes. */
+  layout?: string;
   /** The defenses, counted, so the game can roll a theft attempt against them. Reported by the DM. */
   defense?: { guards: number; captain: boolean; traps: number; wards: number };
   /** True while the party is at the base. */

@@ -171,6 +171,7 @@ export function normalizeBase(raw: unknown): BaseStash | undefined {
     name,
     guarded: raw.guarded === true,
     ...(txt(raw.guardNote, 200) ? { guardNote: txt(raw.guardNote, 200) } : {}),
+    ...(txt(raw.layout, 450) ? { layout: txt(raw.layout, 450) } : {}),
     playerHere: raw.playerHere === true,
     ...(isRec(raw.defense)
       ? {
@@ -209,6 +210,7 @@ export function applyBase(
           name,
           guarded: change.establish.guarded === true,
           ...(txt(change.establish.guard_note, 200) ? { guardNote: txt(change.establish.guard_note, 200) } : {}),
+          ...(txt(change.establish.layout, 450) ? { layout: txt(change.establish.layout, 450) } : {}),
           playerHere: true,
           items: [],
           coins: emptyCoins(),
@@ -222,6 +224,11 @@ export function applyBase(
         const note = txt(change.guard_note, 200);
         if (note) base.guardNote = note;
         else delete base.guardNote;
+      }
+      if (typeof change.layout === "string") {
+        const layout = txt(change.layout, 450);
+        if (layout) base.layout = layout;
+        else delete base.layout;
       }
       if (isRec(change.defense)) {
         const d = change.defense;
@@ -326,6 +333,9 @@ export function basePromptLines(base: BaseStash | undefined): string[] {
   const lines = [
     `BASE: ${base.name}, ${guard}; ${where}. Stored there: ${stored.length > 0 ? stored.join(", ") : "nothing"}${coins.length > 0 ? `; coins: ${coins.join(", ")}` : ""}.`,
   ];
+  if (base.layout) {
+    lines.push(`BASE LAYOUT (keep it consistent in every scene here; when something is built, changed or damaged, report the new full text in base_changes.layout): ${base.layout}`);
+  }
   if (base.pendingTheft) {
     lines.push(
       `THEFT (rolled by the game; it already happened): ${base.pendingTheft} Work this into the story naturally, when the party returns or hears of it. Do not undo it, and do not invent theft of your own.`,
