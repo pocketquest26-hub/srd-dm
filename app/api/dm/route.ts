@@ -465,6 +465,7 @@ const TOOLS: Anthropic.Tool[] = [
             },
             guarded: { type: "boolean" },
             guard_note: { type: "string", description: "Who guards it now; empty string if no one." },
+            defense: { type: "object", description: "The base's defenses, counted, whenever they are set up or change (the game rolls thieves against them). guards: alert guards on duty (hired guards, family, companions staying behind); captain: true if a captain or leader commands them; traps: mundane locks, traps and alarms; wards: magical wards or guardian creatures.", properties: { guards: { type: "integer" }, captain: { type: "boolean" }, traps: { type: "integer" }, wards: { type: "integer" } } },
             player_here: { type: "boolean", description: "True when the party is at the base, false when they leave it." },
             store: {
               type: "array",
