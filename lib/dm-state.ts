@@ -202,6 +202,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   if (!isRecord(changes)) return next;
 
   // Hit points
+  const wasDown = next.hitPoints.current === 0;
   const hp = int(changes.hit_point_change);
   if (hp !== null) {
     next.hitPoints.current = Math.min(next.hitPoints.max, Math.max(0, next.hitPoints.current + hp));
@@ -228,6 +229,11 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   let conditions = next.conditions.filter((c) => !removed.includes(c.toLowerCase()));
   for (const c of added) {
     if (!conditions.some((x) => x.toLowerCase() === c.toLowerCase())) conditions.push(c);
+  }
+  // A character who was at 0 hit points and is up again (healed, or woke after being stabilized) is no longer Unconscious.
+  if (wasDown && next.hitPoints.current > 0 && !added.some((c) => /^unconscious$/i.test(c.trim()))) {
+    conditions = conditions.filter((c) => !/^unconscious$/i.test(c.trim()));
+    next.deathSaves = { successes: 0, failures: 0 };
   }
   conditions = conditions.slice(0, 20);
   next.conditions = conditions;
@@ -315,6 +321,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
       if (next.speciesId === "human" || (next.hybridTraits ?? []).includes("resourceful")) next.heroicInspiration = true;
       next.hitPoints.current = next.hitPoints.max;
       next.hitPoints.temporary = 0;
+      next.conditions = (next.conditions ?? []).filter((c) => !/^unconscious$/i.test(c.trim()));
       // Regain up to half of your total Hit Dice (at least one).
       const totalDice = next.hitDice.reduce((sum, p) => sum + p.total, 0);
       let regain = Math.max(1, Math.floor(totalDice / 2));
@@ -424,7 +431,9 @@ function applyParty(
       } else {
         hp.current = Math.min(hp.max, hp.current + amount);
       }
-      return { ...c, sheet: { ...c.sheet, hitPoints: hp } };
+      const wasDown = c.sheet.hitPoints.current === 0;
+      const conditions = wasDown && hp.current > 0 ? (c.sheet.conditions ?? []).filter((x) => !/^unconscious$/i.test(x.trim())) : c.sheet.conditions;
+      return { ...c, sheet: { ...c.sheet, hitPoints: hp, ...(conditions ? { conditions } : {}) } };
     });
   }
 
