@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -1344,6 +1344,16 @@ export async function POST(request: Request) {
             ...auditLootRecorded(shown, reportCall.input),
             ...auditXpRecorded(shown, reportCall.input),
             ...auditPurchaseRecorded(shown, reportCall.input),
+            ...auditSaveOutcome(
+              shown,
+              typeof campaign.character_sheet.spellcasting?.saveDC === "number" ? campaign.character_sheet.spellcasting.saveDC : null,
+              [(campaign.character_sheet as { name?: string }).name ?? "", ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name)],
+            ),
+            ...auditSpellSlotSpent(
+              shown,
+              reportCall.input,
+              (campaign.character_sheet.spellcasting?.spells ?? []).map((sp) => ({ name: sp.name, level: sp.level, ritual: Boolean((sp as { ritual?: boolean }).ritual) })),
+            ),
             ...auditRoundOrder(
               shown,
               (reported as { round_order?: unknown }).round_order,

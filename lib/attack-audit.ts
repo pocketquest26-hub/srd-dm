@@ -273,3 +273,54 @@ export function auditCheckModifiers(text: string, party: CheckParty[]): string[]
   }
   return out;
 }
+
+/**
+ * Flags a turn where every enemy saving throw against the player's spell failed (total under the spell save DC)
+ * but the story has an enemy dodging, taking cover, or taking half damage.
+ */
+export function auditSaveOutcome(text: string, saveDc: number | null, friendlyNames: string[]): string[] {
+  if (saveDc === null) return [];
+  const friends = new Set(friendlyNames.map((n) => n.toLowerCase().replace(/[^a-z]/g, "")).filter(Boolean));
+  friends.add("you");
+  const totals: number[] = [];
+  for (const m of text.matchAll(TOKEN)) {
+    const d = D20.exec(m[1].trim());
+    if (!d || !/\bsave\b/i.test(d[1]) || d[4] === undefined) continue;
+    const who = /\(([^)]*)\)\s*$/.exec(d[1].trim());
+    const name = who ? who[1].toLowerCase().replace(/[^a-z]/g, "") : "";
+    if (!name || friends.has(name)) continue;
+    totals.push(Number(d[4]));
+  }
+  if (totals.length === 0 || totals.some((t) => t >= saveDc)) return [];
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const success =
+    /\b(?:half (?:the )?damage|halved|weaker for the cover|throws? (?:itself|himself|herself|themselves) (?:flat|clear|aside)|dives? clear|dodges? (?:the )?(?:flames|fire|blast|bolt|spell|worst)|leaps? clear|rolls? clear|springs? clear|escapes? (?:the )?(?:flames|fire|blast|worst)|shrugs? off (?:the )?(?:flames|fire|blast|spell)|ducks? (?:behind|under) [^.\n]{0,25}(?:and|as) the (?:fire|flames|blast))\b/i;
+  if (!success.test(prose)) return [];
+  return [
+    `Every enemy saving throw shown failed against the spell save DC of ${saveDc}, but the narration has an enemy dodging, taking cover or taking half damage. A failed save means the full effect: rewrite the narration so each enemy that failed takes the full damage and effect, with the SAME rolls (do not roll new ones).`,
+  ];
+}
+
+/** Flags a turn where a leveled spell from the player's list was cast (its damage/attack/save roll is shown) but no spell slot was reported spent. */
+export function auditSpellSlotSpent(text: string, report: unknown, spells: { name: string; level: number; ritual?: boolean }[]): string[] {
+  const leveled = spells.filter((s) => s.level >= 1 && s.name);
+  if (leveled.length === 0) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  if (Array.isArray(cc.spell_slots_used) && cc.spell_slots_used.some((u) => u && typeof u === "object" && Number((u as Record<string, unknown>).count) > 0)) return [];
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  if (/\b(?:ritual|scroll|no slot|without (?:using|spending|expending) a (?:spell )?slot|free(?:ly)? cast)\b/i.test(prose)) return [];
+  const found = new Set<string>();
+  for (const m of text.matchAll(TOKEN)) {
+    const label = m[1].split(":")[0].trim();
+    if (label.includes("(")) continue;
+    for (const s of leveled) {
+      if (s.ritual) continue;
+      if (label.toLowerCase().startsWith(s.name.toLowerCase())) found.add(s.name);
+    }
+  }
+  if (found.size === 0) return [];
+  return [
+    `The narration shows ${[...found].join(", ")} being cast, but no spell slot was reported spent. Call report_turn again with the SAME rolls and add character_changes.spell_slots_used (one entry per slot, the slot level and count 1). If it truly cost no slot (a ritual, a scroll, a free cast), say so in the story instead.`,
+  ];
+}
