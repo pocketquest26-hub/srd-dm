@@ -117,7 +117,7 @@ export function tickTraps(line: TrapLine | undefined, clock: WorldClock, rand: (
       }
       if (t.catch) continue;
       if (rand(100) < CHANCE[t.kind]) {
-        const table = t.kind === "snare" ? SMALL_GAME : t.kind === "fish" ? FISH : MEDIUM_GAME;
+        const table = t.kind === "snare" ? SMALL_GAME : MEDIUM_GAME;
         t.catch = table[rand(table.length)].name;
       }
     }
