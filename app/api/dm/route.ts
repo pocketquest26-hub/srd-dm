@@ -152,7 +152,7 @@ const TOOLS: Anthropic.Tool[] = [
         trap_changes: {
           type: "object",
           description:
-            "Snares and iron hunting traps the player sets out for animals (see the TRAPLINE rule). The game keeps the list, takes the traps out of the pack, rolls the catches itself and moves the food.",
+            "Snares, iron hunting traps and fish traps the player sets out for FOOD (see the TRAPLINE rule). Traps meant for people go in base_changes.defense instead. The game keeps the list, takes the traps out of the pack, rolls the catches itself and moves the food.",
           properties: {
             set: {
               type: "array",
@@ -160,7 +160,7 @@ const TOOLS: Anthropic.Tool[] = [
               items: {
                 type: "object",
                 properties: {
-                  kind: { type: "string", enum: ["snare", "iron"] },
+                  kind: { type: "string", enum: ["snare", "iron", "fish"] },
                   count: { type: "integer" },
                   where: { type: "string", description: "Optional. Leave out; locations are not tracked." },
                   made_on_the_spot: { type: "boolean", description: "True only for snares the player just made from rope and wire, so none leave the pack." },
@@ -173,7 +173,7 @@ const TOOLS: Anthropic.Tool[] = [
               description: "Traps the player takes back up. They return to the pack.",
               items: {
                 type: "object",
-                properties: { kind: { type: "string", enum: ["snare", "iron"] }, count: { type: "integer" }, where: { type: "string" } },
+                properties: { kind: { type: "string", enum: ["snare", "iron", "fish"] }, count: { type: "integer" }, where: { type: "string" } },
                 required: ["kind", "count"],
               },
             },

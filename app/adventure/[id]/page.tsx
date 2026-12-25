@@ -887,11 +887,12 @@ export default function AdventurePage() {
                 const traps = campaign.notes.traps?.traps ?? [];
                 const snares = traps.filter((t) => t.kind === "snare").length;
                 const iron = traps.filter((t) => t.kind === "iron").length;
+                const fish = traps.filter((t) => t.kind === "fish").length;
                 return (
                   <p className="text-sm text-neutral-300">
-                    {[snares > 0 ? `${snares} snare${snares === 1 ? "" : "s"}` : "", iron > 0 ? `${iron} iron hunting trap${iron === 1 ? "" : "s"}` : ""]
+                    {[snares > 0 ? `${snares} snare${snares === 1 ? "" : "s"}` : "", iron > 0 ? `${iron} iron hunting trap${iron === 1 ? "" : "s"}` : "", fish > 0 ? `${fish} fish trap${fish === 1 ? "" : "s"}` : ""]
                       .filter(Boolean)
-                      .join(" and ")}{" "}
+                      .join(", ")}{" "}
                     set. Check them to see what they hold.
                   </p>
                 );

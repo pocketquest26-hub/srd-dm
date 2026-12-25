@@ -11,7 +11,7 @@ import type { EquipmentItem } from "@/lib/srd-data";
 import { absMinutes } from "@/lib/domain";
 import type { WorldClock } from "@/lib/world-clock";
 
-export type TrapKind = "snare" | "iron";
+export type TrapKind = "snare" | "iron" | "fish";
 
 export interface SetTrap {
   id: string;
@@ -32,7 +32,7 @@ export const MAX_TRAPS = 24;
 const MAX_CATCHUP_DAYS = 14;
 const DAY = 1440;
 /** Chance out of 100, per trap per day, that something is caught. */
-const CHANCE: Record<TrapKind, number> = { snare: 40, iron: 30 };
+const CHANCE: Record<TrapKind, number> = { snare: 40, iron: 30, fish: 40 };
 
 const SMALL_GAME: { name: string; weight: number }[] = [
   { name: "Hare", weight: 4 },
@@ -51,7 +51,16 @@ const MEDIUM_GAME: { name: string; weight: number }[] = [
   { name: "Mountain Goat Kid", weight: 25 },
 ];
 
-const KIND_LABEL: Record<TrapKind, string> = { snare: "snare", iron: "iron hunting trap" };
+const FISH: { name: string; weight: number }[] = [
+  { name: "Trout", weight: 2 },
+  { name: "Perch", weight: 1 },
+  { name: "Carp", weight: 5 },
+  { name: "Eel", weight: 2 },
+  { name: "Pike", weight: 6 },
+  { name: "Crayfish", weight: 1 },
+];
+
+const KIND_LABEL: Record<TrapKind, string> = { snare: "snare", iron: "iron hunting trap", fish: "fish trap" };
 
 function isRec(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -65,6 +74,7 @@ function wholeNum(v: unknown): number | null {
 }
 function kindOf(v: unknown): TrapKind | null {
   const s = typeof v === "string" ? v.toLowerCase() : "";
+  if (s.includes("fish") || s.includes("weir") || s.includes("eel") || s.includes("crayfish")) return "fish";
   if (s.includes("snare") || s.includes("noose") || s.includes("wire")) return "snare";
   if (s.includes("iron") || s.includes("jaw") || s.includes("steel") || s.includes("hunting") || s.includes("trap")) return "iron";
   return null;
@@ -73,10 +83,12 @@ function kindOf(v: unknown): TrapKind | null {
 function itemIsKind(name: string, kind: TrapKind): boolean {
   const n = name.toLowerCase();
   if (kind === "snare") return /\bsnares?\b/.test(n);
+  if (kind === "fish") return /\bfish\b.*\b(traps?|baskets?)\b|\b(weir|eel trap)\b/.test(n);
+  if (/\bfish\b/.test(n)) return false;
   return /\b(iron|hunting|steel|jaw)\b.*\btraps?\b|\btraps?\b/.test(n) && !/\bsnares?\b/.test(n);
 }
 function itemNameFor(kind: TrapKind): string {
-  return kind === "snare" ? "Snare" : "Iron Hunting Trap";
+  return kind === "snare" ? "Snare" : kind === "fish" ? "Fish Trap" : "Iron Hunting Trap";
 }
 
 /** Rolls one day (or a few) of catches for the traps that are empty. */
@@ -92,7 +104,7 @@ export function tickTraps(line: TrapLine | undefined, clock: WorldClock, rand: (
     for (const t of traps) {
       if (t.catch) continue;
       if (rand(100) < CHANCE[t.kind]) {
-        const table = t.kind === "snare" ? SMALL_GAME : MEDIUM_GAME;
+        const table = t.kind === "snare" ? SMALL_GAME : t.kind === "fish" ? FISH : MEDIUM_GAME;
         t.catch = table[rand(table.length)].name;
       }
     }
@@ -101,7 +113,7 @@ export function tickTraps(line: TrapLine | undefined, clock: WorldClock, rand: (
 }
 
 function addFood(sheet: PlaySheet, name: string, dest: "pack" | "hoard" | "store"): PlaySheet {
-  const table = [...SMALL_GAME, ...MEDIUM_GAME];
+  const table = [...SMALL_GAME, ...MEDIUM_GAME, ...FISH];
   const weight = table.find((a) => a.name === name)?.weight ?? 2;
   const itemName = `${name} (fresh catch)`;
   const equipment = sheet.equipment.map((e) => ({ ...e }));
@@ -184,7 +196,7 @@ export function applyTrapChanges(
       const name = itemNameFor(kind);
       const at = next.equipment.findIndex((e) => e.name.toLowerCase() === name.toLowerCase());
       if (at >= 0) next.equipment[at] = { ...next.equipment[at], quantity: next.equipment[at].quantity + got };
-      else next.equipment.push({ name, quantity: got, equipped: false, weight: kind === "snare" ? 0.1 : 25, category: "Gear" });
+      else next.equipment.push({ name, quantity: got, equipped: false, weight: kind === "snare" ? 0.1 : kind === "fish" ? 4 : 25, category: "Gear" });
     }
   }
 
@@ -207,7 +219,7 @@ export function trapPromptLines(line: TrapLine | undefined): string[] {
   if (!line || line.traps.length === 0) return [];
   const byKind = (k: TrapKind) => line.traps.filter((t) => t.kind === k);
   const parts: string[] = [];
-  for (const k of ["snare", "iron"] as TrapKind[]) {
+  for (const k of ["snare", "iron", "fish"] as TrapKind[]) {
     const list = byKind(k);
     if (list.length === 0) continue;
     parts.push(`${list.length} ${KIND_LABEL[k]}${list.length === 1 ? "" : "s"} set`);
