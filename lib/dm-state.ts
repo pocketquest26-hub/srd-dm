@@ -904,6 +904,25 @@ export function applyTurn(
   // Set traps: the game rolls the catches, then applies the AI's orders (set, pick up, collect).
   const trapResult = applyTrapChanges(tickTraps(campaign.notes.traps, clock, rand), report.trap_changes, finalSheet, clock);
   if (trapResult.line) notes.traps = trapResult.line;
+
+  // Companions share the party's experience: whatever the player earned this turn (a fight, a quest, a task) each companion
+  // who was already in the party earns too, and a deed done by a companion alone is paid through party_changes.xp.
+  if (notes.companions && notes.companions.length > 0) {
+    const gained = Math.max(0, (int(finalSheet.xp) ?? 0) - (int(campaign.character_sheet.xp) ?? 0));
+    const before = new Set((campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.id));
+    const deeds = isRecord(report.party_changes) && Array.isArray(report.party_changes.xp) ? report.party_changes.xp : [];
+    notes.companions = notes.companions.map((c) => {
+      if (!c.inParty || !before.has(c.id)) return c;
+      let extra = 0;
+      for (const d of deeds.slice(0, 8)) {
+        if (isRecord(d) && typeof d.name === "string" && d.name.trim().toLowerCase() === c.sheet.name.toLowerCase()) {
+          extra += Math.max(0, Math.min(500, int(d.xp) ?? 0));
+        }
+      }
+      const add = gained + extra;
+      return add > 0 ? { ...c, sheet: { ...c.sheet, xp: Math.min(355000, (c.sheet.xp ?? 0) + add) } } : c;
+    });
+  }
   finalSheet = trapResult.sheet;
 
   let dragonCarryBefore: number | undefined;

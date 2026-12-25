@@ -308,6 +308,11 @@ const TOOLS: Anthropic.Tool[] = [
               },
             },
             dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
+            xp: {
+              type: "array",
+              description: "Experience for a deed a companion did on their own (stabilizing the player, saving someone, a clever solution): one entry per companion. Everything the player earns is already shared with the companions by the game, so use this only for the companion's own deed. Small helps are worth 10, 25 or 50 at low levels.",
+              items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer" } }, required: ["name", "xp"] },
+            },
             gear: {
               type: "array",
               description:
