@@ -23,6 +23,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
+import { applyTrapChanges, tickTraps } from "@/lib/traps";
 import { applyDragon, applyDragonChanges, depositAtLair, enterLair, levelsAbove, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
 import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, skipDays, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
@@ -899,6 +900,11 @@ export function applyTurn(
   if (domainResult.collectedGp > 0) {
     finalSheet = { ...finalSheet, coins: { ...finalSheet.coins, gp: finalSheet.coins.gp + domainResult.collectedGp } };
   }
+
+  // Set traps: the game rolls the catches, then applies the AI's orders (set, pick up, collect).
+  const trapResult = applyTrapChanges(tickTraps(campaign.notes.traps, clock, rand), report.trap_changes, finalSheet, clock);
+  if (trapResult.line) notes.traps = trapResult.line;
+  finalSheet = trapResult.sheet;
 
   let dragonCarryBefore: number | undefined;
   if (finalSheet.dragon) {

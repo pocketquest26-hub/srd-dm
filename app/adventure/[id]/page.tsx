@@ -881,6 +881,28 @@ export default function AdventurePage() {
               })()}
             </Panel>
           )}
+          {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.traps?.traps.length ?? 0) > 0 && (
+            <Panel title="Traps and snares">
+              {(() => {
+                const traps = campaign.notes.traps?.traps ?? [];
+                const snares = traps.filter((t) => t.kind === "snare").length;
+                const iron = traps.filter((t) => t.kind === "iron").length;
+                const holding = traps.filter((t) => t.catch).length;
+                const places = [...new Set(traps.map((t) => t.where))].join("; ");
+                return (
+                  <p className="text-sm text-neutral-300">
+                    {[snares > 0 ? `${snares} snare${snares === 1 ? "" : "s"}` : "", iron > 0 ? `${iron} iron hunting trap${iron === 1 ? "" : "s"}` : ""]
+                      .filter(Boolean)
+                      .join(" and ")}{" "}
+                    set ({places}).{" "}
+                    <span className="text-neutral-200">
+                      {holding > 0 ? `${holding} may be holding something. Go check them.` : "Nothing caught yet."}
+                    </span>
+                  </p>
+                );
+              })()}
+            </Panel>
+          )}
           {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.domain?.orgs.length ?? 0) > 0 && (
             <Panel title="Your groups">
               <ul className="space-y-2 text-sm text-neutral-300">

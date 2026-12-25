@@ -9,6 +9,7 @@ import { CLASSES, type ClassId, type EquipmentItem } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
 import { NEW_CAMPAIGN_CLOCK, type WorldClock } from "@/lib/world-clock";
 import type { Domain } from "@/lib/domain";
+import type { TrapLine } from "@/lib/traps";
 import { AGES, COLORS } from "@/lib/dragon";
 import { generateThreat } from "@/lib/threat-generator";
 
@@ -97,6 +98,8 @@ export interface CampaignNotes {
   recap?: string;
   /** Groups the player runs (guild, farms, army...). Exact numbers are hidden from the player. Kept by the game. */
   domain?: Domain;
+  /** Snares and iron hunting traps the player has set out. Kept by the game. */
+  traps?: TrapLine;
   /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
   clock?: WorldClock;
   /** Hidden loyalty of each group the player leads (0 to 10), with its basis. Never shown to the player. */

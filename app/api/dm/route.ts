@@ -149,6 +149,37 @@ const TOOLS: Anthropic.Tool[] = [
         mastery_used: { type: "array", description: "Mastery effects that were USED UP or ENDED this turn (for example the Advantage from Vex was spent on the next attack, or the foe took its attacked turn after Sap).", items: { type: "object", properties: { foe: { type: "string" }, effect: { type: "string", enum: ["vex", "sap", "slow", "topple"] } }, required: ["foe", "effect"] } },
         fight_foe_status: { type: "array", description: "FOE STATUS LEDGER. Report in the SAME turn each time foes registered in fight_foes are killed, flee, or are captured: one entry per kind of foe, with the status (dead, fled or captured), how many, and where it happened (a few words, such as the culvert mouth or the north gate). Dead foes stay where they fell and their position never changes; the game then knows exactly which bodies lie where and which foes are still alive. When the fight ends, make sure every foe that died has been reported dead and every foe that ran off or was taken has been reported fled or captured.", items: { type: "object", properties: { name: { type: "string", description: "The foe's name exactly as in fight_foes." }, status: { type: "string", enum: ["dead", "fled", "captured"] }, count: { type: "integer" }, where: { type: "string" } }, required: ["name", "status"] } },
         fight_resolved: { type: "boolean", description: "TRUE in the turn the last enemy of the fight is defeated, driven off, captured or surrenders. The game then adds up the ledger and pays the party's share itself." },
+        trap_changes: {
+          type: "object",
+          description:
+            "Snares and iron hunting traps the player sets out for animals (see the TRAPLINE rule). The game keeps the list, takes the traps out of the pack, rolls the catches itself and moves the food.",
+          properties: {
+            set: {
+              type: "array",
+              description: "Traps the player sets out this turn.",
+              items: {
+                type: "object",
+                properties: {
+                  kind: { type: "string", enum: ["snare", "iron"] },
+                  count: { type: "integer" },
+                  where: { type: "string", description: "Short place, such as 'the stream runs below the cave'." },
+                  made_on_the_spot: { type: "boolean", description: "True only for snares the player just made from rope and wire, so none leave the pack." },
+                },
+                required: ["kind", "count", "where"],
+              },
+            },
+            pick_up: {
+              type: "array",
+              description: "Traps the player takes back up. They return to the pack.",
+              items: {
+                type: "object",
+                properties: { kind: { type: "string", enum: ["snare", "iron"] }, count: { type: "integer" }, where: { type: "string" } },
+                required: ["kind", "count"],
+              },
+            },
+            collect: { type: "boolean", description: "True in the turn the player checks the traps and takes what they hold. The game moves the catches to the camp inventory (the hoard for a dragon) and the traps stay set." },
+          },
+        },
         domain_changes: {
           type: "object",
           description:
