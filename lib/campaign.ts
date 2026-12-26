@@ -23,9 +23,11 @@ export interface ClassLevel {
 /** A chance to change prepared spells (after a rest, or on gaining a level), waiting for the player. */
 export interface PrepChance {
   classId: ClassId;
-  /** "all": change the whole prepared list. "one": replace at most one spell. */
-  mode: "all" | "one";
+  /** "all": change the whole prepared list. "one": replace at most one spell. "none": prepared spells stay as they are. */
+  mode: "all" | "one" | "none";
   reason: string;
+  /** The character may also replace one cantrip (SRD: on gaining a level, or a Wizard after a Long Rest). */
+  cantrip?: boolean;
 }
 
 /** The saved sheet plus things that change during play. */

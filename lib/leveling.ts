@@ -384,13 +384,17 @@ export function multiclassNeeds(sheet: PlaySheet, classId: ClassId): MulticlassN
   return { skillOptions, instrumentOptions, toolReplacement, automatic };
 }
 
-/** Adds a chance to change prepared spells, keeping the larger one ("all") if a class already has one waiting. */
+/** Adds a chance to change prepared spells, keeping the larger change ("all" over "one" over "none") and any cantrip swap. */
 export function mergePrep(existing: PrepChance[] | undefined, extra: PrepChance[]): PrepChance[] {
+  const rank = { none: 0, one: 1, all: 2 } as const;
   const out = [...(existing ?? [])];
   for (const e of extra) {
     const i = out.findIndex((c) => c.classId === e.classId);
     if (i < 0) out.push(e);
-    else if (out[i].mode === "one" && e.mode === "all") out[i] = e;
+    else {
+      const keep = rank[e.mode] > rank[out[i].mode] ? e : out[i];
+      out[i] = { ...keep, ...(out[i].cantrip || e.cantrip ? { cantrip: true } : {}) };
+    }
   }
   return out;
 }
@@ -877,11 +881,19 @@ export function applyLevelUp(
       spells: addSpellChoices(next.spellcasting?.spells ?? [], sheet, choice),
     };
     summary.push("Spell slots updated using the SRD tables.");
-    // Bard, Sorcerer, and Warlock may replace one spell whenever they gain a level in that class
-    if (SPELLS_LOADED && !plan.isNewClass && ["bard", "sorcerer", "warlock"].includes(choice.classId)) {
-      next.spellPrep = mergePrep(next.spellPrep, [
-        { classId: choice.classId, mode: "one", reason: `you gained a ${cls.name} level` },
-      ]);
+    // SRD: Bard, Sorcerer and Warlock may replace one prepared spell and one cantrip whenever they gain a level in
+    // that class. Cleric and Druid may replace one cantrip on gaining a level (their prepared list changes after a
+    // Long Rest). Paladin and Ranger may replace one of their Blessed Warrior / Druidic Warrior cantrips.
+    if (SPELLS_LOADED && !plan.isNewClass) {
+      const why = `you gained a ${cls.name} level`;
+      if (["bard", "sorcerer", "warlock"].includes(choice.classId)) {
+        next.spellPrep = mergePrep(next.spellPrep, [{ classId: choice.classId, mode: "one", reason: why, cantrip: true }]);
+      } else if (["cleric", "druid"].includes(choice.classId)) {
+        next.spellPrep = mergePrep(next.spellPrep, [{ classId: choice.classId, mode: "none", reason: why, cantrip: true }]);
+      } else if (["paladin", "ranger"].includes(choice.classId)) {
+        const has = (sheet.spellcasting?.spells ?? []).some((sp) => sp.level === 0 && /^(Blessed|Druidic) Warrior/.test(sp.notes ?? ""));
+        if (has) next.spellPrep = mergePrep(next.spellPrep, [{ classId: choice.classId, mode: "none", reason: why, cantrip: true }]);
+      }
     }
   } else if (next.spellcasting) {
     const mod = next.abilities[next.spellcasting.ability].modifier;
