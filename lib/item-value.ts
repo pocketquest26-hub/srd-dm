@@ -90,7 +90,17 @@ function meatGp(lower: string, category?: string, weight?: number): number | nul
 /** Gold value of a single one of an item. Magic items go by rarity; the rest by SRD price or the average of their kind. */
 export function unitValueGp(item: Pick<EquipmentItem, "name" | "category" | "rarity"> & Partial<EquipmentItem>): number {
   const plus = /\+\s*([123])\b/.exec(item.name);
-  const rarity = (item.rarity?.trim() || (plus ? (plus[1] === "1" ? "uncommon" : plus[1] === "2" ? "rare" : "very rare") : "")).toLowerCase();
+  const lowerName = item.name.toLowerCase().replace(/\s+x\d+$/, "").trim();
+  // The Dungeon Master sometimes tags plain goods (a rabbit hide, a rope) with the rarity "Common", which is a magic
+  // item rarity worth 100 gp. Ordinary hides, meat and everyday goods are never priced by it.
+  const plainGoods =
+    !plus &&
+    (rawHideGp(lowerName, item.category) !== null ||
+      meatGp(lowerName, item.category, item.weight) !== null ||
+      (/^(other|gear|food|container|tool|quest item)$/i.test(item.category ?? "") &&
+        !/\bof\b|potion|scroll|elixir|wand|\brod\b|talisman|charm/i.test(lowerName))) &&
+    /^(common|ordinary|none|mundane)$/i.test(item.rarity?.trim() ?? "");
+  const rarity = (plainGoods ? "" : item.rarity?.trim() || (plus ? (plus[1] === "1" ? "uncommon" : plus[1] === "2" ? "rare" : "very rare") : "")).toLowerCase();
   if (rarity && rarity !== "ordinary" && rarity !== "none" && rarity !== "mundane") {
     const r = rarity.replace(/_/g, " ");
     if (r.includes("legendary") || r.includes("artifact")) return 250000;
