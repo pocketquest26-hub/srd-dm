@@ -126,19 +126,6 @@ export default function AdventurePage() {
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
   const [abandonId, setAbandonId] = useState<string | null>(null);
   const [questMsg, setQuestMsg] = useState<string | null>(null);
-  const seenTrade = useRef<number | null>(null);
-  const tradeId = campaign?.notes.trade?.id ?? null;
-  const hasSaleStacks = Boolean(
-    campaign &&
-      (campaign.character_sheet.equipment.some((e) => e.forSale) ||
-        (campaign.notes.companions ?? []).some((c) => c.inParty && c.sheet.equipment.some((e) => e.forSale))),
-  );
-  useEffect(() => {
-    if (tradeId !== null && tradeId !== seenTrade.current && hasSaleStacks) {
-      seenTrade.current = tradeId;
-      setShowTrade(true);
-    }
-  }, [tradeId, hasSaleStacks]);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
   const [showMi, setShowMi] = useState(true);
