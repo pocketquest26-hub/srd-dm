@@ -441,26 +441,30 @@ function addSpellChoices(
   const picks = choice.spells ?? { cantrips: [], spells: [], prepared: [] };
   const known = knownClassSpells(sheet, choice.classId).map((sp) => sp.name.toLowerCase());
 
-  // House rule: a new spell pick may be a cantrip (level 0) or any spell up to the class's top level.
-  const picked = [...picks.cantrips, ...picks.spells];
-  const cantripPicks = SPELLS_LOADED ? picked.filter((n) => findSpell(n)?.level === 0) : picks.cantrips;
-  const spellPicks = SPELLS_LOADED ? picked.filter((n) => (findSpell(n)?.level ?? 0) > 0) : picks.spells;
-
   if (SPELLS_LOADED) {
-    if (cantripPicks.length < needs.cantrips) throw new Error(`Choose at least ${needs.cantrips} new cantrip(s).`);
-    if (picked.length !== needs.cantrips + needs.spells) {
-      throw new Error(`Choose ${needs.cantrips + needs.spells} new spell(s) or cantrip(s).`);
-    }
+    if (picks.cantrips.length !== needs.cantrips) throw new Error(`Choose ${needs.cantrips} new cantrip(s).`);
+    if (picks.spells.length !== needs.spells) throw new Error(`Choose ${needs.spells} new spell(s).`);
     if ((picks.prepared?.length ?? 0) !== needs.prepared) {
       throw new Error(`Choose ${needs.prepared} more spell(s) to prepare.`);
     }
-    const allowed = new Set(spellsForClass(choice.classId, 0, needs.maxSpellLevel).map((sp) => sp.name));
-    for (const name of picked) {
+    const allowed = new Set(
+      [
+        ...spellsForClass(choice.classId, 0, 0),
+        ...spellsForClass(choice.classId, 1, needs.maxSpellLevel),
+      ].map((sp) => sp.name),
+    );
+    for (const name of [...picks.cantrips, ...picks.spells]) {
       if (!allowed.has(name)) throw new Error(`${name} is not available to this class at this level.`);
       if (known.includes(name.toLowerCase())) throw new Error(`You already know ${name}.`);
     }
-    if (new Set(picked).size !== picked.length) {
+    if (new Set([...picks.cantrips, ...picks.spells]).size !== picks.cantrips.length + picks.spells.length) {
       throw new Error("Each spell can only be chosen once.");
+    }
+    for (const name of picks.cantrips) {
+      if (findSpell(name)?.level !== 0) throw new Error(`${name} is not a cantrip.`);
+    }
+    for (const name of picks.spells) {
+      if ((findSpell(name)?.level ?? 0) < 1) throw new Error(`${name} is not a leveled spell.`);
     }
   }
 
@@ -470,7 +474,7 @@ function addSpellChoices(
       ? { ...sp, prepared: true }
       : sp,
   );
-  const fresh = makeSpellEntries(choice.classId, cantripPicks, spellPicks, picks.prepared ?? []);
+  const fresh = makeSpellEntries(choice.classId, picks.cantrips, picks.spells, picks.prepared ?? []);
   return [...updated, ...fresh];
 }
 

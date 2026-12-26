@@ -183,11 +183,11 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
     classId && needs ? spellsForClass(classId, 0, 0).filter((sp) => !knownNames.includes(sp.name.toLowerCase())) : [];
   const spellOptions =
     classId && needs
-      ? spellsForClass(classId, 0, needs.maxSpellLevel).filter((sp) => !knownNames.includes(sp.name.toLowerCase()) && !newCantrips.includes(sp.name))
+      ? spellsForClass(classId, 1, needs.maxSpellLevel).filter((sp) => !knownNames.includes(sp.name.toLowerCase()))
       : [];
   const preparableNames = [
     ...knownEntries.filter((sp) => sp.level > 0 && !sp.prepared).map((sp) => sp.name),
-    ...newSpells.filter((n) => (ALL_SPELLS.find((sp) => sp.name === n)?.level ?? 1) > 0),
+    ...newSpells,
   ];
   const preparedOptions = ALL_SPELLS.filter((sp) => preparableNames.includes(sp.name));
 
@@ -892,7 +892,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
                   New cantrips ({newCantrips.length} of {needs.cantrips})
                 </h3>
                 <SpellPicker
-                  options={cantripOptions.filter((sp) => !newSpells.includes(sp.name))}
+                  options={cantripOptions}
                   selected={newCantrips}
                   max={needs.cantrips}
                   onChange={setNewCantrips}
@@ -907,7 +907,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
                   {needs.spells})
                 </h3>
                 <p className="mb-2 text-xs text-neutral-400">
-                  Spells up to level {needs.maxSpellLevel} are available, and cantrips count as level 0 spells, so you may take a cantrip in place of a spell.
+                  Spells up to level {needs.maxSpellLevel} are available.
                 </p>
                 <SpellPicker
                   options={spellOptions}
