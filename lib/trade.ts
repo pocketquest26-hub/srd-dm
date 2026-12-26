@@ -136,3 +136,41 @@ export function cpText(cp: number): string {
   const bits = [c.gp ? `${c.gp} gp` : "", c.sp ? `${c.sp} sp` : "", c.cp ? `${c.cp} cp` : ""].filter(Boolean);
   return bits.length > 0 ? bits.join(" ") : "0 gp";
 }
+
+/**
+ * Sells every stack marked to sell, right inside a Dungeon Master turn (there is no sell button): at the game's prices,
+ * with a haggle when the player asked for one. Returns null when nothing is marked.
+ */
+export function autoSale(
+  sheet: PlaySheet,
+  companions: { sheet: PlaySheet; inParty: boolean }[],
+  trade: { merchant: string; rapport: number },
+  wantsHaggle: boolean,
+  rand: (maxExclusive: number) => number,
+): { sheet: PlaySheet; companions: typeof companions; line: string } | null {
+  const lines = saleLines(sheet, companions, trade.rapport);
+  if (lines.length === 0) return null;
+  const baseCp = lines.reduce((t, l) => t + l.cp, 0);
+  let outcome: HaggleOutcome | null = null;
+  let who: string[] = [];
+  if (wantsHaggle) {
+    const party = [
+      { name: sheet.name, mod: sheet.skills.persuasion?.bonus ?? sheet.abilities.cha.modifier },
+      ...companions.filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, mod: c.sheet.skills.persuasion?.bonus ?? c.sheet.abilities.cha.modifier })),
+    ];
+    who = party.map((p) => p.name).slice(0, 4);
+    outcome = haggle(party.slice(0, 4).map((p) => p.mod), rand(20) + 1);
+  }
+  const finalCp = Math.max(0, Math.round(baseCp * (1 + (outcome?.change ?? 0))));
+  const coins = cpToCoins(finalCp);
+  const keep = (items: EquipmentItem[]) => items.filter((e) => !e.forSale);
+  const nextSheet: PlaySheet = {
+    ...sheet,
+    equipment: keep(sheet.equipment),
+    coins: { ...sheet.coins, gp: sheet.coins.gp + coins.gp, sp: sheet.coins.sp + coins.sp, cp: sheet.coins.cp + coins.cp },
+  };
+  const nextCompanions = companions.map((c) => (c.inParty ? { ...c, sheet: { ...c.sheet, equipment: keep(c.sheet.equipment) } } : c));
+  const soldText = lines.map((l) => (l.quantity > 1 ? `${l.name} x${l.quantity}` : l.name)).join(", ");
+  const haggleText = outcome ? ` after haggling (${who.join(" and ")}: d20 ${outcome.die} + ${outcome.bonus} = ${outcome.total}; ${outcome.text})` : "";
+  return { sheet: nextSheet, companions: nextCompanions, line: `Sold to ${trade.merchant}: ${soldText} for ${cpText(finalCp)}${haggleText}.` };
+}

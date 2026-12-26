@@ -1483,7 +1483,7 @@ export async function POST(request: Request) {
       if (kind) toApply = { ...rep, dragon_changes: { ...dc, lair: kind } };
     }
   }
-  const turn = applyTurn(campaign, toApply, (max) => randomInt(max));
+  const turn = applyTurn(campaign, toApply, (max) => randomInt(max), playerText);
   if (!turn) {
     await rememberFailedCost();
     return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);

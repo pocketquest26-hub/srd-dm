@@ -26,6 +26,7 @@ import { applyDomainChanges, tickDomain } from "@/lib/domain";
 import { applyTrapChanges, tickTraps } from "@/lib/traps";
 import { applyDragon, applyDragonChanges, depositAtLair, enterLair, levelsAbove, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
+import { autoSale } from "@/lib/trade";
 import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, skipDays, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
@@ -630,6 +631,7 @@ export function applyTurn(
   campaign: Campaign,
   report: unknown,
   rand: (maxExclusive: number) => number,
+  playerText = "",
 ): TurnResult | null {
   if (!isRecord(report)) return null;
 
@@ -1059,6 +1061,20 @@ export function applyTurn(
     if (visit.line) {
       finalSheet = visit.sheet;
       narration = `${narration}\n\n${visit.line}`.slice(0, 6200);
+    }
+  }
+
+  // There is no sell button: the marked goods sell when the player says so, or when a buyer opens (entering a town).
+  if (notes.trade && !finalSheet.dragon && !/^\s*ooc\s*:/i.test(playerText)) {
+    const opened = notes.trade.id !== campaign.notes.trade?.id;
+    const asked = /\b(sell|sells|selling|sold|haggle|haggling|barter|bargain|unload|peddle)\b/i.test(playerText);
+    if (opened || asked) {
+      const sale = autoSale(finalSheet, notes.companions ?? [], notes.trade, /\b(haggle|haggling|barter|bargain)\b/i.test(playerText), rand);
+      if (sale) {
+        finalSheet = sale.sheet;
+        notes.companions = sale.companions as typeof notes.companions;
+        narration = `${narration}\n\n${sale.line}`.slice(0, 6300);
+      }
     }
   }
 

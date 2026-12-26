@@ -366,7 +366,7 @@ export function buildStateText(campaign: Campaign, playerText = ""): string {
       : []),
     ...(campaign.notes.trade
       ? [
-          `TRADING: the sell window is open: ${campaign.notes.trade.merchant}${campaign.notes.trade.place ? ` at ${campaign.notes.trade.place}` : ""} will buy what the player marks to sell (the game shows prices, the haggle roll and the coins). Rapport ${campaign.notes.trade.rapport} (-2 bad blood, 0 a stranger, +4 a trusted partner).`,
+          `TRADING: the sell window is open: ${campaign.notes.trade.merchant}${campaign.notes.trade.place ? ` at ${campaign.notes.trade.place}` : ""} will buy what the player marks to sell. SELLING IS AUTOMATIC (there is no sell button): when the player says they sell, or when you open a buyer while goods are marked to sell, the game sells every marked stack right after your narration at its own prices and adds a line with the total and any haggle. So narrate only the buyer looking the goods over and agreeing; NEVER name a price or total, never pay coins and never report the items as removed. Rapport ${campaign.notes.trade.rapport} (-2 bad blood, 0 a stranger, +4 a trusted partner).`,
         ]
       : ["TRADING: no buyer is open right now."]),
     ...(campaign.notes.tradeNote ? [campaign.notes.tradeNote] : []),
