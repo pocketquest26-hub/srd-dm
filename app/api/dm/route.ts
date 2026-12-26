@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent, auditEquipRecorded } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -1350,6 +1350,7 @@ export async function POST(request: Request) {
             ...auditLootRecorded(shown, reportCall.input),
             ...auditXpRecorded(shown, reportCall.input),
             ...auditPurchaseRecorded(shown, reportCall.input),
+            ...auditEquipRecorded(playerText, reportCall.input),
             ...auditSaveOutcome(
               shown,
               typeof campaign.character_sheet.spellcasting?.saveDC === "number" ? campaign.character_sheet.spellcasting.saveDC : null,

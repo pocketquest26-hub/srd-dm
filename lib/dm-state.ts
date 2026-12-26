@@ -88,7 +88,21 @@ function stringList(v: unknown, maxLen: number): string[] {
 }
 
 function findItem(items: EquipmentItem[], name: string): number {
-  return items.findIndex((i) => i.name.toLowerCase() === name.toLowerCase());
+  const exact = items.findIndex((i) => i.name.toLowerCase() === name.toLowerCase());
+  if (exact >= 0) return exact;
+  // The Dungeon Master often says "bone token necklace" for "Carved Bone Token": accept one clear partial match
+  // (every word of the shorter name appears in the longer one), never a guess between several items.
+  const words = (n: string) => n.toLowerCase().replace(/\([^)]*\)/g, " ").split(/[^a-z']+/).filter((w) => w.length > 2 && !["the", "and", "with", "your"].includes(w)).map((w) => w.replace(/s$/, ""));
+  const want = words(name);
+  if (want.length === 0) return -1;
+  const scored = items
+    .map((it, i) => {
+      const have = words(it.name);
+      return { i, have, score: have.filter((w) => want.includes(w)).length };
+    })
+    .filter((h) => h.have.length > 0 && h.score >= Math.min(2, want.length, h.have.length))
+    .sort((a, b) => b.score - a.score);
+  return scored.length > 0 && (scored.length === 1 || scored[0].score > scored[1].score) ? scored[0].i : -1;
 }
 
 /** Defines up to three named sets of gear and switches between them in one step. */
@@ -138,7 +152,7 @@ function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem
     const noteText = [slot ? `Slot: ${slot}` : "", notes].filter(Boolean).join(". ");
     const qtyRaw = int(c.quantity);
     const qty = Math.min(99, Math.max(1, qtyRaw ?? 1));
-    const idx = findItem(next, name);
+    const idx = c.action === "add" ? next.findIndex((i) => i.name.toLowerCase() === name.toLowerCase()) : findItem(next, name);
     const w = typeof c.weight_lb === "number" && Number.isFinite(c.weight_lb) ? Math.min(5000, Math.max(0, c.weight_lb)) : null;
     const cap = typeof c.capacity_lb === "number" && Number.isFinite(c.capacity_lb) ? Math.min(5000, Math.max(0, c.capacity_lb)) : null;
     const home = text(c.stored_in, 80);

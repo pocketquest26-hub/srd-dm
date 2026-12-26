@@ -326,3 +326,19 @@ export function auditSpellSlotSpent(text: string, report: unknown, spells: { nam
     `The narration shows ${[...found].join(", ")} being cast, but no spell slot was reported spent. Call report_turn again with the SAME rolls and add character_changes.spell_slots_used (one entry per slot, the slot level and count 1). If it truly cost no slot (a ritual, a scroll, a free cast), say so in the story instead.`,
   ];
 }
+
+/** The player asked to equip, wear or put on something, but no equipment change was reported. */
+export function auditEquipRecorded(playerText: string, report: unknown): string[] {
+  const ask = /\b(?:equip|put on|puts on|wear|wearing|don|wield|strap on|hang around)\b/i.exec(playerText.replace(/^\s*ooc\s*:/i, ""));
+  if (!ask) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  const eq = Array.isArray(cc.equipment_changes) ? cc.equipment_changes : [];
+  if (eq.some((e) => e && typeof e === "object" && /^(equip|unequip)$/.test(String((e as Record<string, unknown>).action)))) return [];
+  if (cc.loadouts && typeof cc.loadouts === "object") return [];
+  const pc = r.party_changes && typeof r.party_changes === "object" ? (r.party_changes as Record<string, unknown>) : {};
+  if (pc.gear || pc.recruit) return [];
+  return [
+    "The player asked to equip, wear or put on an item, but no equip was reported. Call report_turn again with the SAME rolls and add character_changes.equipment_changes with action equip, the item's exact name from the sheet and its slot (head, neck, ring, cloak, main hand, and so on). If the item cannot be worn or is not carried, say so in the story instead of narrating it as done.",
+  ];
+}
