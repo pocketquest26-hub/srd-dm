@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, packCostFor, planSaving, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -198,7 +198,7 @@ export default function TokensPanel() {
                       <span className="block font-semibold text-neutral-100">{p.tokens.toLocaleString("en-US")} tokens a month + Dragon Access</span>
                       <span className="block text-amber-100">{dollars(v.price)}/mo</span>
                       <span className="block text-xs text-emerald-300">
-                        Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens.toLocaleString("en-US")} tokens ({dollars(packCostFor(p.tokens))}) and Dragon Access alone ({DRAGON_ALONE.price})
+                        Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens.toLocaleString("en-US")} tokens and Dragon Access alone
                       </span>
                     </span>
                     <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key, true)} className={`${buy} shrink-0`}>
@@ -228,7 +228,7 @@ export default function TokensPanel() {
                     <span className="block font-semibold text-neutral-100">{p.tokens.toLocaleString("en-US")} tokens a month</span>
                     <span className="block text-amber-100">{p.price}/mo</span>
                     <span className="block text-xs text-emerald-300">
-                      Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens.toLocaleString("en-US")} tokens ({dollars(v.separate)})
+                      Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens.toLocaleString("en-US")} tokens
                     </span>
                   </span>
                   <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key)} className={`${buy} shrink-0`}>
