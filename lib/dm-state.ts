@@ -823,6 +823,7 @@ export function applyTurn(
   };
   const groups = upsertNotes(campaign.notes.groups ?? [], report.group_updates);
   if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
+  if (campaign.notes.maxCompanions) notes.maxCompanions = campaign.notes.maxCompanions;
   if (fightXp > 0) notes.fightXp = fightXp;
   if (masteryMarks.length > 0) notes.masteryMarks = masteryMarks;
   else delete notes.masteryMarks;
