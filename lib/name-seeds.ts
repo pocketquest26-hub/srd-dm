@@ -122,3 +122,32 @@ export function nameSeedLine(): string {
   const elf = `${elvenPlace()}; ${elvenPlace()}`;
   return `NAME SEEDS (fresh and random each turn; for EVERY new named person, place, region, inn, or group, take the next unused name from these lists instead of inventing one, matching the person's species, and change a name's form only when the story needs it, such as a title). People by species: ${people}. For any other species or mixed heritage (Half-Elf, Half-Orc), use the nearest line, choosing the heritage they were raised in. Human and general places: ${places}. Dwarven places: ${dwarf}. Elven places: ${elf}. Region: ${regionName()}.`;
 }
+
+/** Titles for the person who runs or keeps order in a village, town or district. */
+const OFFICIAL_TITLES = [
+  "bailiff", "steward", "warden", "headman", "headwoman", "magistrate", "alderman", "constable", "sheriff", "provost",
+  "castellan", "burgomaster", "mayor", "village elder", "town elder", "marshal", "seneschal", "overseer", "thane",
+  "justiciar", "moot-keeper", "town speaker", "chamberlain", "wardmaster", "hundredman", "lord-warden", "dean", "syndic",
+  "council-chair", "gatewarden",
+];
+
+function hashOf(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return h;
+}
+
+/**
+ * One game-state line giving this story its own local-official titles (so every campaign does not say "reeve").
+ * It depends only on the campaign id, so it never changes during a story.
+ */
+export function officialTitleLine(campaignId: string): string {
+  const start = hashOf(campaignId) % OFFICIAL_TITLES.length;
+  const step = 7 + (hashOf(`${campaignId}:step`) % 5); // 7 to 11, so each story walks the list in its own way
+  const picks: string[] = [];
+  for (let i = 0; picks.length < 4 && i < OFFICIAL_TITLES.length * 2; i++) {
+    const t = OFFICIAL_TITLES[(start + i * step) % OFFICIAL_TITLES.length];
+    if (!picks.includes(t)) picks.push(t);
+  }
+  return `LOCAL OFFICIAL TITLES (this story's own flavor): when a village, town or district needs a person who runs it or keeps order there, give that person one of these titles: ${picks.join("; ")}, and change the title between places so no two settlements share one. Never use the word "reeve" for a new character (a title already used for someone in the story so far stays as it is).`;
+}

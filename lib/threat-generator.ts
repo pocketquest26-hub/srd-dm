@@ -478,7 +478,7 @@ const VARIANTS: VariantDef[] = [
     label: "A corrupt ruler",
     make: () => {
       const ruler = personName();
-      const title = pick(["Baron", "Lady", "Margrave", "Reeve", "Count", "High Steward"]);
+      const title = pick(["Baron", "Lady", "Margrave", "Bailiff", "Count", "High Steward", "Warden", "Castellan"]);
       return {
         title: `${title} ${ruler}'s corrupt rule`,
         summary: "The local ruler taxes the poor and shields those who pay him.",
