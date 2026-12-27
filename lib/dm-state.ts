@@ -1065,7 +1065,7 @@ export function applyTurn(
   }
 
   // There is no sell button: the marked goods sell when the player says so, or when a buyer opens (entering a town).
-  if (notes.trade && !finalSheet.dragon && !/^\s*ooc\s*:/i.test(playerText)) {
+  if (notes.trade && !/^\s*ooc\s*:/i.test(playerText)) {
     const opened = notes.trade.id !== campaign.notes.trade?.id;
     const asked = /\b(sell|sells|selling|sold|haggle|haggling|barter|bargain|unload|peddle)\b/i.test(playerText);
     if (opened || asked) {
