@@ -17,6 +17,7 @@ import {
 } from "@/lib/srd-data";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
 import SpellPicker from "@/components/SpellPicker";
+import { miGroups, miSwapOptions, type MiList, type MiSwap } from "@/lib/magic-initiate";
 import { isHybridSheet } from "@/lib/hybrid-growth";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import { ALL_SPELLS, SPELLS_LOADED, spellsForClass } from "@/lib/srd-spells";
@@ -140,6 +141,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
   const [styleCantrips, setStyleCantrips] = useState<string[]>([]);
   const [boonName, setBoonName] = useState<string | null>(null);
   const [boonAbility, setBoonAbility] = useState<AbilityKey | null>(null);
+  const [miPicks, setMiPicks] = useState<Record<string, { out: string | null; in: string | null }>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -167,6 +169,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
     setStyleCantrips([]);
     setBoonName(null);
     setBoonAbility(null);
+    setMiPicks({});
     setError(null);
     setStage("details");
   }
@@ -190,6 +193,16 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
     ...newSpells,
   ];
   const preparedOptions = ALL_SPELLS.filter((sp) => preparableNames.includes(sp.name));
+
+  // Magic Initiate Spell Change: one optional swap per Magic Initiate feat the character has
+  const miSets = SPELLS_LOADED ? miGroups(sheet) : [];
+  function miValid(): boolean {
+    return miSets.every((g) => {
+      const p = miPicks[g.list];
+      if (!p) return true;
+      return (p.out === null) === (p.in === null);
+    });
+  }
 
   function spellsValid(): boolean {
     if (!needs) return true;
@@ -295,6 +308,13 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
           ...(mcTool ? { tool: mcTool } : {}),
         };
       }
+
+      const miSwaps: MiSwap[] = [];
+      for (const g of miSets) {
+        const p = miPicks[g.list];
+        if (p?.out && p.in) miSwaps.push({ list: g.list as MiList, out: p.out, in: p.in });
+      }
+      if (miSwaps.length > 0) choice.miSwaps = miSwaps;
 
       if (needs) choice.spells = { cantrips: newCantrips, spells: newSpells, prepared: newPrepared };
 
@@ -935,6 +955,44 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
               </div>
             )}
 
+            {miSets.map((g) => {
+              const p = miPicks[g.list] ?? { out: null, in: null };
+              const current = [...g.cantrips, ...(g.spell ? [g.spell] : [])];
+              const options = p.out ? miSwapOptions(sheet, g.list, p.out) : [];
+              return (
+                <div key={g.list} className="mb-4">
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+                    Magic Initiate ({g.list}): change a spell (optional)
+                  </h3>
+                  <p className="mb-2 text-xs text-neutral-400">
+                    Whenever you gain a level, you can replace one of this feat&apos;s spells with a different spell of the same
+                    level from the {g.list} list. Tap the spell to replace, then tap its replacement. Skip this to keep your spells.
+                  </p>
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {current.map((name) => (
+                      <Chip
+                        key={name}
+                        selected={p.out === name}
+                        onClick={() =>
+                          setMiPicks((m) => ({ ...m, [g.list]: p.out === name ? { out: null, in: null } : { out: name, in: null } }))
+                        }
+                      >
+                        {name}
+                      </Chip>
+                    ))}
+                  </div>
+                  {p.out && (
+                    <SpellPicker
+                      options={options}
+                      selected={p.in ? [p.in] : []}
+                      max={1}
+                      onChange={(names) => setMiPicks((m) => ({ ...m, [g.list]: { out: p.out, in: names[0] ?? null } }))}
+                    />
+                  )}
+                </div>
+              );
+            })}
+
             <p className="mb-4 text-xs text-neutral-500">
               New class features come from the SRD class table. Detailed feature entries are coming in a later update;
               the Dungeon Master applies them in play for now.
@@ -958,7 +1016,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
               <button
                 type="button"
                 onClick={confirm}
-                disabled={saving || !asiValid() || !spellsValid() || !multiclassValid() || !styleValid() || !boonValid() || !subclassValid()}
+                disabled={saving || !asiValid() || !spellsValid() || !multiclassValid() || !styleValid() || !boonValid() || !subclassValid() || !miValid()}
                 className="w-2/3 rounded-xl bg-amber-400 p-3 font-bold text-neutral-950 disabled:opacity-40"
               >
                 {saving ? "Leveling up..." : `Level up to ${plan.newTotalLevel}`}

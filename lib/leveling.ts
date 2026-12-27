@@ -33,6 +33,7 @@ import { SKILL_KEYS } from "@/lib/character-builder";
 import { isHybridSheet } from "@/lib/hybrid-growth";
 import { MUTANT_PENALTY, MUTANT_SKILLS, naturalWeaponDie } from "@/lib/hybrid-traits";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
+import { applyMiSwap, type MiSwap } from "@/lib/magic-initiate";
 import {
   ASI_ORIGIN_FEATS,
   EPIC_BOONS,
@@ -275,6 +276,8 @@ export interface LevelUpChoice {
   subclass?: string;
   /** Epic Boon feat at class level 19, with the ability that gets +1. */
   epicBoon?: { name: string; ability: AbilityKey };
+  /** Magic Initiate Spell Change: replace one spell of a Magic Initiate feat (at most one per feat) on gaining a level. */
+  miSwaps?: MiSwap[];
   /** Choices for the proficiencies gained when taking a first level in a new class. */
   multiclass?: { skill?: SkillKey; instrument?: string; tool?: string };
 }
@@ -909,5 +912,16 @@ export function applyLevelUp(
     }
   }
 
-  return { sheet: next, summary };
+  // Magic Initiate Spell Change (SRD: whenever you gain a level, replace one of the feat's spells with another of the
+  // same level from the same list). One swap per feat.
+  const swapped = new Set<string>();
+  let result: PlaySheet = next;
+  for (const sw of choice.miSwaps ?? []) {
+    if (swapped.has(sw.list)) throw new Error(`Only one Magic Initiate (${sw.list}) spell can change each level.`);
+    swapped.add(sw.list);
+    result = applyMiSwap(result, sw) as PlaySheet;
+    summary.push(`Magic Initiate (${sw.list}): ${sw.out} replaced by ${sw.in}.`);
+  }
+
+  return { sheet: result, summary };
 }

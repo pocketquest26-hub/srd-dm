@@ -113,3 +113,74 @@ export function longNote(notes: string | undefined): string {
   if (!notes) return "";
   return notes.startsWith("Magic Initiate") || notes.length > 28 ? notes : "";
 }
+
+/* ------------------------------------------------------------------ */
+/* Spell Change: whenever you gain a level, replace one spell of a Magic Initiate feat */
+/* ------------------------------------------------------------------ */
+
+export interface MiGroup {
+  list: MiList;
+  /** The feat's current cantrips and level 1 spell, as shown on the sheet. */
+  cantrips: string[];
+  spell: string | null;
+}
+
+export interface MiSwap {
+  list: MiList;
+  /** The spell given up and the spell taken in its place (the same spell level, from the same list). */
+  out: string;
+  in: string;
+}
+
+/** The spells each finished Magic Initiate feat on the sheet gave, found by the note on each spell entry. */
+export function miGroups(sheet: Pick<CharacterSheet, "spellcasting">): MiGroup[] {
+  const out: MiGroup[] = [];
+  for (const list of MI_LISTS) {
+    const prefix = `Magic Initiate (${list})`;
+    const mine = (sheet.spellcasting?.spells ?? []).filter((sp) => (sp.notes ?? "").startsWith(prefix));
+    if (mine.length === 0) continue;
+    out.push({
+      list,
+      cantrips: mine.filter((sp) => sp.level === 0).map((sp) => sp.name),
+      spell: mine.find((sp) => sp.level === 1)?.name ?? null,
+    });
+  }
+  return out;
+}
+
+/** What can replace a spell: another spell of the same level on the feat's list that the character does not already have. */
+export function miSwapOptions(sheet: Pick<CharacterSheet, "spellcasting">, list: MiList, out: string): SrdSpell[] {
+  const entry = (sheet.spellcasting?.spells ?? []).find(
+    (sp) => sp.name === out && (sp.notes ?? "").startsWith(`Magic Initiate (${list})`),
+  );
+  if (!entry || (entry.level !== 0 && entry.level !== 1)) return [];
+  const known = (sheet.spellcasting?.spells ?? []).map((sp) => sp.name);
+  return miOptions(list, entry.level, known);
+}
+
+/** Replaces one Magic Initiate spell with another, keeping the note, ability, DC and always-prepared setting. */
+export function applyMiSwap(sheet: CharacterSheet, swap: MiSwap): CharacterSheet {
+  const next: CharacterSheet = structuredClone(sheet);
+  const spells = next.spellcasting?.spells ?? [];
+  const idx = spells.findIndex((sp) => sp.name === swap.out && (sp.notes ?? "").startsWith(`Magic Initiate (${swap.list})`));
+  if (idx < 0) throw new Error(`${swap.out} is not one of your Magic Initiate (${swap.list}) spells.`);
+  const old = spells[idx];
+  const allowed = miSwapOptions(sheet, swap.list, swap.out).some((sp) => sp.name.toLowerCase() === swap.in.toLowerCase());
+  if (!allowed) throw new Error(`${swap.in} cannot replace ${swap.out}.`);
+  const sp = ALL_SPELLS.find((s) => s.name.toLowerCase() === swap.in.toLowerCase());
+  const fresh: SpellEntry = {
+    level: old.level,
+    name: sp?.name ?? swap.in,
+    ...(old.prepared ? { prepared: true } : {}),
+    ...(sp?.concentration ? { concentration: true } : {}),
+    ...(sp?.ritual && old.level > 0 ? { ritual: true } : {}),
+    notes: old.notes,
+  };
+  spells[idx] = fresh;
+  next.feats = next.feats.map((f) =>
+    f.name === `Magic Initiate (${swap.list})` && f.description.includes(swap.out)
+      ? { ...f, description: f.description.replace(swap.out, fresh.name) }
+      : f,
+  );
+  return next;
+}
