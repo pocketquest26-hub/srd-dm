@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, REFERRAL_MAX_FRIENDS, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -139,7 +139,7 @@ export default function TokensPanel() {
         )}
       </section>
 
-      {/* Order on this page: ads, Dragon Access alone, Dragon Access with tokens, token plans, token packs, then sharing. */}
+      {/* Order on this page: ads, sharing for tokens, Dragon Access alone, Dragon Access with tokens, token plans, then token packs. */}
       <section className={card}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-amber-100">Watch an ad, get free tokens</h2>
@@ -158,6 +158,22 @@ export default function TokensPanel() {
           Watch an ad
         </button>
       </section>
+
+      {info?.enforced && !info.guest && info.referralCode && (
+        <section className={card}>
+          <h2 className="text-lg font-semibold text-amber-100">Share for tokens</h2>
+          <p className="mt-2 text-sm text-neutral-400">
+            When a friend joins through your link, makes an account, and plays their first turn, you each get {REFERRAL_TOKENS} free tokens.
+            There is no limit on how many friends you can share with. Friends who signed up before do not count.
+          </p>
+          <p className="mt-2 text-xs text-neutral-500">
+            Friends joined so far: {info.referralCount}
+          </p>
+          <button type="button" onClick={share} className={`${buy} mt-3 w-full`}>
+            Share PocketQuest
+          </button>
+        </section>
+      )}
 
       <section className={card}>
         <div className="flex items-center justify-between gap-3">
@@ -262,21 +278,6 @@ export default function TokensPanel() {
         )}
       </section>
 
-      {info?.enforced && !info.guest && info.referralCode && (
-        <section className={card}>
-          <h2 className="text-lg font-semibold text-amber-100">Share with a friend</h2>
-          <p className="mt-2 text-sm text-neutral-400">
-            When a friend joins through your link, makes an account, and plays their first turn, you each get {REFERRAL_TOKENS} free tokens.
-            Up to {REFERRAL_MAX_FRIENDS} friends. Friends who signed up before do not count.
-          </p>
-          <p className="mt-2 text-xs text-neutral-500">
-            Friends joined so far: {info.referralCount} of {REFERRAL_MAX_FRIENDS}
-          </p>
-          <button type="button" onClick={share} className={`${buy} mt-3 w-full`}>
-            Share PocketQuest
-          </button>
-        </section>
-      )}
 
       <p className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100">
         You must be 18 or older to buy tokens or a subscription, or have a parent or guardian&apos;s permission to buy.

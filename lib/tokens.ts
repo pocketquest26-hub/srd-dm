@@ -97,7 +97,6 @@ export const REFERRAL_TOKENS = 100;
 
 /** Extra tokens (percent) on a player's very first token pack. */
 export const FIRST_PURCHASE_BONUS_PERCENT = 20;
-export const REFERRAL_MAX_FRIENDS = 10;
 
 export function tokensEnforced(): boolean {
   return process.env.TOKENS_ENFORCED === "true";
