@@ -718,12 +718,13 @@ export function applyTurn(
     fightXp = 0;
   }
 
-  // Quests: the AI reports them, the game keeps the list and pays each experience award once, to everyone in the party.
+  // Quests and side quests: the AI reports them, the game keeps the list and pays each experience award once. The award is
+  // per person, not split: the player earns the full amount and so does every companion in the party (fights are the only
+  // XP that is divided among the party).
   const questResult = applyQuests(campaign.notes.quests, report.quest_updates, campaign.character_sheet.level);
   if (questResult.awards.length > 0) {
     const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
-    const total = questResult.awards.reduce((t, a) => t + a.xp, 0);
-    const share = Math.floor(total / partySize);
+    const share = questResult.awards.reduce((t, a) => t + a.xp, 0);
     if (share > 0) {
       const cc1 = isRecord(report.character_changes) ? report.character_changes : {};
       report.character_changes = { ...cc1, xp_gained: (int(cc1.xp_gained) ?? 0) + share };
