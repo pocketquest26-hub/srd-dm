@@ -923,6 +923,8 @@ export interface EquipmentItem {
   forHoard?: boolean;
   /** The player has marked this stack to put in the camp or base storage the next time the party is there. */
   forStore?: boolean;
+  /** The player has marked this stack in the camp or base storage to come back into the pack the next time the party is there. */
+  forTake?: boolean;
   /** When only part of a stack is marked for sale or the hoard: how many. Missing means the whole stack. */
   markQty?: number;
   /** Rarity of a magic item, as the SRD names them. Missing means an ordinary item. */

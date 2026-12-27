@@ -51,8 +51,9 @@ function moveStack(from: EquipmentItem[], to: EquipmentItem[], index: number, qt
   if (existing >= 0) {
     to[existing].quantity += amount;
   } else {
-    const copy: EquipmentItem = { ...source, quantity: amount, equipped: false };
+    const copy: EquipmentItem = { ...source, quantity: amount, equipped: false, forSale: false, forStore: false, forHoard: false, forTake: false };
     delete copy.storedIn;
+    delete copy.markQty;
     to.push(copy);
   }
   source.quantity -= amount;
@@ -164,6 +165,13 @@ export function normalizeBase(raw: unknown): BaseStash | undefined {
       equipped: false,
       ...(txt(i.notes, 120) ? { notes: txt(i.notes, 120) } : {}),
       ...(typeof i.weight === "number" && Number.isFinite(i.weight) ? { weight: i.weight } : {}),
+      // The Inventory columns (kind, rarity, what the item does) and the Sell / Take marks stay with the item.
+      ...(txt(i.category, 40) ? { category: txt(i.category, 40) } : {}),
+      ...(txt(i.rarity, 30) ? { rarity: txt(i.rarity, 30) } : {}),
+      ...(txt(i.details, 400) ? { details: txt(i.details, 400) } : {}),
+      ...(txt(i.tiedAt, 80) ? { tiedAt: txt(i.tiedAt, 80) } : {}),
+      ...(i.forSale === true ? { forSale: true } : {}),
+      ...(i.forTake === true ? { forTake: true } : {}),
     }))
     .filter((i) => i.name)
     .slice(0, MAX_STORED_KINDS);
@@ -197,9 +205,14 @@ export function applyBase(
   periods: number,
   startTime: TimeOfDay,
   rand: (maxExclusive: number) => number,
-): { base: BaseStash | undefined; sheet: PlaySheet } {
+): { base: BaseStash | undefined; sheet: PlaySheet; atBase: boolean } {
   const next: PlaySheet = structuredClone(sheet);
   let base = normalizeBase(previous);
+  // Marked "Store at camp" gear moves only on a turn the party is really at the base: the Dungeon Master reports
+  // arriving or being there (player_here true), or leaving (player_here false, so the gear goes in on the way out).
+  // A base that was left marked "here" by mistake never pulls gear in from far away.
+  const reportedHere = isRec(change) && typeof change.player_here === "boolean" ? change.player_here : null;
+  let atBase = reportedHere === true || (reportedHere === false && Boolean(base?.playerHere));
   if (base) delete base.pendingTheft; // the DM was told about it last turn
 
   if (isRec(change)) {
@@ -215,6 +228,7 @@ export function applyBase(
           items: [],
           coins: emptyCoins(),
         };
+        atBase = true;
       }
     }
 
@@ -289,8 +303,8 @@ export function applyBase(
     }
   }
 
-  // Stacks the player marked "Store at camp" go into storage whenever the party is at the base.
-  if (base && base.playerHere && !sheet.dragon) {
+  // Stacks the player marked "Store at camp" go into storage only when entering, being at, or leaving the base this turn.
+  if (base && atBase && !sheet.dragon) {
     const keep: EquipmentItem[] = [];
     for (const e of next.equipment) {
       if (!e.forStore) {
@@ -301,6 +315,28 @@ export function applyBase(
       if (!moveStack(slot, base.items, 0, e.quantity, MAX_STORED_KINDS)) keep.push(e);
     }
     next.equipment = keep;
+  }
+
+  // Stacks the player marked "Take" (or "Sell") in the camp storage come back into the pack on the same turns: entering,
+  // being at, or leaving the base. A stack marked "Sell" comes along still marked, ready for the next buyer.
+  if (base && atBase && !sheet.dragon) {
+    for (let i = base.items.length - 1; i >= 0; i--) {
+      const it = base.items[i];
+      if (!it.forTake && !it.forSale) continue;
+      const sell = Boolean(it.forSale);
+      const copy: EquipmentItem = { ...it, forTake: false, forStore: false, equipped: false, forSale: sell };
+      delete copy.storedIn;
+      delete copy.markQty;
+      const twin = sell ? -1 : next.equipment.findIndex((e) => e.name.toLowerCase() === it.name.toLowerCase() && !e.forSale && !e.forStore && !e.forHoard && !e.forTake);
+      if (twin >= 0) {
+        next.equipment[twin] = { ...next.equipment[twin], quantity: next.equipment[twin].quantity + it.quantity };
+      } else if (next.equipment.length < MAX_CARRIED_KINDS) {
+        next.equipment.push(copy);
+      } else {
+        continue;
+      }
+      base.items.splice(i, 1);
+    }
   }
 
   // Thieves: one roll each night, at midnight, only with the party away and something worth taking.
@@ -318,7 +354,7 @@ export function applyBase(
     if (tried) base.pendingTheft = runHeist(base, rand);
   }
 
-  return { base, sheet: next };
+  return { base, sheet: next, atBase: Boolean(base) && atBase };
 }
 
 /** What the AI is told about the base each turn. */
@@ -326,7 +362,9 @@ export function basePromptLines(base: BaseStash | undefined): string[] {
   if (!base) {
     return ["BASE: the player has no home or base yet. If they gain one in the story, report it with base_changes.establish."];
   }
-  const where = base.playerHere ? "the party is here now" : "the party is away";
+  const where = base.playerHere
+    ? "the party is here now (if they are NOT, report base_changes.player_here false this turn)"
+    : "the party is away (report base_changes.player_here true on the turn they arrive)";
   const guard = base.guarded ? `GUARDED${base.guardNote ? ` (${base.guardNote})` : ""}` : "UNGUARDED";
   const stored = base.items.map((i) => (i.quantity > 1 ? `${i.name} x${i.quantity}` : i.name));
   const coins = COIN_KEYS.filter((k) => base.coins[k] > 0).map((k) => `${base.coins[k]} ${k}`);

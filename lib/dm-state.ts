@@ -920,7 +920,7 @@ export function applyTurn(
   );
   if (baseResult.base) notes.base = baseResult.base;
   // Companions' stacks marked for the camp go in too while the party is at the base.
-  if (notes.base?.playerHere && !campaign.character_sheet.dragon && party.companions.some((c) => c.sheet.equipment.some((e) => e.forStore))) {
+  if (baseResult.atBase && notes.base && !campaign.character_sheet.dragon && party.companions.some((c) => c.sheet.equipment.some((e) => e.forStore))) {
     const base = notes.base;
     notes.companions = (notes.companions ?? party.companions).map((c) => {
       if (!c.sheet.equipment.some((e) => e.forStore)) return c;

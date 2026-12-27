@@ -11,7 +11,7 @@ import type { PlaySheet } from "@/lib/campaign";
 import type { EquipmentItem } from "@/lib/srd-data";
 import { sellsAtFull, unitValueGp } from "@/lib/item-value";
 
-export type MarkKind = "sell" | "store";
+export type MarkKind = "sell" | "store" | "take";
 
 /** Price multiplier for how well the buyer knows the party: -2 (bad blood) to +4 (a trusted partner). */
 export function rapportMultiplier(rapport: number): number {
@@ -30,7 +30,12 @@ export function markStack(equipment: EquipmentItem[], index: number, kind: MarkK
   const item = equipment[index];
   if (!item) return equipment;
   const n = Math.max(1, Math.min(item.quantity, Math.trunc(count)));
-  const flag = kind === "sell" ? { forSale: true, forStore: false, forHoard: false } : { forStore: true, forSale: false, forHoard: false };
+  const flag =
+    kind === "sell"
+      ? { forSale: true, forStore: false, forHoard: false, forTake: false }
+      : kind === "take"
+        ? { forTake: true, forSale: false, forStore: false, forHoard: false }
+        : { forStore: true, forSale: false, forHoard: false, forTake: false };
   const marked: EquipmentItem = { ...item, ...flag, quantity: n, equipped: false };
   delete marked.markQty;
   if (n >= item.quantity) return equipment.map((e, i) => (i === index ? marked : e));
@@ -52,9 +57,9 @@ function sameStack(a: EquipmentItem, b: EquipmentItem): boolean {
 export function unmarkStack(equipment: EquipmentItem[], index: number): EquipmentItem[] {
   const item = equipment[index];
   if (!item) return equipment;
-  const clean: EquipmentItem = { ...item, forSale: false, forStore: false, forHoard: false };
+  const clean: EquipmentItem = { ...item, forSale: false, forStore: false, forHoard: false, forTake: false };
   delete clean.markQty;
-  const twin = equipment.findIndex((e, i) => i !== index && !e.forSale && !e.forStore && !e.forHoard && sameStack(e, clean));
+  const twin = equipment.findIndex((e, i) => i !== index && !e.forSale && !e.forStore && !e.forHoard && !e.forTake && sameStack(e, clean));
   if (twin < 0) return equipment.map((e, i) => (i === index ? clean : e));
   return equipment
     .map((e, i) => (i === twin ? { ...e, quantity: e.quantity + clean.quantity } : e))
