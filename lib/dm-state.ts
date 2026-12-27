@@ -431,7 +431,8 @@ export function reclassCompanion(c: Companion, classId: ClassId): Companion | nu
   return { ...c, sheet };
 }
 
-const MAX_PARTY = 4;
+/** Companions allowed in the party at once: the player plus this many is the most (a party of 4). */
+const MAX_PARTY = 3;
 
 /** Recruits and dismisses party members from the AI's report. Sheets are built by the game, never by the AI. */
 function applyParty(
@@ -509,6 +510,10 @@ function applyParty(
     if (!name) continue;
     const known = companions.find((c) => c.sheet.name.toLowerCase() === name.toLowerCase());
     if (known) {
+      if (!known.inParty && companions.filter((c) => c.inParty).length >= MAX_PARTY) {
+        notices.push(`${name} could not rejoin: the party is full (you plus ${MAX_PARTY} companions is the most).`);
+        continue;
+      }
       known.inParty = true;
       continue;
     }
