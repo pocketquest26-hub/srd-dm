@@ -203,6 +203,9 @@ export function buildSystemPrompt(campaign: Campaign, openingScene: string): str
     `Current scene: ${campaign.current_scene}`,
     nameSeedLine(),
     officialTitleLine(campaign.id),
+    ...(campaign.notes.maxCompanions && campaign.notes.maxCompanions !== 3
+      ? [`PARTY SIZE LIMIT FOR THIS STORY (overrides the general limit of 3 companions): up to ${campaign.notes.maxCompanions} companions may travel with the player at once (${campaign.notes.maxCompanions + 1} people in all).`]
+      : []),
     ...clockPromptLines(getClock(campaign.notes)),
     ...sleepPromptLines(getClock(campaign.notes), !!campaign.character_sheet.dragon),
     ...(resourcesPromptLine(campaign.character_sheet) ? [resourcesPromptLine(campaign.character_sheet) as string] : []),

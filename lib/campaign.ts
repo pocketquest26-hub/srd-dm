@@ -81,6 +81,8 @@ export interface NoteEntry {
 }
 
 export interface CampaignNotes {
+  /** How many companions may be in the party at once, when this story allows more than the usual 3. */
+  maxCompanions?: number;
   npcs: NoteEntry[];
   items: NoteEntry[];
   events: NoteEntry[];

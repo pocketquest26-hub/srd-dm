@@ -440,6 +440,7 @@ function applyParty(
   change: unknown,
   playerLevel: number,
   makeId: () => string,
+  maxParty: number = MAX_PARTY,
 ): { companions: Companion[]; notices: string[]; gearNotes: { title: string; details: string }[]; choices: { companionId: string; name: string; options: string[] }[] } {
   let companions = existing.map((c) => ({ ...c }));
   const choices: { companionId: string; name: string; options: string[] }[] = [];
@@ -510,15 +511,15 @@ function applyParty(
     if (!name) continue;
     const known = companions.find((c) => c.sheet.name.toLowerCase() === name.toLowerCase());
     if (known) {
-      if (!known.inParty && companions.filter((c) => c.inParty).length >= MAX_PARTY) {
-        notices.push(`${name} could not rejoin: the party is full (you plus ${MAX_PARTY} companions is the most).`);
+      if (!known.inParty && companions.filter((c) => c.inParty).length >= maxParty) {
+        notices.push(`${name} could not rejoin: the party is full (you plus ${maxParty} companions is the most).`);
         continue;
       }
       known.inParty = true;
       continue;
     }
-    if (companions.filter((c) => c.inParty).length >= MAX_PARTY) {
-      notices.push(`${name} could not join: the party is full (you plus ${MAX_PARTY} companions is the most).`);
+    if (companions.filter((c) => c.inParty).length >= maxParty) {
+      notices.push(`${name} could not join: the party is full (you plus ${maxParty} companions is the most).`);
       continue;
     }
     if (!isClassId(raw.class) || !isSpeciesId(raw.species)) {
@@ -853,6 +854,7 @@ export function applyTurn(
     report.party_changes,
     campaign.character_sheet.level,
     () => Math.random().toString(36).slice(2, 10),
+    campaign.notes.maxCompanions ?? MAX_PARTY,
   );
   if (party.companions.length > 0) notes.companions = party.companions;
   {
