@@ -128,7 +128,7 @@ export function tickTraps(line: TrapLine | undefined, clock: WorldClock, rand: (
 function addFood(sheet: PlaySheet, name: string, dest: "pack" | "hoard" | "store"): PlaySheet {
   const table = [...SMALL_GAME, ...MEDIUM_GAME, ...FISH];
   const weight = table.find((a) => a.name === name)?.weight ?? 2;
-  const itemName = `${name} (fresh catch)`;
+  const itemName = name;
   const equipment = sheet.equipment.map((e) => ({ ...e }));
   const at = equipment.findIndex((e) => e.name.toLowerCase() === itemName.toLowerCase());
   if (at >= 0) {
@@ -154,6 +154,7 @@ export function applyTrapChanges(
   change: unknown,
   sheet: PlaySheet,
   clock: WorldClock,
+  baseline?: PlaySheet,
 ): { line: TrapLine | undefined; sheet: PlaySheet } {
   if (!isRec(change)) return { line, sheet };
   const out: TrapLine = line
@@ -217,6 +218,21 @@ export function applyTrapChanges(
   const who = change.collect === "members" ? "members" : change.collect === true || change.collect === "player" ? "player" : null;
   if (who) {
     const dest = who === "player" ? "pack" : next.dragon ? "hoard" : "store";
+    // The game adds every catch itself. If the Dungeon Master also added the same animal this turn, take its copy back out first.
+    if (baseline) {
+      const animals = new Set<string>();
+      for (const t of out.traps) for (const f of [...(t.haul ?? []), ...(t.catch ? [t.catch] : [])]) animals.add(f.toLowerCase());
+      if (animals.size > 0) {
+        next.equipment = next.equipment
+          .map((e) => {
+            const base = e.name.toLowerCase().replace(/\s*\(fresh catch\)\s*$/, "");
+            if (!animals.has(base)) return e;
+            const was = baseline.equipment.find((b) => b.name.toLowerCase() === e.name.toLowerCase())?.quantity ?? 0;
+            return e.quantity > was ? { ...e, quantity: was } : e;
+          })
+          .filter((e) => e.quantity > 0);
+      }
+    }
     for (const t of out.traps) {
       if (t.haul && t.haul.length > 0) {
         for (const f of t.haul) next = addFood(next, f, dest);
@@ -251,28 +267,3 @@ export function trapPromptLines(line: TrapLine | undefined): string[] {
   ];
 }
 
-/**
- * The game adds every trap catch itself (as "<animal> (fresh catch)"). When the Dungeon Master also lists the same catch
- * as its own item in the same turn ("You gather the eel into your pack"), the player would get it twice. This takes the
- * Dungeon Master's copy back out: for each animal the game just collected, any plain-named stack of that animal that grew
- * this turn goes back to the amount it was before the turn.
- */
-export function dropDuplicateCatches(baseline: PlaySheet, preTraps: PlaySheet, afterTraps: PlaySheet): PlaySheet {
-  const key = (n: string) => n.toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").trim().replace(/s$/, "");
-  const isFresh = (n: string) => /\(fresh catch\)/i.test(n);
-  const collected = new Set<string>();
-  for (const e of afterTraps.equipment) {
-    if (!isFresh(e.name)) continue;
-    const was = preTraps.equipment.find((p) => p.name.toLowerCase() === e.name.toLowerCase())?.quantity ?? 0;
-    if (e.quantity > was) collected.add(key(e.name));
-  }
-  if (collected.size === 0) return afterTraps;
-  const equipment = afterTraps.equipment
-    .map((e) => {
-      if (isFresh(e.name) || !collected.has(key(e.name))) return e;
-      const was = baseline.equipment.find((b) => b.name.toLowerCase() === e.name.toLowerCase())?.quantity ?? 0;
-      return e.quantity > was ? { ...e, quantity: was } : e;
-    })
-    .filter((e) => e.quantity > 0);
-  return { ...afterTraps, equipment };
-}
