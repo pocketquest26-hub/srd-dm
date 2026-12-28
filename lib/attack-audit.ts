@@ -195,6 +195,31 @@ export function auditLootRecorded(text: string, report: unknown): string[] {
 }
 
 
+/** Flags a turn where the story names an item as taken (by anyone) but the report never records that item, even if other loot was recorded. */
+export function auditLootItemsRecorded(text: string, report: unknown): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const verbs = /\b(?:take|takes|took|taken|pocket|pockets|pocketed|pick(?:s|ed)? up|gather(?:s|ed)?|collect(?:s|ed)?|claim(?:s|ed)?|loot(?:s|ed)?|strip(?:s|ped)?|pull(?:s|ed)?|tuck(?:s|ed)?|stow(?:s|ed)?|slip(?:s|ped)?|keep|keeps|kept|bundle[sd]?|carry|carries|carried|find|finds|found|recover(?:s|ed)?|sling(?:s)?|slung)\b/i;
+  const skip = /\b(?:leave|leaves|left|stays?|stay|remains?|ignore[sd]?|not|never|no|without|still (?:lies|lie|hangs|hang|sits|stands|in the wall))\b/i;
+  const nouns = ["cup", "goblet", "mug", "tankard", "shortsword", "longsword", "greatsword", "scimitar", "rapier", "dagger", "club", "mace", "spear", "axe", "cloak", "boots", "gloves", "clothes", "clothing", "tunic", "belt", "helm", "helmet", "shield", "tally", "ledger", "candle", "lantern", "flask", "mirror", "pendant", "locket", "brooch", "whistle", "dice", "cards", "signet"];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  const pc = r.party_changes && typeof r.party_changes === "object" ? (r.party_changes as Record<string, unknown>) : {};
+  const recorded = JSON.stringify([cc.equipment_changes ?? [], pc.gear ?? [], pc.restore_gear ?? []]).toLowerCase().replace(/[\s_-]+/g, "");
+  const missing = new Set<string>();
+  for (const sentence of prose.split(/(?<=[.!?])\s+/)) {
+    if (!verbs.test(sentence) || skip.test(sentence)) continue;
+    const flat = sentence.toLowerCase();
+    for (const n of nouns) {
+      if (!new RegExp(`\\b${n}s?\\b|\\b${n.replace("shortsword", "short sword").replace("longsword", "long sword")}s?\\b`).test(flat)) continue;
+      if (!recorded.includes(n)) missing.add(n);
+    }
+  }
+  if (missing.size === 0) return [];
+  return [
+    `The narration says these were taken, but none of them is in the report: ${[...missing].join(", ")}. Call report_turn again with the SAME rolls and add every one with character_changes.equipment_changes (the player's pack) or party_changes.gear (a companion's own pack), with the exact quantity the story gave. Group items you narrated as a bundle (cloaks, boots, gloves, clothes) as separate items with quantities. If an item was really left behind, rewrite the narration so it says so.`,
+  ];
+}
+
 /** Flags a turn where the player pays for something and it is handed over, but no item was added to the sheet. */
 export function auditPurchaseRecorded(text: string, report: unknown): string[] {
   const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
