@@ -91,13 +91,13 @@ export interface CampaignNotes {
   /** Hidden total XP value of the foes registered for the fight in progress. Kept by the game; paid out when the fight ends. */
   fightXp?: number;
   /** Armor Class of each foe in the fight in progress (fixed for the whole fight), so the AI has a quick reference. Kept by the game. */
-  fightFoes?: { name: string; ac: number; count: number; xp?: number; down?: number; away?: number; where?: string }[];
+  fightFoes?: { name: string; ac: number; count: number; xp?: number; down?: number; away?: number; where?: string; carries?: string }[];
   /** Weapon mastery effects (Vex, Sap, Slow, Topple) currently on foes, so the AI honors them on the next attack or turn. */
   masteryMarks?: { foe: string; effect: string; by: string; left: number }[];
   /** People and creatures the story has killed, by name, so nobody who died is ever narrated alive again. Kept by the game. */
   deaths?: { name: string; where?: string }[];
   /** Foes of the fight that just ended, kept for a few turns so a search of the bodies is complete and exact. Kept by the game. */
-  fallenFoes?: { name: string; count: number; left: number; where?: string }[];
+  fallenFoes?: { name: string; count: number; left: number; where?: string; carries?: string }[];
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
   recap?: string;
   /** Groups the player runs (guild, farms, army...). Exact numbers are hidden from the player. Kept by the game. */

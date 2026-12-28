@@ -669,8 +669,9 @@ export function applyTurn(
     const count = Math.max(1, Math.min(60, int(f.count) ?? 1));
     const xpEach = Math.max(0, Math.min(25000, int(f.xp) ?? 0));
     const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
-    if (at >= 0) fightFoes[at] = { ...fightFoes[at], name, ac, xp: xpEach || fightFoes[at].xp, count: Math.min(60, fightFoes[at].count + count) };
-    else fightFoes.push({ name, ac, count, xp: xpEach });
+    const carries = text(f.carries, 400);
+    if (at >= 0) fightFoes[at] = { ...fightFoes[at], name, ac, xp: xpEach || fightFoes[at].xp, count: Math.min(60, fightFoes[at].count + count), ...(carries && !fightFoes[at].carries ? { carries } : {}) };
+    else fightFoes.push({ name, ac, count, xp: xpEach, ...(carries ? { carries } : {}) });
   }
   for (const f of list(report.fight_foes_remove).slice(0, 20)) {
     if (!isRecord(f)) continue;
@@ -762,8 +763,8 @@ export function applyTurn(
       // When the AI kept the status ledger, only the foes reported dead leave bodies; otherwise every registered foe does.
       const tracked = fightFoes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
       fallenFoes = tracked
-        ? fightFoes.filter((f) => (f.down ?? 0) > 0).map((f) => ({ name: f.name, count: f.down ?? 0, left: 15, ...(f.where ? { where: f.where } : {}) }))
-        : fightFoes.map((f) => ({ name: f.name, count: f.count, left: 15 }));
+        ? fightFoes.filter((f) => (f.down ?? 0) > 0).map((f) => ({ name: f.name, count: f.down ?? 0, left: 15, ...(f.where ? { where: f.where } : {}), ...(f.carries ? { carries: f.carries } : {}) }))
+        : fightFoes.map((f) => ({ name: f.name, count: f.count, left: 15, ...(f.carries ? { carries: f.carries } : {}) }));
     }
     slainThisFight = tracked_slain(fightFoes);
     fightFoes = [];
