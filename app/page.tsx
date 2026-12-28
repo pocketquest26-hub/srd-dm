@@ -34,18 +34,21 @@ export default function Home() {
             Mix and match monstrous traits to build a hero that is all your own.
           </span>
         </Link>
-        <Link
-          href="/dragon"
-          className="flex min-h-[104px] flex-col gap-1.5 rounded-2xl border border-dashed border-neutral-600 bg-neutral-900 px-5 py-4 hover:border-amber-400"
-        >
-          <span className="flex items-center justify-between gap-2">
-            <span className="text-xl font-bold text-neutral-400">Dragon Character</span>
-            <span className="rounded-full border border-neutral-500 px-2.5 py-0.5 text-[11px] font-bold text-neutral-400">
-              COMING SOON
-            </span>
-          </span>
-          <span className="text-sm leading-snug text-neutral-400">Take to the sky as a dragon character, growing from a hatchling into an ancient dragon.</span>
-        </Link>
+        <div className="relative">
+          <Link
+            href="/dragon"
+            className="flex min-h-[104px] flex-col gap-1.5 rounded-2xl border border-amber-900 bg-stone-900 px-5 py-4 hover:border-amber-400"
+          >
+            <span className="text-xl font-bold text-amber-100">Dragon Character</span>
+            <span className="text-sm leading-snug text-stone-300">Take to the sky as a dragon character, growing from a hatchling into an ancient dragon.</span>
+          </Link>
+          <Link
+            href="/tokens"
+            className="absolute right-4 top-4 rounded-full border border-amber-400 bg-amber-900/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-100 hover:bg-amber-800/60"
+          >
+            $1.99 Subscription
+          </Link>
+        </div>
       </section>
       <AccountPanel />
       <Link href="/support" className="text-sm font-medium text-amber-200 underline">
