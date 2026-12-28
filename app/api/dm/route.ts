@@ -21,8 +21,8 @@ export const runtime = "nodejs";
 export const maxDuration = 150;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
-// Thinking depth for the DM. Low by default (fewer cut-off replies); set DM_EFFORT to medium or high to change it.
-const DM_EFFORT = ["low", "medium", "high"].includes(process.env.DM_EFFORT ?? "") ? (process.env.DM_EFFORT as string) : "low";
+// Thinking depth for the DM. High by default (the original behavior); set DM_EFFORT to low or medium to change it. A cut-off reply is retried at low.
+const DM_EFFORT = ["low", "medium", "high"].includes(process.env.DM_EFFORT ?? "") ? (process.env.DM_EFFORT as string) : "high";
 // A normal turn is one short action; out-of-character questions (starting with OOC:) may be longer.
 const MAX_MESSAGE_LENGTH = 400;
 const MAX_OOC_MESSAGE_LENGTH = 1500;
