@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { CLASSES, type ClassId } from "@/lib/srd-data";
+import type { TokenInfo } from "@/lib/tokens";
 
 interface QuestSummary {
   id: string;
@@ -29,6 +30,8 @@ function heroLine(q: QuestSummary): string {
 export default function ContinueQuest() {
   const [quests, setQuests] = useState<QuestSummary[] | null>(null);
   const [isGuest, setIsGuest] = useState(false);
+  // Does this player have Dragon Access? Unknown (null) counts as open; the game itself still blocks play without it.
+  const [dragonOk, setDragonOk] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState<{ quest: QuestSummary; step: 1 | 2 } | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -72,6 +75,15 @@ export default function ContinueQuest() {
           .limit(50);
         if (cancelled) return;
         setQuests(error ? [] : ((data ?? []) as QuestSummary[]));
+        try {
+          const res = await fetch("/api/tokens", { headers: { Authorization: `Bearer ${sessionData.session.access_token}` } });
+          if (res.ok) {
+            const info = (await res.json()) as TokenInfo;
+            if (!cancelled) setDragonOk(info.dragonActive || info.isOwner || !info.enforced);
+          }
+        } catch {
+          /* leave it open */
+        }
       } catch {
         if (!cancelled) setQuests([]);
       }
@@ -107,8 +119,8 @@ export default function ContinueQuest() {
           {quests.map((q) => (
             <li key={q.id} className="flex items-stretch gap-2">
               <Link
-                href={`/adventure/${q.id}`}
-                className="block flex-1 rounded-lg border border-neutral-700 bg-neutral-900 p-3 hover:border-amber-400"
+                href={q.dragon_color && dragonOk === false ? "/tokens" : `/adventure/${q.id}`}
+                className={`block flex-1 rounded-lg border border-neutral-700 bg-neutral-900 p-3 hover:border-amber-400 ${q.dragon_color && dragonOk === false ? "opacity-50" : ""}`}
               >
                 <div className="flex items-center gap-3">
                   {q.portrait_url && (
@@ -122,6 +134,7 @@ export default function ContinueQuest() {
                   <div>
                     <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
                     {heroLine(q) && <div className="text-xs text-amber-200">{heroLine(q)}</div>}
+                    {q.dragon_color && dragonOk === false && <div className="text-xs font-semibold text-amber-300">Needs Dragon Access. Tap to subscribe.</div>}
                     <div className="text-xs text-neutral-500">
                       Last played {new Date(q.updated_at).toLocaleDateString()}
                     </div>
