@@ -22,6 +22,9 @@ export const maxDuration = 150;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 // Thinking depth for the DM. High by default (the original behavior); set DM_EFFORT to low or medium to change it. A cut-off reply is retried at low.
+// A deep-thinking attempt is stopped and redone at low thinking after this many seconds, or this much thinking text (about 5,000 tokens).
+const DEEP_MAX_SECONDS = 60;
+const DEEP_MAX_THINKING_CHARS = 20000;
 const DM_EFFORT = ["low", "medium", "high"].includes(process.env.DM_EFFORT ?? "") ? (process.env.DM_EFFORT as string) : "high";
 // A normal turn is one short action; out-of-character questions (starting with OOC:) may be longer.
 const MAX_MESSAGE_LENGTH = 400;
@@ -1238,18 +1241,35 @@ export async function POST(request: Request) {
       let partialJsonTail = "";
       let partialTextLen = 0;
       let partialThinkingLen = 0;
-      const stream = client.messages.stream({
-        model: MODEL,
-        max_tokens: 9000,
-        system,
-        messages: withMessageCache(conversation),
-        tools: TOOLS,
-        ...({ output_config: { effort: DM_EFFORT } } as Record<string, unknown>),
-        ...(cutOffs > 0 ? ({ output_config: { effort: "low" } } as Record<string, unknown>) : {}),
-      });
+      // A deep-thinking attempt that runs too long (in time, or in thinking text) is stopped and redone at low thinking, so the player still gets a reply.
+      const deep = cutOffs === 0 && DM_EFFORT !== "low";
+      const stopDeep = new AbortController();
+      let switchedToLow = false;
+      const switchToLow = (why: string) => {
+        if (switchedToLow) return;
+        switchedToLow = true;
+        console.error("DM thinking too long, switching to low thinking:", why);
+        stopDeep.abort();
+      };
+      const deepTimer = deep ? setTimeout(() => switchToLow(`over ${DEEP_MAX_SECONDS}s`), DEEP_MAX_SECONDS * 1000) : null;
+      const stream = client.messages.stream(
+        {
+          model: MODEL,
+          max_tokens: 9000,
+          system,
+          messages: withMessageCache(conversation),
+          tools: TOOLS,
+          ...({ output_config: { effort: DM_EFFORT } } as Record<string, unknown>),
+          ...(cutOffs > 0 ? ({ output_config: { effort: "low" } } as Record<string, unknown>) : {}),
+        },
+        deep ? { signal: stopDeep.signal } : undefined,
+      );
       stream.on("streamEvent", (event: unknown) => {
         const e = event as { type?: string; delta?: { type?: string; thinking?: string } };
-        if (e.type === "content_block_delta" && e.delta?.type === "thinking_delta") partialThinkingLen += e.delta.thinking?.length ?? 0;
+        if (e.type === "content_block_delta" && e.delta?.type === "thinking_delta") {
+          partialThinkingLen += e.delta.thinking?.length ?? 0;
+          if (deep && partialThinkingLen > DEEP_MAX_THINKING_CHARS) switchToLow(`thinking over ${DEEP_MAX_THINKING_CHARS} characters`);
+        }
       });
       stream.on("inputJson", (partial: string, snapshot: unknown) => {
         partialSnapshot = snapshot;
@@ -1258,7 +1278,16 @@ export async function POST(request: Request) {
       stream.on("text", (delta: string) => {
         partialTextLen += delta.length;
       });
-      const response = await stream.finalMessage();
+      let response: Awaited<ReturnType<typeof stream.finalMessage>>;
+      try {
+        response = await stream.finalMessage();
+      } catch (err) {
+        if (!switchedToLow) throw err;
+        cutOffs += 1; // the next attempt runs at low thinking
+        continue;
+      } finally {
+        if (deepTimer) clearTimeout(deepTimer);
+      }
       const usage = {
         input: response.usage.input_tokens ?? 0,
         cacheRead: response.usage.cache_read_input_tokens ?? 0,
