@@ -247,6 +247,32 @@ export function trapPromptLines(line: TrapLine | undefined): string[] {
       held.length > 0
         ? `Holding a catch right now: ${held.join(", ")}. Tell the player exactly this when they check the traps, then report trap_changes.collect (\"player\" if the player checks them, \"members\" if people of their organization do).`
         : "Nothing is caught right now, so if the player checks the traps they are all empty."
-    } A snare or iron trap holds one catch at most; a fish trap can hold up to 4 fish. Do not invent catches.`,
+    } A snare or iron trap holds one catch at most; a fish trap can hold up to 4 fish. Do not invent catches. The game itself puts every catch in the right inventory when you report trap_changes.collect, so NEVER also add the fish or game with add_items (that would give the player each catch twice).`,
   ];
+}
+
+/**
+ * The game adds every trap catch itself (as "<animal> (fresh catch)"). When the Dungeon Master also lists the same catch
+ * as its own item in the same turn ("You gather the eel into your pack"), the player would get it twice. This takes the
+ * Dungeon Master's copy back out: for each animal the game just collected, any plain-named stack of that animal that grew
+ * this turn goes back to the amount it was before the turn.
+ */
+export function dropDuplicateCatches(baseline: PlaySheet, preTraps: PlaySheet, afterTraps: PlaySheet): PlaySheet {
+  const key = (n: string) => n.toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").trim().replace(/s$/, "");
+  const isFresh = (n: string) => /\(fresh catch\)/i.test(n);
+  const collected = new Set<string>();
+  for (const e of afterTraps.equipment) {
+    if (!isFresh(e.name)) continue;
+    const was = preTraps.equipment.find((p) => p.name.toLowerCase() === e.name.toLowerCase())?.quantity ?? 0;
+    if (e.quantity > was) collected.add(key(e.name));
+  }
+  if (collected.size === 0) return afterTraps;
+  const equipment = afterTraps.equipment
+    .map((e) => {
+      if (isFresh(e.name) || !collected.has(key(e.name))) return e;
+      const was = baseline.equipment.find((b) => b.name.toLowerCase() === e.name.toLowerCase())?.quantity ?? 0;
+      return e.quantity > was ? { ...e, quantity: was } : e;
+    })
+    .filter((e) => e.quantity > 0);
+  return { ...afterTraps, equipment };
 }

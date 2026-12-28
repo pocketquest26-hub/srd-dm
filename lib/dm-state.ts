@@ -23,7 +23,7 @@ import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
-import { applyTrapChanges, tickTraps } from "@/lib/traps";
+import { applyTrapChanges, dropDuplicateCatches, tickTraps } from "@/lib/traps";
 import { applyDragon, applyDragonChanges, depositAtLair, enterLair, levelsAbove, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
 import { autoSale } from "@/lib/trade";
@@ -1006,7 +1006,7 @@ export function applyTurn(
       return add > 0 ? { ...c, sheet: { ...c.sheet, xp: Math.min(355000, (c.sheet.xp ?? 0) + add) } } : c;
     });
   }
-  finalSheet = trapResult.sheet;
+  finalSheet = dropDuplicateCatches(campaign.character_sheet, finalSheet, trapResult.sheet);
 
   let dragonCarryBefore: number | undefined;
   if (finalSheet.dragon) {
