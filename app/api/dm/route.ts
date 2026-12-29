@@ -1258,7 +1258,7 @@ export async function POST(request: Request) {
       const stream = client.messages.stream(
         {
           model: MODEL,
-          max_tokens: 9000,
+          max_tokens: 10000,
           system,
           messages: withMessageCache(conversation),
           tools: TOOLS,
