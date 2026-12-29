@@ -130,7 +130,7 @@ export async function fulfillSession(session: Obj): Promise<{ ok: boolean; messa
     if (!Number.isFinite(tokens) || tokens <= 0) return { ok: false, message: "Unknown token pack." };
     const sessionId = text(session, "id");
     // First-ever pack: check before this purchase is written to the ledger.
-    const { count: earlier } = await admin
+    const { count: earlier, error: earlierErr } = await admin
       .from("token_ledger")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
@@ -138,7 +138,8 @@ export async function fulfillSession(session: Obj): Promise<{ ok: boolean; messa
     const { error } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "purchase", p_ref: sessionId });
     if (error) return { ok: false, message: error.message };
     let bonus = 0;
-    if ((earlier ?? 0) === 0) {
+    // If the history cannot be read, give no bonus rather than giving it on every pack.
+    if (!earlierErr && earlier === 0) {
       bonus = Math.floor((tokens * FIRST_PURCHASE_BONUS_PERCENT) / 100);
       if (bonus > 0) {
         const { error: bonusErr } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: bonus, p_reason: "first_purchase_bonus", p_ref: sessionId });
