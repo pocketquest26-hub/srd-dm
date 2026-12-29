@@ -180,6 +180,9 @@ export default function HomeScreen({ speciesList }: { speciesList: string }) {
           <Link href="/support" className="font-medium text-[#f3d9a4] underline">
             Support PocketQuest
           </Link>
+          <Link href="/help" className="font-medium text-[#f3d9a4] underline">
+            Help
+          </Link>
           <Link href="/about" className="text-xs text-[#a99f87] underline">
             About and Legal (SRD 5.2.1 attribution)
           </Link>
