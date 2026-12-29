@@ -2,7 +2,14 @@
 
 import { useState } from "react";
 import { CLASS_ENDGAME, classProgression, featureNote } from "@/lib/class-progression";
+import { classFeatureText } from "@/lib/class-feature-text";
 import { CLASSES, type ClassId } from "@/lib/srd-data";
+
+/** What to show beside a feature name: the full summary when we have one, otherwise the short note. */
+function explain(classId: string, name: string): string | undefined {
+  if (/^(Subclass feature|.* Subclass)$/i.test(name.trim())) return "Your subclass gives you new abilities here. They are listed in the subclass box below.";
+  return classFeatureText(classId, name) ?? featureNote(name);
+}
 
 /**
  * "See the whole journey": an expandable list of what a class gains at every level, 1 to 20, so new players can see where
@@ -54,7 +61,7 @@ export default function ClassJourney({ classId, level }: { classId: ClassId; lev
                       {r.features.map((f, i) => (
                         <li key={`${f}-${i}`} className="text-neutral-300">
                           <span className="font-medium">{f}</span>
-                          {featureNote(f) ? <span className="text-xs text-neutral-400"> - {featureNote(f)}</span> : null}
+                          {explain(classId, f) ? <span className="text-xs text-neutral-400"> - {explain(classId, f)}</span> : null}
                         </li>
                       ))}
                     </ul>

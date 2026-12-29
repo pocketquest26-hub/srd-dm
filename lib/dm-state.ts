@@ -8,26 +8,36 @@
 
 import { clampDifficulty } from "@/lib/encounters";
 import type { Campaign, CampaignNotes, Loadout, NoteEntry, PlaySheet } from "@/lib/campaign";
-import type { EquipmentItem, SpellLevel } from "@/lib/srd-data";
-import { findResource, resourcesFor } from "@/lib/resources";
+import type { ClassId, EquipmentItem, SpellLevel } from "@/lib/srd-data";
+import { applyIntel } from "@/lib/intel";
+import { applyCast, applyQuests, settleIntel } from "@/lib/quests";
+import { addFightToPlace } from "@/lib/world";
+import { findResource, resourcesFor, usedAfterRest } from "@/lib/resources";
 import { getClassLevels, mergePrep } from "@/lib/leveling";
 import { prepChancesAfterRest } from "@/lib/spell-prep";
 import { offerMasterySwap } from "@/lib/weapon-mastery";
-import { buildCompanion, isBackgroundId, isClassId, isSpeciesId, returnGear } from "@/lib/companions";
+import { buildCompanion, isBackgroundId, isClassId, isSpeciesId, returnGear, type CompanionSpec } from "@/lib/companions";
 import { attacksFor, computeArmorClass, hasShield, isKnownWeapon, weaponCategory } from "@/lib/class-gear";
 import { tidyNpcs } from "@/lib/dm-view";
 import { applyBase } from "@/lib/base";
 import { applyDungeon } from "@/lib/dungeon";
 import { applyWorld } from "@/lib/world";
 import { applyDomainChanges, tickDomain } from "@/lib/domain";
-import { applyDragon, applyDragonChanges, merchantVisit } from "@/lib/dragon";
+import { applyTrapChanges, tickTraps } from "@/lib/traps";
+import { applyDragon, applyDragonChanges, depositAtLair, enterLair, levelsAbove, merchantVisit } from "@/lib/dragon";
 import type { Companion } from "@/lib/campaign";
-import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
+import { autoSale } from "@/lib/trade";
+import { advanceClock, emergeRegionalThreat, getClock, resolveThreat, skipDays, sleepSaveDue, THREAT_SIZES, type ThreatSize, type WorldClock } from "@/lib/world-clock";
 
 const MAX_NOTES = 100;
 const MAX_EVENTS = 200;
 const MAX_APPEARANCE_NOTES = 40;
 const MAX_EQUIPMENT = 80;
+
+function tracked_slain(foes: { count: number; down?: number; away?: number }[]): number {
+  const tracked = foes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
+  return foes.reduce((t, f) => t + (tracked ? (f.down ?? 0) : f.count), 0);
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -79,7 +89,21 @@ function stringList(v: unknown, maxLen: number): string[] {
 }
 
 function findItem(items: EquipmentItem[], name: string): number {
-  return items.findIndex((i) => i.name.toLowerCase() === name.toLowerCase());
+  const exact = items.findIndex((i) => i.name.toLowerCase() === name.toLowerCase());
+  if (exact >= 0) return exact;
+  // The Dungeon Master often says "bone token necklace" for "Carved Bone Token": accept one clear partial match
+  // (every word of the shorter name appears in the longer one), never a guess between several items.
+  const words = (n: string) => n.toLowerCase().replace(/\([^)]*\)/g, " ").split(/[^a-z']+/).filter((w) => w.length > 2 && !["the", "and", "with", "your"].includes(w)).map((w) => w.replace(/s$/, ""));
+  const want = words(name);
+  if (want.length === 0) return -1;
+  const scored = items
+    .map((it, i) => {
+      const have = words(it.name);
+      return { i, have, score: have.filter((w) => want.includes(w)).length };
+    })
+    .filter((h) => h.have.length > 0 && h.score >= Math.min(2, want.length, h.have.length))
+    .sort((a, b) => b.score - a.score);
+  return scored.length > 0 && (scored.length === 1 || scored[0].score > scored[1].score) ? scored[0].i : -1;
 }
 
 /** Defines up to three named sets of gear and switches between them in one step. */
@@ -129,7 +153,7 @@ function applyEquipment(items: EquipmentItem[], changes: unknown): EquipmentItem
     const noteText = [slot ? `Slot: ${slot}` : "", notes].filter(Boolean).join(". ");
     const qtyRaw = int(c.quantity);
     const qty = Math.min(99, Math.max(1, qtyRaw ?? 1));
-    const idx = findItem(next, name);
+    const idx = c.action === "add" ? next.findIndex((i) => i.name.toLowerCase() === name.toLowerCase()) : findItem(next, name);
     const w = typeof c.weight_lb === "number" && Number.isFinite(c.weight_lb) ? Math.min(5000, Math.max(0, c.weight_lb)) : null;
     const cap = typeof c.capacity_lb === "number" && Number.isFinite(c.capacity_lb) ? Math.min(5000, Math.max(0, c.capacity_lb)) : null;
     const home = text(c.stored_in, 80);
@@ -193,15 +217,10 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   if (!isRecord(changes)) return next;
 
   // Hit points
+  const wasDown = next.hitPoints.current === 0;
   const hp = int(changes.hit_point_change);
   if (hp !== null) {
     next.hitPoints.current = Math.min(next.hitPoints.max, Math.max(0, next.hitPoints.current + hp));
-  }
-
-  // Exhaustion (other causes; the sleep save is handled in applyTurn)
-  const exh = int(changes.exhaustion_change);
-  if (exh !== null && exh !== 0) {
-    next.exhaustionLevel = Math.max(0, Math.min(6, (next.exhaustionLevel ?? 0) + Math.max(-2, Math.min(2, exh))));
   }
 
   // Experience points (the player levels up themselves with the Level Up button)
@@ -210,7 +229,9 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     if (next.dragon) {
       // A dragon's XP counts inside its age; its level and perks are recomputed at the end of the turn.
       const gain = Math.min(xp, 10000);
-      next.dragon = { ...next.dragon, xpInAge: next.dragon.xpInAge + gain };
+      // A hatchling made before the new level costs keeps the levels it already earned: freeze them, then new costs apply.
+      const legacy = next.dragon.age === 0 && next.dragon.hatchLegacy === undefined ? levelsAbove(0, next.dragon.xpInAge) : next.dragon.hatchLegacy;
+      next.dragon = { ...next.dragon, ...(legacy !== undefined ? { hatchLegacy: legacy } : {}), xpInAge: next.dragon.xpInAge + gain };
       next.xp = (next.xp ?? 0) + gain;
     } else {
       next.xp = Math.min(355000, (next.xp ?? 0) + Math.min(xp, 10000));
@@ -223,6 +244,11 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   let conditions = next.conditions.filter((c) => !removed.includes(c.toLowerCase()));
   for (const c of added) {
     if (!conditions.some((x) => x.toLowerCase() === c.toLowerCase())) conditions.push(c);
+  }
+  // A character who was at 0 hit points and is up again (healed, or woke after being stabilized) is no longer Unconscious.
+  if (wasDown && next.hitPoints.current > 0 && !added.some((c) => /^unconscious$/i.test(c.trim()))) {
+    conditions = conditions.filter((c) => !/^unconscious$/i.test(c.trim()));
+    next.deathSaves = { successes: 0, failures: 0 };
   }
   conditions = conditions.slice(0, 20);
   next.conditions = conditions;
@@ -258,6 +284,8 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
   // Class resources spent (or given back), such as Focus Points
   for (const u of list(changes.resources_used)) {
     if (!isRecord(u)) continue;
+    const who = text(u.character, 60).toLowerCase();
+    if (who && who !== next.name.toLowerCase()) continue; // a companion's: handled with the party
     const res = findResource(next, text(u.name, 60));
     const count = int(u.count);
     if (!res || count === null) continue;
@@ -298,14 +326,17 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
     if (next.spellPrep.length === 0) delete next.spellPrep;
 
     // After a Long Rest the player may change one Weapon Mastery choice
-    if (long) offerMasterySwap(next);
+    if (long) {
+      offerMasterySwap(next);
+      next.partyMasterySwap = true;
+    }
 
     if (long) {
       // Human Resourceful: Heroic Inspiration after every Long Rest
       if (next.speciesId === "human" || (next.hybridTraits ?? []).includes("resourceful")) next.heroicInspiration = true;
-      if ((next.exhaustionLevel ?? 0) > 0) next.exhaustionLevel = (next.exhaustionLevel ?? 0) - 1;
       next.hitPoints.current = next.hitPoints.max;
       next.hitPoints.temporary = 0;
+      next.conditions = (next.conditions ?? []).filter((c) => !/^unconscious$/i.test(c.trim()));
       // Regain up to half of your total Hit Dice (at least one).
       const totalDice = next.hitDice.reduce((sum, p) => sum + p.total, 0);
       let regain = Math.max(1, Math.floor(totalDice / 2));
@@ -319,7 +350,11 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
 
   // Appearance changes are kept as a running list on the sheet
   const notes = [...(next.appearanceNotes ?? [])];
+  // The look only changes for armor and clothing, for looks the player describes, and for a dragon's age-up. Injuries and
+  // other passing states (wounds, blood, soot, bruises, smoke, tears) never belong here, whatever the AI sends.
+  const PASSING_STATE = /\b(wound\w*|bleed\w*|blood\w*|split|gash\w*|bruis\w*|burn\w*|smok\w*|scorch\w*|singe\w*|soot\w*|dent\w*|batter\w*|injur\w*|limp\w*|swollen|cracked|dirty|muddy|soaked|wet|sweaty|exhaust\w*|battle[- ]worn|from a (?:mace|blow|club|sword|arrow|bolt|spear|fist))\b/i;
   for (const n of stringList(changes.appearance_changes, 200)) {
+    if (PASSING_STATE.test(n)) continue;
     if (!notes.some((x) => x.toLowerCase() === n.toLowerCase())) notes.push(n);
   }
   if (notes.length > 0) next.appearanceNotes = notes.slice(-MAX_APPEARANCE_NOTES);
@@ -341,7 +376,9 @@ function refitCompanion(sheet: PlaySheet, oldEquipment: EquipmentItem[]): PlaySh
   for (const item of sheet.equipment) {
     if (!item.equipped || !isKnownWeapon(item.name)) continue;
     const cat = weaponCategory(item.name);
-    const proficient = (cat !== null && profs.includes(cat)) || profs.includes(item.name.toLowerCase());
+    // A class trained only in "martial weapons with the Finesse or Light property" is not trained in a heavy or two-handed one.
+    const limitedMartial = cat === "martial" && profs.includes("martial weapons with") && !/(finesse|light)/i.test(item.notes ?? "finesse");
+    const proficient = !limitedMartial && ((cat !== null && profs.includes(cat)) || profs.includes(item.name.toLowerCase()));
     weaponLines.push(
       ...attacksFor([item], sheet.abilities.str.modifier, dex, proficient ? sheet.proficiencyBonus : 0).map((a) => ({
         ...a,
@@ -357,7 +394,45 @@ function refitCompanion(sheet: PlaySheet, oldEquipment: EquipmentItem[]): PlaySh
   };
 }
 
-const MAX_PARTY = 4;
+/**
+ * Rebuilds a companion as another class at the same level: new class features, skills, hit points and scores,
+ * while name, looks, story, experience, gear (kept as it is, with armor class and attacks re-worked), coins and conditions stay.
+ */
+export function reclassCompanion(c: Companion, classId: ClassId): Companion | null {
+  const old = c.sheet;
+  if (!isSpeciesId(old.speciesId)) return null;
+  const spec: CompanionSpec = {
+    name: old.name,
+    classId,
+    speciesId: old.speciesId,
+    backgroundId: isBackgroundId(old.backgroundId) ? old.backgroundId : undefined,
+    gender: old.gender === "Female" ? "Female" : "Male",
+    level: old.level,
+    alignment: old.alignment,
+    backstory: (old as { backstoryAndPersonality?: string }).backstoryAndPersonality ?? "",
+    appearance: (old as { appearance?: string }).appearance ?? "",
+    temperament: c.temperament,
+  };
+  const fresh = buildCompanion(spec, c.id);
+  if (!fresh) return null;
+  const hpMax = fresh.sheet.hitPoints.max;
+  const ratio = old.hitPoints.max > 0 ? old.hitPoints.current / old.hitPoints.max : 1;
+  let sheet: PlaySheet = {
+    ...fresh.sheet,
+    equipment: old.equipment,
+    coins: old.coins,
+    conditions: old.conditions,
+    xp: Math.max(old.xp, fresh.sheet.xp),
+    hitPoints: { max: hpMax, current: Math.max(old.hitPoints.current === 0 ? 0 : 1, Math.min(hpMax, Math.round(hpMax * ratio))), temporary: old.hitPoints.temporary },
+    ...(old.appearanceNotes ? { appearanceNotes: old.appearanceNotes } : {}),
+    heroicInspiration: old.heroicInspiration,
+  };
+  sheet = refitCompanion(sheet, fresh.sheet.equipment);
+  return { ...c, sheet };
+}
+
+/** Companions allowed in the party at once: the player plus this many is the most (a party of 4). */
+const MAX_PARTY = 3;
 
 /** Recruits and dismisses party members from the AI's report. Sheets are built by the game, never by the AI. */
 function applyParty(
@@ -365,11 +440,13 @@ function applyParty(
   change: unknown,
   playerLevel: number,
   makeId: () => string,
-): { companions: Companion[]; notices: string[]; gearNotes: { title: string; details: string }[] } {
+  maxParty: number = MAX_PARTY,
+): { companions: Companion[]; notices: string[]; gearNotes: { title: string; details: string }[]; choices: { companionId: string; name: string; options: string[] }[] } {
   let companions = existing.map((c) => ({ ...c }));
+  const choices: { companionId: string; name: string; options: string[] }[] = [];
   const notices: string[] = [];
   const gearNotes: { title: string; details: string }[] = [];
-  if (!isRecord(change)) return { companions, notices, gearNotes };
+  if (!isRecord(change)) return { companions, notices, gearNotes, choices };
 
   for (const raw of list(change.dismiss).slice(0, 8)) {
     const name = text(raw, 60).toLowerCase();
@@ -394,6 +471,29 @@ function applyParty(
     });
   }
 
+  // Hit points: damage and healing the AI reports for party allies (the player's own HP uses hit_point_change).
+  for (const raw of list(change.hp).slice(0, 12)) {
+    if (!isRecord(raw)) continue;
+    const who = text(raw.companion, 60).toLowerCase();
+    const delta = int(raw.change);
+    if (!who || delta === null || delta === 0) continue;
+    const amount = Math.max(-500, Math.min(500, delta));
+    companions = companions.map((c) => {
+      if (c.sheet.name.toLowerCase() !== who) return c;
+      const hp = { ...c.sheet.hitPoints };
+      if (amount < 0) {
+        const soak = Math.min(hp.temporary, -amount);
+        hp.temporary -= soak;
+        hp.current = Math.max(0, hp.current - (-amount - soak));
+      } else {
+        hp.current = Math.min(hp.max, hp.current + amount);
+      }
+      const wasDown = c.sheet.hitPoints.current === 0;
+      const conditions = wasDown && hp.current > 0 ? (c.sheet.conditions ?? []).filter((x) => !/^unconscious$/i.test(x.trim())) : c.sheet.conditions;
+      return { ...c, sheet: { ...c.sheet, hitPoints: hp, ...(conditions ? { conditions } : {}) } };
+    });
+  }
+
   // Gear the player has recovered goes back to its owner.
   for (const raw of list(change.restore_gear).slice(0, 4)) {
     const name = text(raw, 60).toLowerCase();
@@ -411,18 +511,23 @@ function applyParty(
     if (!name) continue;
     const known = companions.find((c) => c.sheet.name.toLowerCase() === name.toLowerCase());
     if (known) {
+      if (!known.inParty && companions.filter((c) => c.inParty).length >= maxParty) {
+        notices.push(`${name} could not rejoin: the party is full (you plus ${maxParty} companions is the most).`);
+        continue;
+      }
       known.inParty = true;
       continue;
     }
-    if (companions.filter((c) => c.inParty).length >= MAX_PARTY) {
-      notices.push(`${name} could not join: the party is full (you plus ${MAX_PARTY} companions is the most).`);
+    if (companions.filter((c) => c.inParty).length >= maxParty) {
+      notices.push(`${name} could not join: the party is full (you plus ${maxParty} companions is the most).`);
       continue;
     }
     if (!isClassId(raw.class) || !isSpeciesId(raw.species)) {
       notices.push(`${name} could not join: unknown class or species.`);
       continue;
     }
-    const level = Math.max(1, Math.min(playerLevel, int(raw.level) ?? playerLevel));
+    // Companions join at level 1 unless the story says otherwise (a veteran or tavern/quest hire); never above level 5.
+    const level = Math.max(1, Math.min(5, int(raw.level) ?? 1));
     const built = buildCompanion(
       {
         name,
@@ -460,6 +565,9 @@ function applyParty(
       }
     }
     companions.push(built);
+    // The story named two classes that fit this recruit: the player may choose between them.
+    const options = [...new Set([raw.class as string, ...stringList(raw.class_choices, 4).map((x) => x.toLowerCase())])].filter(isClassId).slice(0, 2);
+    if (options.length === 2) choices.push({ companionId: built.id, name: built.sheet.name, options });
     if (built.heldGear) {
       const kit = built.heldGear.equipment.map((e) => e.name).slice(0, 12).join(", ");
       gearNotes.push({
@@ -468,7 +576,7 @@ function applyParty(
       });
     }
   }
-  return { companions: companions.slice(-12), notices, gearNotes };
+  return { companions: companions.slice(-12), notices, gearNotes, choices };
 }
 
 export interface TurnResult {
@@ -529,6 +637,7 @@ export function applyTurn(
   campaign: Campaign,
   report: unknown,
   rand: (maxExclusive: number) => number,
+  playerText = "",
 ): TurnResult | null {
   if (!isRecord(report)) return null;
 
@@ -549,6 +658,54 @@ export function applyTurn(
   };
   let fightXp = Math.max(0, campaign.notes.fightXp ?? 0) + foeXp(report.fight_foes) - foeXp(report.fight_foes_remove);
   fightXp = Math.max(0, Math.min(500000, fightXp));
+  // Armor Class list of the foes in this fight (a quick reference the game shows the AI every turn).
+  let fightFoes = (campaign.notes.fightFoes ?? []).map((f) => ({ ...f }));
+  for (const f of list(report.fight_foes).slice(0, 20)) {
+    if (!isRecord(f)) continue;
+    const name = text(f.name, 60);
+    const acRaw = int(f.ac);
+    const ac = acRaw !== null && acRaw >= 1 && acRaw <= 40 ? acRaw : 0; // 0 = not reported
+    if (!name) continue;
+    const count = Math.max(1, Math.min(60, int(f.count) ?? 1));
+    const xpEach = Math.max(0, Math.min(25000, int(f.xp) ?? 0));
+    const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
+    const carries = text(f.carries, 400);
+    if (at >= 0) fightFoes[at] = { ...fightFoes[at], name, ac, xp: xpEach || fightFoes[at].xp, count: Math.min(60, fightFoes[at].count + count), ...(carries && !fightFoes[at].carries ? { carries } : {}) };
+    else fightFoes.push({ name, ac, count, xp: xpEach, ...(carries ? { carries } : {}) });
+  }
+  for (const f of list(report.fight_foes_remove).slice(0, 20)) {
+    if (!isRecord(f)) continue;
+    const name = text(f.name, 60).toLowerCase();
+    fightFoes = fightFoes.filter((x) => x.name.toLowerCase() !== name);
+  }
+  // Foe status ledger: which registered foes are dead (and where they fell), fled or captured.
+  for (const st of list(report.fight_foe_status).slice(0, 30)) {
+    if (!isRecord(st)) continue;
+    const name = text(st.name, 60).toLowerCase();
+    const status = text(st.status, 12).toLowerCase();
+    if (!name || !["dead", "fled", "captured"].includes(status)) continue;
+    const at = fightFoes.findIndex((x) => x.name.toLowerCase() === name) >= 0
+      ? fightFoes.findIndex((x) => x.name.toLowerCase() === name)
+      : fightFoes.findIndex((x) => x.name.toLowerCase().includes(name) || name.includes(x.name.toLowerCase()));
+    if (at < 0) continue;
+    const f = fightFoes[at];
+    const n = Math.max(1, Math.min(60, int(st.count) ?? 1));
+    const where = text(st.where, 60);
+    if (status === "dead") {
+      f.down = Math.min(f.count - (f.away ?? 0), (f.down ?? 0) + n);
+      if (where) f.where = where; // a body never moves once it has fallen
+    } else {
+      f.away = Math.min(f.count - (f.down ?? 0), (f.away ?? 0) + n);
+    }
+  }
+  if (report.fight_resolved === true) {
+    // When the AI kept the foe status ledger, the party is paid for each foe reported dead, fled or captured, and for no
+    // foe that never really took part. Without a ledger, the old running total is paid.
+    const tracked = fightFoes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
+    if (tracked && fightFoes.every((f) => (f.xp ?? 0) > 0 || f.count === 0)) {
+      fightXp = fightFoes.reduce((sum, f) => sum + (f.xp ?? 0) * ((f.down ?? 0) + (f.away ?? 0)), 0);
+    }
+  }
   if (report.fight_resolved === true && fightXp > 0) {
     const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
     const share = Math.floor(fightXp / partySize);
@@ -561,6 +718,59 @@ export function applyTurn(
   } else if (report.fight_resolved === true) {
     fightXp = 0;
   }
+
+  // Quests and side quests: the AI reports them, the game keeps the list and pays each experience award once. The award is
+  // per person, not split: the player earns the full amount and so does every companion in the party (fights are the only
+  // XP that is divided among the party).
+  const questResult = applyQuests(campaign.notes.quests, report.quest_updates, campaign.character_sheet.level);
+  if (questResult.awards.length > 0) {
+    const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
+    const share = questResult.awards.reduce((t, a) => t + a.xp, 0);
+    if (share > 0) {
+      const cc1 = isRecord(report.character_changes) ? report.character_changes : {};
+      report.character_changes = { ...cc1, xp_gained: (int(cc1.xp_gained) ?? 0) + share };
+      narration = `${narration}\n\n${questResult.awards.map((a) => `Quest progress: ${a.text}.`).join(" ")} ${partySize > 1 ? "Each of you earns" : "You earn"} ${share.toLocaleString("en-US")} experience.`.slice(0, 6200);
+    }
+  }
+
+  // Weapon mastery effects on foes. Used or expired ones go first, then the new ones are added. They last until the
+  // attacker's next turn is over, which is one report from now.
+  const MASTERY = ["vex", "sap", "slow", "topple"];
+  let masteryMarks = (campaign.notes.masteryMarks ?? []).map((m) => ({ ...m }));
+  for (const u of list(report.mastery_used).slice(0, 20)) {
+    if (!isRecord(u)) continue;
+    const foe = text(u.foe, 60).toLowerCase();
+    const effect = text(u.effect, 12).toLowerCase();
+    masteryMarks = masteryMarks.filter((m) => !(m.foe.toLowerCase() === foe && m.effect === effect));
+  }
+  masteryMarks = masteryMarks.map((m) => ({ ...m, left: m.left - 1 })).filter((m) => m.left > 0);
+  for (const m of list(report.mastery_marks).slice(0, 20)) {
+    if (!isRecord(m)) continue;
+    const foe = text(m.foe, 60);
+    const effect = text(m.effect, 12).toLowerCase();
+    const by = text(m.by, 40);
+    if (!foe || !MASTERY.includes(effect)) continue;
+    masteryMarks = masteryMarks.filter((x) => !(x.foe.toLowerCase() === foe.toLowerCase() && x.effect === effect && x.by.toLowerCase() === by.toLowerCase()));
+    masteryMarks.push({ foe, effect, by, left: 1 });
+  }
+  if (report.fight_resolved === true) masteryMarks = [];
+  masteryMarks = masteryMarks.slice(-20);
+  let slainThisFight = 0;
+  // The foes of a fight that just ended stay in the notes for a few turns, so the bodies can be searched completely.
+  let fallenFoes = (campaign.notes.fallenFoes ?? []).map((f) => ({ ...f, left: f.left - 1 })).filter((f) => f.left > 0);
+  if (report.fight_resolved === true) {
+    if (fightFoes.length > 0) {
+      // When the AI kept the status ledger, only the foes reported dead leave bodies; otherwise every registered foe does.
+      const tracked = fightFoes.some((f) => (f.down ?? 0) > 0 || (f.away ?? 0) > 0);
+      fallenFoes = tracked
+        ? fightFoes.filter((f) => (f.down ?? 0) > 0).map((f) => ({ name: f.name, count: f.down ?? 0, left: 15, ...(f.where ? { where: f.where } : {}), ...(f.carries ? { carries: f.carries } : {}) }))
+        : fightFoes.map((f) => ({ name: f.name, count: f.count, left: 15, ...(f.carries ? { carries: f.carries } : {}) }));
+    }
+    slainThisFight = tracked_slain(fightFoes);
+    fightFoes = [];
+  }
+  fightFoes = fightFoes.slice(-20);
+  fallenFoes = fallenFoes.slice(-20);
 
   const currentScene = text(report.current_scene, 120) || campaign.current_scene;
   // World clock: a pending new development was told to the AI this turn, so clear it first.
@@ -582,6 +792,17 @@ export function applyTurn(
   clock = { ...clock, carryMinutes: carried % 240 };
   const periods = (int(report.time_passed_periods) ?? 0) + periodsFromMinutes;
   if (periods > 0) clock = advanceClock(clock, periods, rand);
+  // Brumation: the DM reports only the days slept. The game moves the calendar by those days itself (the usual time
+  // fields are capped at a month), so the in-game day and the dragon's age both keep up, however long the sleep.
+  const brumDays = isRecord(report.dragon_changes) ? Math.max(0, Math.min(40000, int(report.dragon_changes.brumated_days) ?? 0)) : 0;
+  const reportedMinutes = minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240;
+  const brumExtraMinutes = Math.max(0, brumDays * 1440 - reportedMinutes);
+  if (brumExtraMinutes > 0) {
+    const total = (clock.carryMinutes ?? 0) + brumExtraMinutes;
+    const rest = total % 1440;
+    clock = skipDays({ ...clock, carryMinutes: rest % 240 }, Math.floor(total / 1440));
+    if (Math.floor(rest / 240) > 0) clock = advanceClock(clock, Math.floor(rest / 240), rand);
+  }
 
   // Sleep deprivation: time awake adds up; a long rest (or a brumation) resets it. A due save is resolved here.
   const isDragon = !!campaign.character_sheet.dragon;
@@ -604,7 +825,23 @@ export function applyTurn(
   };
   const groups = upsertNotes(campaign.notes.groups ?? [], report.group_updates);
   if (groups.length > 0) notes.groups = groups.slice(-MAX_NOTES);
+  if (campaign.notes.maxCompanions) notes.maxCompanions = campaign.notes.maxCompanions;
   if (fightXp > 0) notes.fightXp = fightXp;
+  if (masteryMarks.length > 0) notes.masteryMarks = masteryMarks;
+  else delete notes.masteryMarks;
+  if (fightFoes.length > 0) notes.fightFoes = fightFoes;
+  if (fallenFoes.length > 0) notes.fallenFoes = fallenFoes;
+  else delete notes.fallenFoes;
+  // The death ledger: everyone the story has killed stays dead, whatever the recap or the narration later says.
+  const deaths = (campaign.notes.deaths ?? []).map((d) => ({ ...d }));
+  for (const dd of list(report.deaths).slice(0, 20)) {
+    if (!isRecord(dd)) continue;
+    const name = text(dd.name, 80);
+    if (!name || deaths.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue;
+    const where = text(dd.where, 60);
+    deaths.push({ name, ...(where ? { where } : {}) });
+  }
+  if (deaths.length > 0) notes.deaths = deaths.slice(-80);
   // The AI's private memory of the story so far (keeps the old one when it sends none).
   const diff = clampDifficulty(campaign.notes.difficulty);
   const nextDiff = report.difficulty_change === "increase" ? diff + 1 : report.difficulty_change === "decrease" ? diff - 1 : diff;
@@ -620,8 +857,15 @@ export function applyTurn(
     report.party_changes,
     campaign.character_sheet.level,
     () => Math.random().toString(36).slice(2, 10),
+    campaign.notes.maxCompanions ?? MAX_PARTY,
   );
   if (party.companions.length > 0) notes.companions = party.companions;
+  {
+    const pending = [...(campaign.notes.classChoice ?? []), ...party.choices]
+      .filter((x) => party.companions.some((c) => c.id === x.companionId && c.inParty))
+      .slice(-4);
+    if (pending.length > 0) notes.classChoice = pending;
+  }
   if (party.gearNotes.length > 0) notes.items = [...notes.items, ...party.gearNotes].slice(-MAX_NOTES);
 
   // Key NPCs: drop people who removed themselves from the story, nameless extras, and anyone now in the party.
@@ -642,7 +886,30 @@ export function applyTurn(
   }
   notes.npcs = npcs.slice(-MAX_NOTES);
   const changedSheet = applyCharacterChanges(campaign.character_sheet, report.character_changes);
-  if (sleepResult === "failed") changedSheet.exhaustionLevel = Math.min(6, (changedSheet.exhaustionLevel ?? 0) + 1);
+  if (campaign.notes.mounts) notes.mounts = campaign.notes.mounts;
+  // Companions' limited-use resources (such as Mara's tormented souls): spent as the story reports, restored on rests.
+  if (notes.companions && notes.companions.length > 0) {
+    const cc = isRecord(report.character_changes) ? report.character_changes : {};
+    const spent = list(cc.resources_used).filter(isRecord);
+    const rest = cc.rest_taken === "short" || cc.rest_taken === "long" ? (cc.rest_taken as "short" | "long") : null;
+    if (rest || spent.length > 0) {
+      notes.companions = notes.companions.map((c) => {
+        if (!c.inParty) return c;
+        let sheet = c.sheet;
+        if (rest) sheet = { ...sheet, resourceUsed: usedAfterRest(sheet, rest) };
+        if (rest === "long") sheet = { ...sheet, hitPoints: { ...sheet.hitPoints, current: sheet.hitPoints.max, temporary: 0 } };
+        for (const u of spent) {
+          if (text(u.character, 60).toLowerCase() !== sheet.name.toLowerCase()) continue;
+          const res = findResource(sheet, text(u.name, 60));
+          const count = int(u.count);
+          if (!res || count === null) continue;
+          const used = Math.min(res.max, Math.max(0, res.used + Math.max(-20, Math.min(20, count))));
+          sheet = { ...sheet, resourceUsed: { ...(sheet.resourceUsed ?? {}), [res.id]: used } };
+        }
+        return sheet === c.sheet ? c : { ...c, sheet };
+      });
+    }
+  }
 
   // Home or base: storage moves between the character and the base, and the game rolls for thieves.
   const baseResult = applyBase(
@@ -654,6 +921,39 @@ export function applyTurn(
     rand,
   );
   if (baseResult.base) notes.base = baseResult.base;
+  // Companions' stacks marked for the camp go in too while the party is at the base.
+  if (baseResult.atBase && notes.base && !campaign.character_sheet.dragon && party.companions.some((c) => c.sheet.equipment.some((e) => e.forStore))) {
+    const base = notes.base;
+    notes.companions = (notes.companions ?? party.companions).map((c) => {
+      if (!c.sheet.equipment.some((e) => e.forStore)) return c;
+      const keep: typeof c.sheet.equipment = [];
+      for (const e of c.sheet.equipment) {
+        if (!e.forStore) {
+          keep.push(e);
+          continue;
+        }
+        const at = base.items.findIndex((i) => i.name.toLowerCase() === e.name.toLowerCase());
+        if (at >= 0) base.items[at] = { ...base.items[at], quantity: base.items[at].quantity + e.quantity };
+        else if (base.items.length < 200) base.items.push({ ...e, forStore: false, equipped: false, storedIn: undefined });
+        else keep.push(e);
+      }
+      return { ...c, sheet: { ...c.sheet, equipment: keep } };
+    });
+  }
+  // Where the party can sell: set by the Dungeon Master, used by the sell window.
+  {
+    const t = report.trading;
+    const prev = campaign.notes.trade;
+    if (isRecord(t) && t.here === true) {
+      const merchant = text(t.merchant, 60) || prev?.merchant || "a buyer";
+      const place = text(t.place, 60) || prev?.place || "";
+      const rapport = Math.max(-2, Math.min(4, int(t.rapport) ?? prev?.rapport ?? 0));
+      const same = prev && prev.merchant === merchant && prev.place === place;
+      notes.trade = { id: same ? prev.id : (prev?.id ?? 0) + 1, merchant, place, rapport };
+    } else if (prev && !(isRecord(t) && t.here === false)) {
+      notes.trade = prev;
+    }
+  }
 
   // Dungeon blueprint: kept between turns, updated as the party moves through it.
   const dungeon = applyDungeon(campaign.notes.dungeon, report.dungeon_changes);
@@ -661,7 +961,20 @@ export function applyTurn(
 
   // Regional map and the player's properties.
   const world = applyWorld(campaign.notes.world, report.world_changes);
-  if (world) notes.world = world;
+  if (world) {
+    notes.world = world;
+    if (report.fight_resolved === true) {
+      const named = list(report.deaths).filter(isRecord).map((d) => text(d.name, 60)).filter(Boolean);
+      addFightToPlace(world, slainThisFight, named.slice(0, 6));
+    }
+  }
+  // What the party has been told: leads are kept, never doubled, and updated when more is learned.
+  const intel = settleIntel(applyIntel(campaign.notes.intel, report.intel_updates), questResult.settle) ?? [];
+  if (intel.length > 0) notes.intel = intel;
+  if (questResult.quests.length > 0) notes.quests = questResult.quests;
+  notes.reviewDay = Math.max(campaign.notes.reviewDay ?? 0, getClock(campaign.notes).day);
+  const cast = applyCast(campaign.notes.cast, report.cast_updates, (notes.deaths ?? []).map((d) => d.name));
+  if (cast.length > 0) notes.cast = cast;
 
   // Groups the player runs: the game does their weekly math, then applies the AI's orders and any gold collected.
   const ticked = tickDomain(campaign.notes.domain, clock, rand);
@@ -672,13 +985,37 @@ export function applyTurn(
     finalSheet = { ...finalSheet, coins: { ...finalSheet.coins, gp: finalSheet.coins.gp + domainResult.collectedGp } };
   }
 
+  // Set traps: the game rolls the catches, then applies the AI's orders (set, pick up, collect).
+  const trapResult = applyTrapChanges(tickTraps(campaign.notes.traps, clock, rand), report.trap_changes, finalSheet, clock, campaign.character_sheet);
+  if (trapResult.line) notes.traps = trapResult.line;
+
+  // Companions share the party's experience: whatever the player earned this turn (a fight, a quest, a task) each companion
+  // who was already in the party earns too, and a deed done by a companion alone is paid through party_changes.xp.
+  if (notes.companions && notes.companions.length > 0) {
+    const gained = Math.max(0, (int(finalSheet.xp) ?? 0) - (int(campaign.character_sheet.xp) ?? 0));
+    const before = new Set((campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.id));
+    const deeds = isRecord(report.party_changes) && Array.isArray(report.party_changes.xp) ? report.party_changes.xp : [];
+    notes.companions = notes.companions.map((c) => {
+      if (!c.inParty || !before.has(c.id)) return c;
+      let extra = 0;
+      for (const d of deeds.slice(0, 8)) {
+        if (isRecord(d) && typeof d.name === "string" && d.name.trim().toLowerCase() === c.sheet.name.toLowerCase()) {
+          extra += Math.max(0, Math.min(500, int(d.xp) ?? 0));
+        }
+      }
+      const add = gained + extra;
+      return add > 0 ? { ...c, sheet: { ...c.sheet, xp: Math.min(355000, (c.sheet.xp ?? 0) + add) } } : c;
+    });
+  }
+  finalSheet = trapResult.sheet;
+
   let dragonCarryBefore: number | undefined;
   if (finalSheet.dragon) {
     // The dragon's hoard ledger and brumation, then every number rebuilt from age, perks and hoard.
     // Every day of story time counts toward growing older, adventuring or brumating.
     if (finalSheet.dragon) {
       dragonCarryBefore = finalSheet.dragon.ageCarryMinutes ?? 0;
-      const carry = (finalSheet.dragon.ageCarryMinutes ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240;
+      const carry = (finalSheet.dragon.ageCarryMinutes ?? 0) + minutes + Math.max(0, int(report.time_passed_periods) ?? 0) * 240 + brumExtraMinutes;
       finalSheet = {
         ...finalSheet,
         dragon: {
@@ -691,7 +1028,38 @@ export function applyTurn(
     // What the game told the Dungeon Master last turn has been seen: clear it before this turn's changes.
     const dr0 = finalSheet.dragon;
     if (dr0 && dr0.pendingHoard) finalSheet = { ...finalSheet, dragon: { ...dr0, pendingHoard: undefined } };
-    finalSheet = applyDragon(applyDragonChanges(finalSheet, report.dragon_changes));
+    finalSheet = depositAtLair(applyDragon(applyDragonChanges(finalSheet, report.dragon_changes)), report.dragon_changes);
+    // Gear the player marked for the hoard on a companion's sheet goes in too, whenever the dragon is at its lair.
+    if (finalSheet.dragon?.atLair && notes.companions) {
+      const owners = notes.companions.filter((c) => c.sheet.equipment.some((e) => e.forHoard || e.forStore));
+      if (owners.length > 0) {
+        const marked = owners.flatMap((c) => c.sheet.equipment.filter((e) => e.forHoard || e.forStore));
+        const moved = enterLair({ ...finalSheet, equipment: marked });
+        const before = finalSheet.dragon;
+        const after = moved.sheet.dragon;
+        if (after) {
+          finalSheet = {
+            ...finalSheet,
+            dragon: {
+              ...after,
+              pendingHoard: [before?.pendingHoard, after.pendingHoard].filter(Boolean).join(" ") || undefined,
+              hoardNarration: [before?.hoardNarration, moved.line].filter(Boolean).join(" ") || undefined,
+            },
+          };
+          notes.companions = notes.companions.map((c) => {
+            if (!c.sheet.equipment.some((e) => e.forHoard || e.forStore)) return c;
+            const equipment = c.sheet.equipment.flatMap((e) =>
+              !e.forHoard && !e.forStore
+                ? [e]
+                : e.markQty && e.markQty > 0 && e.markQty < e.quantity
+                  ? [{ ...e, quantity: e.quantity - e.markQty, forHoard: false, markQty: undefined }]
+                  : [],
+            );
+            return { ...c, sheet: refitCompanion({ ...c.sheet, equipment }, c.sheet.equipment) };
+          });
+        }
+      }
+    }
     const dr1 = finalSheet.dragon;
     if (dr1 && dr1.hoardNarration) {
       narration = `${narration}\n\n${dr1.hoardNarration}`.slice(0, 6200);
@@ -703,6 +1071,20 @@ export function applyTurn(
     if (visit.line) {
       finalSheet = visit.sheet;
       narration = `${narration}\n\n${visit.line}`.slice(0, 6200);
+    }
+  }
+
+  // There is no sell button: the marked goods sell when the player says so, or when a buyer opens (entering a town).
+  if (notes.trade && !/^\s*ooc\s*:/i.test(playerText)) {
+    const opened = notes.trade.id !== campaign.notes.trade?.id;
+    const asked = /\b(sell|sells|selling|sold|haggle|haggling|barter|bargain|unload|peddle)\b/i.test(playerText);
+    if (opened || asked) {
+      const sale = autoSale(finalSheet, notes.companions ?? [], notes.trade, /\b(haggle|haggling|barter|bargain)\b/i.test(playerText), rand);
+      if (sale) {
+        finalSheet = sale.sheet;
+        notes.companions = sale.companions as typeof notes.companions;
+        narration = `${narration}\n\n${sale.line}`.slice(0, 6300);
+      }
     }
   }
 

@@ -4,21 +4,28 @@ import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LOW_TOKENS, PLACEHOLDER_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { categoryOf } from "@/lib/item-info";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { stripCostLine } from "@/lib/cost";
 import LevelUpModal from "@/components/LevelUpModal";
 import DragonGrowthModal from "@/components/DragonGrowthModal";
 import HybridTraitModal from "@/components/HybridTraitModal";
 import { isHybridSheet, traitPoints } from "@/lib/hybrid-growth";
 import { AGES as DRAGON_AGES, COLORS as DRAGON_COLORS, nextStep as dragonNextStep, perkPointsLeft, ageUpCheck } from "@/lib/dragon";
 import SpellPrepModal from "@/components/SpellPrepModal";
-import WeaponMasteryModal from "@/components/WeaponMasteryModal";
-import { masteryPickNeeded } from "@/lib/weapon-mastery";
+import MagicInitiateModal from "@/components/MagicInitiateModal";
+import CompanionClassChoice from "@/components/CompanionClassChoice";
+import { pendingMiFeats } from "@/lib/magic-initiate";
+import PartyMasteryModal from "@/components/PartyMasteryModal";
+import { masteryWaiting } from "@/lib/weapon-mastery";
 import CompanionLevelUps from "@/components/CompanionLevelUps";
 import InventoryModal from "@/components/InventoryModal";
 import { looseCount } from "@/lib/domain";
+import { recordText } from "@/lib/world";
 import { colorSegments, rarityOf, rarityTextClass } from "@/lib/item-info";
 import SheetModal from "@/components/SheetModal";
+import PortraitChoice from "@/components/PortraitChoice";
 import { portraitHash } from "@/lib/portrait";
 import Spellbook from "@/components/Spellbook";
 import { partyLoad } from "@/lib/encumbrance";
@@ -67,14 +74,17 @@ function renderNarration(text: string): ReactNode {
   return text.replace(/[\u27E6\u27E7]/g, "");
 }
 
-function DmBubble({ message }: { message: CampaignMessage }) {
+function DmBubble({ message, showCost }: { message: CampaignMessage; showCost: boolean }) {
   // Rolls the DM did not place inside the story are shown first, in the same plain text.
   const extra = message.rolls.map((r) => r.replace(/[\u27E6\u27E7]/g, "")).join("\n");
   return (
     <div>
       <div className="whitespace-pre-wrap rounded-2xl bg-neutral-800 p-4 text-sm leading-relaxed">
         {extra ? `${extra}\n\n` : ""}
-        {renderNarration(message.content)}
+        {renderNarration(showCost ? message.content : stripCostLine(message.content))}
+        {!showCost && message.content.endsWith("Mistake fixed: no token used") && (
+          <p className="mt-2 text-xs text-emerald-300">Mistake fixed: no tokens used for this turn.</p>
+        )}
       </div>
     </div>
   );
@@ -83,9 +93,15 @@ function DmBubble({ message }: { message: CampaignMessage }) {
 export default function AdventurePage() {
   const { id } = useParams<{ id: string }>();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  // A repainted portrait for a changed look, waiting for the player to keep it or the old one.
+  const [lookPending, setLookPending] = useState<string | null>(null);
+  const [lookBusy, setLookBusy] = useState(false);
+  const [lookMsg, setLookMsg] = useState<string | null>(null);
   const [messages, setMessages] = useState<CampaignMessage[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  // The turn counter and cost line are shown only on the game owner's own account.
+  const [isOwner, setIsOwner] = useState(false);
   const [tokenInfo, setTokenInfo] = useState<TokenInfo | null>(null);
 
   // The token balance shown above the Send button (only real when tokens are switched on).
@@ -106,8 +122,23 @@ export default function AdventurePage() {
       cancelled = true;
     };
   }, [id]);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data } = await createClient().auth.getUser();
+        const email = (data.user?.email ?? "").trim().toLowerCase();
+        if (!cancelled) setIsOwner(email === "katieandjoshellis@gmail.com");
+      } catch {
+        /* hidden unless the owner's email is confirmed */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [tab, setTab] = useState<Tab>("adventure");
-  const [noteFilter, setNoteFilter] = useState<"all" | "people" | "places" | "groups" | "items" | "events">("all");
+  const [noteFilter, setNoteFilter] = useState<"all" | "quests" | "people" | "places" | "groups" | "items" | "events">("all");
   const [showSheet, setShowSheet] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [showGrowth, setShowGrowth] = useState(false);
@@ -116,8 +147,12 @@ export default function AdventurePage() {
   const [laterAtLevel, setLaterAtLevel] = useState<number | null>(null);
   const [showInventory, setShowInventory] = useState(false);
   const [showCompanionLevels, setShowCompanionLevels] = useState(false);
+  const [abandonId, setAbandonId] = useState<string | null>(null);
+  const [questMsg, setQuestMsg] = useState<string | null>(null);
   const [levelingCompanion, setLevelingCompanion] = useState<string | null>(null);
   const [showPrep, setShowPrep] = useState(false);
+  const [showMi, setShowMi] = useState(true);
+  const [showClassChoice, setShowClassChoice] = useState(true);
   const [showMastery, setShowMastery] = useState(false);
   const masteryAsked = useRef<string | null>(null);
   const [input, setInput] = useState("");
@@ -134,8 +169,7 @@ export default function AdventurePage() {
   // Weapon Mastery: open the picker when a choice is waiting (new character, level gained, or a Long Rest just finished)
   useEffect(() => {
     if (!campaign || showLevelUp || levelingCompanion) return;
-    const s = campaign.character_sheet;
-    const waiting = s.dragon ? null : s.masterySwap ? "swap" : masteryPickNeeded(s) ? `pick:${(s.weaponMasteries ?? []).join(",")}:${s.level}` : null;
+    const waiting = masteryWaiting(campaign);
     if (!waiting) masteryAsked.current = null;
     if (waiting && masteryAsked.current !== waiting) {
       masteryAsked.current = waiting;
@@ -219,8 +253,13 @@ export default function AdventurePage() {
       body: JSON.stringify({ campaignId: campaign.id }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: Partial<Campaign> & { url?: string | null; hash?: string | null } | null) => {
-        if (d?.url) {
+      .then((d: (Partial<Campaign> & { url?: string | null; hash?: string | null; pending?: boolean }) | null) => {
+        if (d?.url && d.pending) {
+          setCampaign((c) =>
+            c ? { ...c, portrait_changed_on: d.portrait_changed_on ?? c.portrait_changed_on, portrait_changes_today: d.portrait_changes_today ?? c.portrait_changes_today } : c,
+          );
+          setLookPending(d.url);
+        } else if (d?.url) {
           setCampaign((c) =>
             c
               ? {
@@ -236,6 +275,30 @@ export default function AdventurePage() {
       })
       .catch(() => {});
   }, [campaign]);
+
+  async function chooseLook(keepNew: boolean) {
+    if (!campaign || !lookPending) return;
+    setLookBusy(true);
+    setLookMsg(null);
+    try {
+      const res = await fetch("/api/portrait", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId: campaign.id, mode: keepNew ? "accept" : "discard", newUrl: lookPending, auto: true }),
+      });
+      const d = (await res.json().catch(() => null)) as { url?: string | null; hash?: string | null; failed?: boolean } | null;
+      if (!res.ok || !d || d.failed) {
+        setLookMsg("That did not save. Please try again.");
+        return;
+      }
+      setCampaign((c) => (c ? { ...c, portrait_url: d.url ?? c.portrait_url, portrait_hash: d.hash ?? c.portrait_hash } : c));
+      setLookPending(null);
+    } catch {
+      setLookMsg("That did not save. Please try again.");
+    } finally {
+      setLookBusy(false);
+    }
+  }
 
   // A brand-new adventure has no story yet: ask the Dungeon Master to open it from the backstory.
   useEffect(() => {
@@ -311,6 +374,43 @@ export default function AdventurePage() {
     else lastDmRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [messages, sending, tab]);
 
+  async function abandonQuest(questId: string) {
+    if (!campaign) return;
+    const quests = (campaign.notes.quests ?? []).map((q) => (q.id === questId ? { ...q, status: "abandoned" as const } : q));
+    setAbandonId(null);
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("campaigns")
+      .update({ notes: { ...campaign.notes, quests }, updated_at: new Date().toISOString() })
+      .eq("id", campaign.id)
+      .select("*")
+      .single();
+    if (!error && data) setCampaign(data as Campaign);
+  }
+
+  async function takeUpQuest(questId: string) {
+    if (!campaign) return;
+    const q = (campaign.notes.quests ?? []).find((x) => x.id === questId);
+    if (!q) return;
+    const roll = 1 + Math.floor(Math.random() * 20);
+    const ok = roll >= 8;
+    const quests = (campaign.notes.quests ?? []).map((x) => (x.id === questId ? (ok ? { ...x, status: "active" as const } : { ...x, unavailable: true }) : x));
+    const notes = { ...campaign.notes, quests, questReclaim: [...(campaign.notes.questReclaim ?? []), { title: q.title, ok, roll }] };
+    setQuestMsg(
+      ok
+        ? `You rolled ${roll}: "${q.title}" is still available and is active again.`
+        : `You rolled ${roll}: "${q.title}" is no longer available. The Dungeon Master will tell you why in the story.`,
+    );
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("campaigns")
+      .update({ notes, updated_at: new Date().toISOString() })
+      .eq("id", campaign.id)
+      .select("*")
+      .single();
+    if (!error && data) setCampaign(data as Campaign);
+  }
+
   async function send() {
     const text = input.trim();
     if (!text || sending || openingLoading || !campaign) return;
@@ -339,7 +439,8 @@ export default function AdventurePage() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ campaignId: id, message: text }),
       });
-      const data = await response.json();
+      // A reply that takes too long can come back as a plain error page instead of data. Treat that as "ran too long".
+      const data = await response.json().catch(() => ({ error: "There was an error with the DM's narration. Check that you are only giving a prompt for one turn and possibly shorten your prompt." }));
       if (!response.ok) throw new Error(data.error ?? "The Dungeon Master could not respond.");
 
       if (typeof data.tokens === "number") setTokenInfo((t) => (t ? { ...t, balance: data.tokens } : t));
@@ -484,17 +585,26 @@ export default function AdventurePage() {
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-neutral-400">
           <span>
             {sheet.dragon
-              ? `Level ${sheet.level} (${DRAGON_AGES[sheet.dragon.age].name} ${DRAGON_COLORS[sheet.dragon.color].name} Dragon) / XP this age ${sheet.dragon.xpInAge} (next level in ${dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge).cost - dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge).have})`
+              ? `Level ${sheet.level} (${DRAGON_AGES[sheet.dragon.age].name} ${DRAGON_COLORS[sheet.dragon.color].name} Dragon) / XP this age ${sheet.dragon.xpInAge} (next level in ${dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge, sheet.dragon.hatchLegacy).cost - dragonNextStep(sheet.dragon.age, sheet.dragon.xpInAge, sheet.dragon.hatchLegacy).have})`
               : `Level ${sheet.level} (${describeClassLevels(getClassLevels(sheet))}) / XP ${sheet.xp}`}
             {nextXp !== null ? ` of ${nextXp}` : ""}
           </span>
-          {!sheet.dragon && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
+          {masteryWaiting(campaign) && (
             <button
               type="button"
               onClick={() => setShowMastery(true)}
               className="shrink-0 animate-pulse rounded-lg border border-amber-400 px-3 py-1 text-xs font-bold text-amber-100"
             >
               Weapon Mastery
+            </button>
+          )}
+          {pendingMiFeats(sheet).length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowMi(true)}
+              className="shrink-0 animate-pulse rounded-lg border border-amber-400 px-3 py-1 text-xs font-bold text-amber-100"
+            >
+              Choose Spells
             </button>
           )}
           {(sheet.spellPrep?.length ?? 0) > 0 && (
@@ -564,9 +674,6 @@ export default function AdventurePage() {
             {!noMoreOlder && messages.length > 0 && (
               <p className="mb-2 text-center text-[11px] text-neutral-500">Scroll up for earlier messages...</p>
             )}
-            <p className="mb-3 text-[10px] uppercase tracking-wide text-neutral-500">
-              Dungeon Master / Current scene: {campaign.current_scene}
-            </p>
             <div className="space-y-4">
               {story.map((m) =>
                 m.role === "player" ? (
@@ -580,7 +687,7 @@ export default function AdventurePage() {
                   </div>
                 ) : (
                   <div key={m.id} ref={m.id === lastDmId ? lastDmRef : undefined} className="scroll-mt-2">
-                    <DmBubble message={m} />
+                    <DmBubble message={m} showCost={isOwner} />
                     {m.id === lastDmId && !sending && (
                       <p className="mt-1 text-xs text-neutral-500">
                         If you think the DM made a mistake or error, let it know by telling it out of character, in parentheses: (OOC: ...)
@@ -633,29 +740,36 @@ export default function AdventurePage() {
                   }}
                   onChange={(e) => setInput(e.target.value)}
                   rows={4}
-                  maxLength={1500}
+                  maxLength={/^\s*ooc\s*:/i.test(input) ? 1500 : 400}
                   disabled={sending || openingLoading}
                   placeholder="What do you do?"
                   className={`w-full flex-1 resize-none rounded-xl border border-neutral-700 bg-transparent p-3 text-base outline-none focus:border-amber-400 disabled:opacity-60 ${coloredInput ? "text-transparent caret-neutral-100" : ""}`}
                 />
+                {input.length >= 300 && (
+                  <p className={`pointer-events-none absolute bottom-1 right-3 rounded bg-neutral-900/80 px-1 text-xs ${input.length >= (/^\s*ooc\s*:/i.test(input) ? 1500 : 400) ? "text-red-300" : "text-neutral-400"}`}>
+                    {input.length} / {/^\s*ooc\s*:/i.test(input) ? 1500 : 400}. One turn at a time works best.
+                  </p>
+                )}
                 </div>
-                <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+                <div className="flex shrink-0 flex-col items-stretch gap-1.5 self-stretch">
                   <Link
                     href="/tokens"
-                    className={`rounded-full border px-2 py-1 text-center text-xs font-semibold ${
+                    className={`rounded-xl border px-2 py-1 text-center text-xs font-semibold leading-tight ${
                       tokenInfo?.enforced && !tokenInfo.isOwner && tokenInfo.balance < LOW_TOKENS
                         ? "animate-pulse border-red-500 bg-red-500/15 text-red-300"
                         : "border-neutral-700 bg-neutral-900 text-amber-200"
                     }`}
                     aria-label={`You have ${tokenInfo?.enforced ? tokenInfo.balance : PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
                   >
-                    {tokenInfo?.enforced ? (tokenInfo.isOwner ? "Free play" : `${tokenInfo.balance} tokens`) : `${PLACEHOLDER_TOKENS} tokens`}
+                    Tokens:
+                    <br />
+                    {tokenInfo?.enforced ? (tokenInfo.isOwner ? "Free play" : tokenInfo.balance.toLocaleString("en-US")) : PLACEHOLDER_TOKENS}
                   </Link>
                   <button
                     type="button"
                     onClick={send}
                     disabled={sending || openingLoading || input.trim().length === 0}
-                    className="rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
+                    className="mt-auto rounded-xl bg-amber-400 px-4 py-3 font-bold text-neutral-950 disabled:opacity-40"
                   >
                     Send
                   </button>
@@ -681,7 +795,7 @@ export default function AdventurePage() {
       {tab === "notes" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
           <div className="mb-4 flex flex-wrap gap-2">
-            {(["all", "people", "places", "groups", "items", "events"] as const).map((f) => (
+            {(["all", "quests", "people", "places", "groups", "items", "events"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -694,16 +808,127 @@ export default function AdventurePage() {
               </button>
             ))}
           </div>
+          {(noteFilter === "all" || noteFilter === "quests") && (
+            <Panel title="Quests">
+              {(() => {
+                const all = campaign.notes.quests ?? [];
+                const active = [...all.filter((q) => q.status === "active")].sort((x, y) => Number(y.kind === "main") - Number(x.kind === "main"));
+                const done = all.filter((q) => q.status === "done");
+                const dropped = all.filter((q) => q.status === "abandoned");
+                if (all.length === 0) {
+                  return <p className="text-sm text-neutral-500">No quests yet. The Dungeon Master adds them as the story gives you goals.</p>;
+                }
+                const card = (q: (typeof all)[number], muted: boolean) => (
+                  <li key={q.id} className={muted ? "opacity-60" : ""}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-medium text-neutral-100">
+                        {muted && q.status === "done" ? "\u2713 " : ""}
+                        {q.kind === "main" ? "Main: " : ""}
+                        {q.title}
+                      </span>
+                      {q.xp > 0 && <span className="shrink-0 text-xs text-amber-200">{q.xp} XP</span>}
+                    </div>
+                    <p>{q.detail}</p>
+                    {q.from && (
+                      <p className="text-xs text-neutral-500">
+                        Given by {q.from}
+                        {q.where ? ` at ${q.where}` : ""}
+                      </p>
+                    )}
+                    {(q.milestones ?? []).length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-xs">
+                        {(q.milestones ?? []).map((m) => (
+                          <li key={m.text} className={m.done ? "text-neutral-500" : "text-neutral-300"}>
+                            {m.done ? "\u2713 " : "\u25CB "}
+                            {m.text}
+                            {m.xp > 0 ? ` (${m.xp} XP)` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {q.status === "active" && q.kind === "side" && (
+                      <div className="mt-1">
+                        {abandonId === q.id ? (
+                          <span className="text-xs text-red-300">
+                            Abandon this quest?{" "}
+                            <button type="button" onClick={() => void abandonQuest(q.id)} className="font-semibold underline">
+                              Yes, abandon
+                            </button>{" "}
+                            <button type="button" onClick={() => setAbandonId(null)} className="underline">
+                              Keep it
+                            </button>
+                          </span>
+                        ) : (
+                          <button type="button" onClick={() => setAbandonId(q.id)} className="rounded-full border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400">
+                            Abandon
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {q.status === "abandoned" && (
+                      <div className="mt-1 text-xs">
+                        {q.unavailable ? (
+                          <span className="text-neutral-500">No longer available.</span>
+                        ) : (
+                          <button type="button" onClick={() => void takeUpQuest(q.id)} className="rounded-full border border-neutral-600 px-2 py-0.5 text-neutral-300">
+                            Take up again (roll the dice)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+                return (
+                  <div className="space-y-4 text-sm text-neutral-300">
+                    {questMsg && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-xs text-amber-100">{questMsg}</p>}
+                    {active.length > 0 ? <ul className="space-y-3">{active.map((q) => card(q, false))}</ul> : <p className="text-neutral-500">No active quests.</p>}
+                    {done.length > 0 && (
+                      <div>
+                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Completed</h4>
+                        <ul className="space-y-3">{done.map((q) => card(q, true))}</ul>
+                      </div>
+                    )}
+                    {dropped.length > 0 && (
+                      <div>
+                        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">Abandoned</h4>
+                        <ul className="space-y-3">{dropped.map((q) => card(q, true))}</ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </Panel>
+          )}
+          {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.traps?.traps.length ?? 0) > 0 && (
+            <Panel title="Traps and snares">
+              {(() => {
+                const traps = campaign.notes.traps?.traps ?? [];
+                const snares = traps.filter((t) => t.kind === "snare").length;
+                const iron = traps.filter((t) => t.kind === "iron").length;
+                const fish = traps.filter((t) => t.kind === "fish").length;
+                return (
+                  <p className="text-sm text-neutral-300">
+                    {[snares > 0 ? `${snares} snare${snares === 1 ? "" : "s"}` : "", iron > 0 ? `${iron} iron hunting trap${iron === 1 ? "" : "s"}` : "", fish > 0 ? `${fish} fish trap${fish === 1 ? "" : "s"}` : ""]
+                      .filter(Boolean)
+                      .join(", ")}{" "}
+                    set. Check them to see what they hold.
+                  </p>
+                );
+              })()}
+            </Panel>
+          )}
           {(noteFilter === "all" || noteFilter === "groups") && (campaign.notes.domain?.orgs.length ?? 0) > 0 && (
             <Panel title="Your groups">
               <ul className="space-y-2 text-sm text-neutral-300">
                 {campaign.notes.domain?.orgs.map((o) => (
                   <li key={o.id}>
                     <span className="font-medium text-neutral-100">{o.name}</span>
-                    {`: ${looseCount(o.members)} members. ${o.task}.`}
-                    {o.known
-                      ? ` Steward's last report (day ${o.known.day}): income about ${Math.round(o.known.incomeGp30)} gp a month, upkeep about ${Math.round(o.known.upkeepGp30)} gp, ${o.known.treasury} gp in the coffers.`
-                      : ""}
+                    {`: ${looseCount(o.members)} members.`}
+                    {o.known && (
+                      <span className="mt-1 block">{`Steward's last report (day ${o.known.day}): income about ${Math.round(o.known.incomeGp30)} gp a month, upkeep about ${Math.round(o.known.upkeepGp30)} gp, ${o.known.treasury} gp in the coffers.`}</span>
+                    )}
+                    {o.resources && <span className="mt-1 block whitespace-pre-line text-neutral-200">{o.resources}</span>}
+                    <span className="mt-1 block whitespace-pre-line">{o.task}</span>
                   </li>
                 ))}
               </ul>
@@ -718,19 +943,60 @@ export default function AdventurePage() {
               empty="No places recorded yet."
               entries={(campaign.notes.world?.places ?? [])
                 .filter((p) => p.visited || p.id === campaign.notes.world?.current)
-                .map((p) => ({ title: p.name, details: [p.note, p.state].filter(Boolean).join(" ") }))}
+                .map((p) => ({ title: p.name, details: [p.note, p.state, recordText(p) ? `Record: ${recordText(p)}.` : ""].filter(Boolean).join(" ") }))}
             />
+          )}
+          {(noteFilter === "all" || noteFilter === "groups") && (
+            <p className="mb-4 rounded-lg border border-neutral-800 bg-neutral-900 p-3 text-xs text-neutral-400">
+              You can start a group of your own: a guild, an organization, a gang, or even a kingdom. Just tell the Dungeon Master what you want to build, and it will show up here.
+            </p>
           )}
           {(noteFilter === "all" || noteFilter === "groups") && (
             <NoteList title="Other groups" empty="No other groups recorded yet." entries={campaign.notes.groups ?? []} />
           )}
           {(noteFilter === "all" || noteFilter === "items") && (
-            <NoteList title="Items" empty="No notable items recorded yet." entries={campaign.notes.items} />
+            <>
+              {(() => {
+                const owners = [
+                  { who: "", list: campaign.character_sheet.equipment },
+                  ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ who: c.sheet.name, list: c.sheet.equipment })),
+                ];
+                const quest = owners.flatMap((o) => o.list.filter((e) => categoryOf(e) === "Quest Item").map((e) => ({ e, who: o.who })));
+                if (quest.length === 0) return null;
+                return (
+                  <Panel title="Quest items">
+                    <ul className="space-y-1 text-sm text-neutral-300">
+                      {quest.map(({ e, who }, i) => (
+                        <li key={`${who}-${e.name}-${i}`}>
+                          {e.name}
+                          {e.quantity > 1 ? ` x${e.quantity}` : ""}
+                          {e.notes ? ` (${e.notes})` : ""}
+                          {who ? <span className="text-neutral-500"> - carried by {who}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </Panel>
+                );
+              })()}
+              <NoteList title="Items" empty="No notable items recorded yet." entries={campaign.notes.items} />
+            </>
           )}
           {(noteFilter === "all" || noteFilter === "events") && (
             <NoteList title="Events" empty="No events recorded yet." entries={campaign.notes.events} />
           )}
         </div>
+      )}
+
+      {lookPending && (
+        <PortraitChoice
+          oldUrl={campaign.portrait_url ?? null}
+          newUrl={lookPending}
+          busy={lookBusy}
+          message={lookMsg}
+          note="Your character's look changed in the story, so the portrait was repainted. Keeping the old picture keeps the story's new look on your sheet; only the picture stays as it was."
+          onKeepNew={() => chooseLook(true)}
+          onKeepOld={() => chooseLook(false)}
+        />
       )}
 
       {showSheet && (
@@ -747,6 +1013,11 @@ export default function AdventurePage() {
             setShowSheet(false);
             setTab("adventure");
           }}
+          onUseResourceText={(name) => {
+            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I use ${name}. (My sheet already shows it spent, so do not spend it again.)`);
+            setShowSheet(false);
+            setTab("adventure");
+          }}
           onCompanionCast={(who, spell) => {
             setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}${who} casts ${spell}.`);
             setShowSheet(false);
@@ -754,12 +1025,25 @@ export default function AdventurePage() {
           }}
         />
       )}
-      {showMastery && !sheet.dragon && (sheet.masterySwap || masteryPickNeeded(sheet)) && (
-        <WeaponMasteryModal
+      {showMastery && masteryWaiting(campaign) && (
+        <PartyMasteryModal
           campaign={campaign}
           onClose={() => setShowMastery(false)}
           onDone={(updated) => setCampaign(updated)}
         />
+      )}
+      {showClassChoice && (campaign.notes.classChoice ?? []).length > 0 && (
+        <CompanionClassChoice
+          campaign={campaign}
+          onClose={() => setShowClassChoice(false)}
+          onDone={({ campaign: updated, message }) => {
+            setCampaign(updated);
+            if (message) setMessages((m) => [...m, message]);
+          }}
+        />
+      )}
+      {showMi && pendingMiFeats(sheet).length > 0 && (
+        <MagicInitiateModal campaign={campaign} onClose={() => setShowMi(false)} onDone={(updated) => setCampaign(updated)} />
       )}
       {showPrep && (sheet.spellPrep?.length ?? 0) > 0 && (
         <SpellPrepModal
@@ -848,6 +1132,7 @@ export default function AdventurePage() {
           }}
         />}
 
+
       {showCompanionLevels && (
         <CompanionLevelUps
           campaign={campaign}
@@ -871,7 +1156,7 @@ export default function AdventurePage() {
           const comp = (campaign.notes.companions ?? []).find((c) => c.id === levelingCompanion);
           if (!comp) return null;
           // The companion shares the player's experience, so they have earned the levels the player has
-          const virtual: Campaign = { ...campaign, character_sheet: { ...comp.sheet, xp: Math.max(comp.sheet.xp, campaign.character_sheet.xp) } };
+          const virtual: Campaign = { ...campaign, character_sheet: { ...comp.sheet, xp: Math.max(comp.sheet.xp, campaign.character_sheet.xp, xpForLevel(campaign.character_sheet.level) ?? 0) } };
           return (
             <LevelUpModal
               campaign={virtual}

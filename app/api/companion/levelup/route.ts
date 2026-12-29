@@ -10,7 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { ABILITY_KEYS, CLASSES, type AbilityKey } from "@/lib/srd-data";
-import { describeClassLevels, getClassLevels } from "@/lib/leveling";
+import { describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import { COMPANION_ROLES } from "@/lib/companion-roles";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { levelCompanionTo, type ProgressionPrefs } from "@/lib/companions";
@@ -248,7 +248,7 @@ export async function POST(request: Request) {
     return fail(`${sheet.name} could not be levelled up automatically. Try choosing yourself.`, 500);
   }
 
-  const newSheet = { ...result.sheet, xp: Math.max(result.sheet.xp, campaign.character_sheet.xp) };
+  const newSheet = { ...result.sheet, xp: Math.max(result.sheet.xp, campaign.character_sheet.xp, xpForLevel(result.sheet.level) ?? 0) };
   const notes = {
     ...campaign.notes,
     companions: companions.map((c) => (c.id === companionId ? { ...c, sheet: newSheet } : c)),

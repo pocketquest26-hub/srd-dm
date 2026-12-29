@@ -605,53 +605,53 @@ export function hybridSkills(b: Pick<HybridBuild, "hybridTraits" | "hybridChoice
 
 /** One look-fragment per trait: what the body shows, and the creature it comes from. */
 const LOOK_BITS: Record<string, string> = {
-  "night-eyes": "large, reflective eyes like an owl's or a cat's that catch the light",
-  "wings": "a broad pair of wings folded at your back, like a hawk's or a bat's",
-  "glide": "loose skin stretched between arm and flank, like a flying squirrel's",
-  "wall-crawler": "fingers and toes that grip like a gecko's",
-  "swimmer": "webbed fingers and toes, like an otter's",
-  "gills": "thin gill slits along your neck, like a fish's",
-  "spring-legs": "long, springy hind legs like a hare's",
-  "long-stride": "long legs and a loping gait, like a wolf's",
-  "hop": "powerful calves like a frog's",
-  "squeeze": "a loose, boneless-looking body like an octopus's",
+  "night-eyes": "large, reflective eyes that catch the light",
+  "wings": "a broad pair of wings folded at your back",
+  "glide": "loose skin stretched between arm and flank",
+  "wall-crawler": "fingers and toes that grip",
+  "swimmer": "webbed fingers and toes",
+  "gills": "thin gill slits along your neck",
+  "spring-legs": "long, springy hind legs",
+  "long-stride": "long legs and a loping gait",
+  "hop": "powerful calves",
+  "squeeze": "a loose, boneless-looking body",
   "jaunt": "a faint haze that clings to you like cloud mist",
-  "long-arms": "unusually long arms, like an ape's",
-  "pack-hunter": "a wolfish, watchful stance",
-  "toxic-skin": "bright, slick skin like a poison frog's",
-  "breath-weapon": "a throat that glows faintly when you breathe deep, like a dragon's",
+  "long-arms": "unusually long arms",
+  "pack-hunter": "a lean, watchful stance",
+  "toxic-skin": "bright, slick skin",
+  "breath-weapon": "a throat that glows faintly when you breathe deep",
   "spore-burst": "patches of fungus that bloom on your shoulders and back",
-  "natural-plating": "tough, overlapping plates over your skin, like an armadillo's",
-  "shell-retreat": "a domed shell across your back, like a tortoise's",
-  "venom-blood": "faintly green veins, like a viper's",
+  "natural-plating": "tough, overlapping plates over your skin",
+  "shell-retreat": "a domed shell across your back",
+  "venom-blood": "faintly green veins",
   "spell-ward": "eyes that shimmer with odd symbols",
-  "toughness": "a thick, stocky frame, like a badger's",
+  "toughness": "a thick, stocky frame",
   "storms-thunder": "hair that crackles with static, like a storm cloud",
-  "celestial-ward": "a soft glow in your eyes, like a spirit's",
-  "heavy-frame": "heavy shoulders and thick bones, like a bear's",
-  "quiet-step": "soft, padded feet, like a cat's",
-  "feed-to-heal": "a wide mouth full of sharp teeth, like a pike's",
-  "fearsome-roar": "a deep chest and a voice that rumbles, like a lion's",
-  "grasping-trunk": "a flexible trunk where a nose should be, like an elephant's",
-  "extra-arms": "a second, smaller pair of arms below the first, like a mantis's",
+  "celestial-ward": "a soft glow in your eyes",
+  "heavy-frame": "heavy shoulders and thick bones",
+  "quiet-step": "soft, padded feet",
+  "feed-to-heal": "a wide mouth full of sharp teeth",
+  "fearsome-roar": "a deep chest and a voice that rumbles",
+  "grasping-trunk": "a flexible trunk where a nose should be",
+  "extra-arms": "a second, smaller pair of arms below the first",
   "flowing-limbs": "limbs that ripple and reshape like clay",
-  "tireless-body": "stiff, still limbs and a body that never seems to tire, like a golem's",
-  "self-repair": "seams and rivets where wounds should be, like a golem's",
-  "face-shifting": "a face that seems to shift when you aren't looked at directly, like a mimic's",
-  "towering-build": "a towering frame, taller than most doorways, like a giant's",
+  "tireless-body": "stiff, still limbs and a body that never seems to tire",
+  "self-repair": "seams and rivets where wounds should be",
+  "face-shifting": "a face that seems to shift when you aren't looked at directly",
+  "towering-build": "a towering frame, taller than most doorways",
   "thought-speech": "a quiet, far-off look, as if you are listening to someone no one else can hear",
-  "merry-heart": "a bright, easy grin like a satyr's",
-  "giants-might": "a body that swells a little with every deep breath, like a giant's",
-  "radiant-awakening": "faint light that gathers behind your shoulders, like a spirit's",
+  "merry-heart": "a bright, easy grin",
+  "giants-might": "a body that swells a little with every deep breath",
+  "radiant-awakening": "faint light that gathers behind your shoulders",
   "mending-touch": "warm, gentle hands",
 };
 
 const WEAPON_LOOK: Record<string, string> = {
   bite: "a muzzle of sharp fangs",
-  claws: "hooked claws on your fingers, like a bear's",
-  talons: "curved talons on your fingers and toes, like an eagle's",
-  hooves: "hard hooves, like a stag's",
-  horns: "a crown of horns, like a ram's",
+  claws: "hooked claws on your fingers",
+  talons: "curved talons on your fingers and toes",
+  hooves: "hard hooves",
+  horns: "a crown of horns",
 };
 
 /** A suggested physical description, built from the creatures the picked traits came from. */
@@ -661,9 +661,9 @@ export function hybridLookSuggestion(b: HybridBuild): string {
   const nw = choiceOf(b, "natural-weapon", "type")[0];
   if (has(ids, "natural-weapon") && nw && WEAPON_LOOK[nw]) bits.push(WEAPON_LOOK[nw]);
   const bw = choiceOf(b, "breath-weapon", "type")[0];
-  if (has(ids, "breath-weapon") && bw) bits.push(`a throat that glows with ${bw} when you breathe deep, like a dragon's`);
+  if (has(ids, "breath-weapon") && bw) bits.push(`a throat that glows with ${bw} when you breathe deep`);
   const es = choiceOf(b, "elemental-skin", "type")[0];
-  if (has(ids, "elemental-skin") && es) bits.push(`skin that carries a ${es} sheen, like an elemental's`);
+  if (has(ids, "elemental-skin") && es) bits.push(`skin that carries a ${es} sheen`);
   for (const t of HYBRID_TRAITS) {
     if (t.id === "breath-weapon") continue;
     if (has(ids, t.id) && LOOK_BITS[t.id]) bits.push(LOOK_BITS[t.id]);

@@ -26,11 +26,14 @@ import {
 import { SPELLS_LOADED, findSpell, spellsForClass } from "@/lib/srd-spells";
 import { NO_PLAN, makeSpellEntries, spellPlan } from "@/lib/spellcasting";
 import { subclassFeaturesAt, subclassFeaturesLoaded } from "@/lib/srd-subclasses";
+import { classProgression } from "@/lib/class-progression";
+import { classFeatureText, isHandledElsewhere } from "@/lib/class-feature-text";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { SKILL_KEYS } from "@/lib/character-builder";
 import { isHybridSheet } from "@/lib/hybrid-growth";
 import { MUTANT_PENALTY, MUTANT_SKILLS, naturalWeaponDie } from "@/lib/hybrid-traits";
 import type { ClassLevel, PlaySheet, PrepChance } from "@/lib/campaign";
+import { applyMiSwap, type MiSwap } from "@/lib/magic-initiate";
 import {
   ASI_ORIGIN_FEATS,
   EPIC_BOONS,
@@ -273,6 +276,8 @@ export interface LevelUpChoice {
   subclass?: string;
   /** Epic Boon feat at class level 19, with the ability that gets +1. */
   epicBoon?: { name: string; ability: AbilityKey };
+  /** Magic Initiate Spell Change: replace one spell of a Magic Initiate feat (at most one per feat) on gaining a level. */
+  miSwaps?: MiSwap[];
   /** Choices for the proficiencies gained when taking a first level in a new class. */
   multiclass?: { skill?: SkillKey; instrument?: string; tool?: string };
 }
@@ -382,13 +387,17 @@ export function multiclassNeeds(sheet: PlaySheet, classId: ClassId): MulticlassN
   return { skillOptions, instrumentOptions, toolReplacement, automatic };
 }
 
-/** Adds a chance to change prepared spells, keeping the larger one ("all") if a class already has one waiting. */
+/** Adds a chance to change prepared spells, keeping the larger change ("all" over "one" over "none") and any cantrip swap. */
 export function mergePrep(existing: PrepChance[] | undefined, extra: PrepChance[]): PrepChance[] {
+  const rank = { none: 0, one: 1, all: 2 } as const;
   const out = [...(existing ?? [])];
   for (const e of extra) {
     const i = out.findIndex((c) => c.classId === e.classId);
     if (i < 0) out.push(e);
-    else if (out[i].mode === "one" && e.mode === "all") out[i] = e;
+    else {
+      const keep = rank[e.mode] > rank[out[i].mode] ? e : out[i];
+      out[i] = { ...keep, ...(out[i].cantrip || e.cantrip ? { cantrip: true } : {}) };
+    }
   }
   return out;
 }
@@ -741,14 +750,32 @@ export function applyLevelUp(
     });
     summary.push(`Subclass feature: ${f.name}.`);
   }
-  next.classFeatures.push({
-    name: `${cls.name} level ${entry.level}`,
-    description: plan.isNewClass
-      ? "First level in a new class: you gain only some of its starting proficiencies (see the class description in the SRD) and its level 1 features. The Dungeon Master applies them in play; detailed entries are coming in a later update."
-      : "You gain this level's class features from the SRD class table. The Dungeon Master applies them in play; detailed entries are coming in a later update.",
-    source: cls.name,
-  });
-  summary.push(`New ${cls.name} features for level ${entry.level} come from the SRD class table (detailed entries coming later).`);
+  {
+    // Each feature of this class level, with a plain summary of what it does (skipping ones handled by their own choices).
+    const row = classProgression(choice.classId).find((r) => r.level === entry.level);
+    const have = new Set(next.classFeatures.map((f) => f.name.toLowerCase()));
+    const unknown: string[] = [];
+    for (const name of row?.features ?? []) {
+      if (isHandledElsewhere(name)) continue;
+      const text = classFeatureText(choice.classId, name);
+      if (!text) {
+        unknown.push(name);
+        continue;
+      }
+      if (have.has(name.toLowerCase())) continue;
+      have.add(name.toLowerCase());
+      next.classFeatures.push({ name, description: text, source: `${cls.name} level ${entry.level}` });
+      summary.push(`New ${cls.name} feature: ${name}.`);
+    }
+    if (unknown.length > 0) {
+      next.classFeatures.push({
+        name: `${cls.name} level ${entry.level}`,
+        description: `You gain: ${unknown.join(", ")}. See the SRD class description; the Dungeon Master applies it in play.`,
+        source: cls.name,
+      });
+      summary.push(`New ${cls.name} features: ${unknown.join(", ")}.`);
+    }
+  }
 
   // Proficiencies from a first level in a new class (duplicates are never granted twice: you choose another)
   if (plan.isNewClass) {
@@ -857,11 +884,19 @@ export function applyLevelUp(
       spells: addSpellChoices(next.spellcasting?.spells ?? [], sheet, choice),
     };
     summary.push("Spell slots updated using the SRD tables.");
-    // Bard, Sorcerer, and Warlock may replace one spell whenever they gain a level in that class
-    if (SPELLS_LOADED && !plan.isNewClass && ["bard", "sorcerer", "warlock"].includes(choice.classId)) {
-      next.spellPrep = mergePrep(next.spellPrep, [
-        { classId: choice.classId, mode: "one", reason: `you gained a ${cls.name} level` },
-      ]);
+    // SRD: Bard, Sorcerer and Warlock may replace one prepared spell and one cantrip whenever they gain a level in
+    // that class. Cleric and Druid may replace one cantrip on gaining a level (their prepared list changes after a
+    // Long Rest). Paladin and Ranger may replace one of their Blessed Warrior / Druidic Warrior cantrips.
+    if (SPELLS_LOADED && !plan.isNewClass) {
+      const why = `you gained a ${cls.name} level`;
+      if (["bard", "sorcerer", "warlock"].includes(choice.classId)) {
+        next.spellPrep = mergePrep(next.spellPrep, [{ classId: choice.classId, mode: "one", reason: why, cantrip: true }]);
+      } else if (["cleric", "druid"].includes(choice.classId)) {
+        next.spellPrep = mergePrep(next.spellPrep, [{ classId: choice.classId, mode: "none", reason: why, cantrip: true }]);
+      } else if (["paladin", "ranger"].includes(choice.classId)) {
+        const has = (sheet.spellcasting?.spells ?? []).some((sp) => sp.level === 0 && /^(Blessed|Druidic) Warrior/.test(sp.notes ?? ""));
+        if (has) next.spellPrep = mergePrep(next.spellPrep, [{ classId: choice.classId, mode: "none", reason: why, cantrip: true }]);
+      }
     }
   } else if (next.spellcasting) {
     const mod = next.abilities[next.spellcasting.ability].modifier;
@@ -877,5 +912,16 @@ export function applyLevelUp(
     }
   }
 
-  return { sheet: next, summary };
+  // Magic Initiate Spell Change (SRD: whenever you gain a level, replace one of the feat's spells with another of the
+  // same level from the same list). One swap per feat.
+  const swapped = new Set<string>();
+  let result: PlaySheet = next;
+  for (const sw of choice.miSwaps ?? []) {
+    if (swapped.has(sw.list)) throw new Error(`Only one Magic Initiate (${sw.list}) spell can change each level.`);
+    swapped.add(sw.list);
+    result = applyMiSwap(result, sw) as PlaySheet;
+    summary.push(`Magic Initiate (${sw.list}): ${sw.out} replaced by ${sw.in}.`);
+  }
+
+  return { sheet: result, summary };
 }

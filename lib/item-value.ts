@@ -53,10 +53,54 @@ const CATEGORY_AVERAGE: { match: RegExp; gp: number }[] = [
   { match: /\b(ring|necklace|brooch|bracelet|crown|circlet|goblet|chalice|statue|figurine|idol|painting|tapestry|art)\b/i, gp: 250 },
 ];
 
+/**
+ * Raw and cured hides, pelts, furs and leather pieces. The SRD gives no price for these, so the game uses fair house
+ * values by the size of the animal (a goat's hide is not "hide armor", which would be 10 gp).
+ */
+function rawHideGp(lower: string, category?: string): number | null {
+  if (!/(pelt|skin|hide|fur|leather)s?\b/.test(lower)) return null;
+  if (/armou?r|shield|boots?|gloves?|bracers?|jerkin|vest|cap\b|tools?|kit|waterskin|wineskin|bag|pouch|sack|backpack|satchel|belt|strap|bound|cover|sheath|scabbard/.test(lower)) return null;
+  if (/armor|weapon|tool/i.test(category ?? "")) return null;
+  if (/\b(rabbit|hare|squirrel|rat|weasel|stoat|marten|muskrat|mink|bird|grouse|chicken)\b/.test(lower)) return 0.2;
+  if (/\b(wolf|bear|elk|moose|cow|ox|bull|horse|cattle|tiger|lion|boar|stag|dire|giant)\b/.test(lower)) return 5;
+  if (/\b(fox|otter|badger|beaver|lynx|deer|doe|fawn|bobcat|wolverine|coyote)\b/.test(lower)) return 2;
+  return 1; // goat, sheep, lamb, kid, pig, calf, or an unnamed hide or leather piece
+}
+
+/**
+ * Meat, game and fish by the pound. The SRD lists "Meat, chunk" at 3 sp and "Fish" at 1 sp, so the game prices raw meat
+ * from that: red meat 3 sp a pound, small game and birds 2 sp, fish 1 sp. Salted, smoked, cured or dried meat keeps and
+ * is worth double. An item with no weight is counted as one pound.
+ */
+function meatGp(lower: string, category?: string, weight?: number): number | null {
+  if (/armor|weapon|tool/i.test(category ?? "")) return null;
+  if (/(hide|pelt|skin|fur|feather|bone|horn|antler|tooth|claw|leather|egg|ration|stew|soup|bread|trap|snare|cord|wire)/.test(lower)) return null;
+  const fish = /\b(fish|trout|perch|carp|eel|pike|crayfish|salmon|bass|catfish)\b/.test(lower);
+  const small = /\b(hare|rabbit|squirrel|grouse|quail|pheasant|turkey|duck|goose|chicken|fowl|partridge|beaver|marmot|bird)\b/.test(lower);
+  const red = /\b(meat|mutton|goat|kid|lamb|sheep|beef|pork|venison|boar|elk|deer|bacon|ham|jerky|steak|haunch|joint|ribs|carcass|bear|wolf|horse)\b/.test(lower);
+  const isFood = /food/i.test(category ?? "");
+  if (!fish && !small && !red) return null;
+  if (!isFood && !/\b(meat|jerky|steak|haunch|joint|ribs|carcass|\(raw\)|salted|smoked|cured)\b/.test(lower)) return null;
+  const perLb = fish ? 0.1 : small ? 0.2 : 0.3;
+  const preserved = /\b(salted|smoked|cured|dried|jerky|pickled)\b/.test(lower) ? 2 : 1;
+  const lb = typeof weight === "number" && weight > 0 ? weight : 1;
+  return Math.round(perLb * preserved * lb * 1000) / 1000;
+}
+
 /** Gold value of a single one of an item. Magic items go by rarity; the rest by SRD price or the average of their kind. */
 export function unitValueGp(item: Pick<EquipmentItem, "name" | "category" | "rarity"> & Partial<EquipmentItem>): number {
   const plus = /\+\s*([123])\b/.exec(item.name);
-  const rarity = (item.rarity?.trim() || (plus ? (plus[1] === "1" ? "uncommon" : plus[1] === "2" ? "rare" : "very rare") : "")).toLowerCase();
+  const lowerName = item.name.toLowerCase().replace(/\s+x\d+$/, "").trim();
+  // The Dungeon Master sometimes tags plain goods (a rabbit hide, a rope) with the rarity "Common", which is a magic
+  // item rarity worth 100 gp. Ordinary hides, meat and everyday goods are never priced by it.
+  const plainGoods =
+    !plus &&
+    (rawHideGp(lowerName, item.category) !== null ||
+      meatGp(lowerName, item.category, item.weight) !== null ||
+      (/^(other|gear|food|container|tool|quest item)$/i.test(item.category ?? "") &&
+        !/\bof\b|potion|scroll|elixir|wand|\brod\b|talisman|charm/i.test(lowerName))) &&
+    /^(common|ordinary|none|mundane)$/i.test(item.rarity?.trim() ?? "");
+  const rarity = (plainGoods ? "" : item.rarity?.trim() || (plus ? (plus[1] === "1" ? "uncommon" : plus[1] === "2" ? "rare" : "very rare") : "")).toLowerCase();
   if (rarity && rarity !== "ordinary" && rarity !== "none" && rarity !== "mundane") {
     const r = rarity.replace(/_/g, " ");
     if (r.includes("legendary") || r.includes("artifact")) return 250000;
@@ -66,6 +110,10 @@ export function unitValueGp(item: Pick<EquipmentItem, "name" | "category" | "rar
     if (r.includes("common")) return 100;
   }
   const lower = item.name.toLowerCase().replace(/\s+x\d+$/, "").trim();
+  const raw = rawHideGp(lower, item.category);
+  if (raw !== null) return raw;
+  const meat = meatGp(lower, item.category, item.weight);
+  if (meat !== null) return meat;
   if (PRICES[lower] !== undefined) return PRICES[lower];
   const singular = lower.replace(/s$/, "");
   if (PRICES[singular] !== undefined) return PRICES[singular];

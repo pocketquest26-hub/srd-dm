@@ -6,6 +6,8 @@
  * - Paladin, Ranger: after a Long Rest, replace one spell.
  * - Wizard level 5+: Memorize Spell, after a Short Rest, replace one spell.
  * - Bard, Sorcerer, Warlock: replace one spell when you gain a level in the class (set in leveling.ts).
+ * - Cantrips: Bard, Cleric, Druid, Sorcerer, Warlock replace one when they gain a level in the class (Paladin and Ranger
+ *   replace a Blessed/Druidic Warrior cantrip the same way); a Wizard replaces one after a Long Rest.
  */
 
 import type { PlaySheet, PrepChance } from "@/lib/campaign";
@@ -47,7 +49,8 @@ export function prepChancesAfterRest(sheet: PlaySheet, rest: "short" | "long"): 
   for (const l of getClassLevels(sheet)) {
     if (rest === "long") {
       if (l.classId === "cleric" || l.classId === "druid" || l.classId === "wizard") {
-        out.push({ classId: l.classId, mode: "all", reason: "after a Long Rest" });
+        // SRD: a Wizard may also replace one cantrip after a Long Rest.
+        out.push({ classId: l.classId, mode: "all", reason: "after a Long Rest", ...(l.classId === "wizard" ? { cantrip: true } : {}) });
       } else if (l.classId === "paladin" || l.classId === "ranger") {
         out.push({ classId: l.classId, mode: "one", reason: "after a Long Rest" });
       }
@@ -58,10 +61,30 @@ export function prepChancesAfterRest(sheet: PlaySheet, rest: "short" | "long"): 
   return out;
 }
 
+/** The cantrips a character could replace for a class, and the cantrips they could replace them with. */
+export function cantripSwapInfo(sheet: PlaySheet, classId: ClassId): { from: string[]; options: SrdSpell[] } {
+  const className = CLASSES[classId].name;
+  const warrior = classId === "paladin" || classId === "ranger";
+  const list: ClassId = classId === "paladin" ? "cleric" : classId === "ranger" ? "druid" : classId;
+  const all = sheet.spellcasting?.spells ?? [];
+  const from = all
+    .filter((sp) => sp.level === 0 && (warrior ? /^(Blessed|Druidic) Warrior/.test(sp.notes ?? "") : sp.notes === className))
+    .map((sp) => sp.name);
+  const have = new Set(all.map((sp) => sp.name.toLowerCase()));
+  const options = spellsForClass(list, 0, 0).filter((sp) => !have.has(sp.name.toLowerCase()));
+  return { from, options };
+}
+
 /** Applies the player's new prepared list. Throws a readable error if it breaks the rules. */
-export function applyPrep(sheet: PlaySheet, classId: ClassId, chosen: string[]): PlaySheet {
+export function applyPrep(
+  sheet: PlaySheet,
+  classId: ClassId,
+  chosen: string[],
+  cantripSwap?: { from: string; to: string } | null,
+): PlaySheet {
   const chance = sheet.spellPrep?.find((c) => c.classId === classId);
   if (!chance || !sheet.spellcasting) throw new Error("There is nothing to change right now.");
+  if (chance.mode === "none") return applyCantripSwap(sheet, classId, cantripSwap);
   const info = prepInfo(sheet, classId);
   const allowed = new Map(info.options.map((o) => [o.name.toLowerCase(), o.name]));
 
@@ -88,6 +111,28 @@ export function applyPrep(sheet: PlaySheet, classId: ClassId, chosen: string[]):
       ...makeSpellEntries(classId, [], picked, []),
     ];
   }
+  const rest = (next.spellPrep ?? []).filter((c) => c.classId !== classId);
+  if (rest.length > 0) next.spellPrep = rest;
+  else delete next.spellPrep;
+  return cantripSwap && chance.cantrip ? swapCantrip(next, classId, cantripSwap) : next;
+}
+
+function swapCantrip(sheet: PlaySheet, classId: ClassId, swap: { from: string; to: string }): PlaySheet {
+  const info = cantripSwapInfo(sheet, classId);
+  if (!info.from.includes(swap.from)) throw new Error("That is not one of your cantrips to replace.");
+  const target = info.options.find((o) => o.name.toLowerCase() === swap.to.toLowerCase());
+  if (!target) throw new Error("That cantrip is not available to you.");
+  const next: PlaySheet = structuredClone(sheet);
+  const sc = next.spellcasting!;
+  const list: ClassId = classId === "paladin" ? "cleric" : classId === "ranger" ? "druid" : classId;
+  const fresh = makeSpellEntries(list, [target.name], [], [])[0];
+  sc.spells = sc.spells.map((sp) => (sp.level === 0 && sp.name === swap.from ? { ...fresh, notes: sp.notes } : sp));
+  return next;
+}
+
+/** A chance that only offers a cantrip swap: applies it (or keeps everything when none was chosen) and clears the chance. */
+function applyCantripSwap(sheet: PlaySheet, classId: ClassId, swap?: { from: string; to: string } | null): PlaySheet {
+  const next: PlaySheet = swap ? swapCantrip(sheet, classId, swap) : structuredClone(sheet);
   const rest = (next.spellPrep ?? []).filter((c) => c.classId !== classId);
   if (rest.length > 0) next.spellPrep = rest;
   else delete next.spellPrep;

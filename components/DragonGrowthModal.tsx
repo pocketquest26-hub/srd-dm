@@ -14,6 +14,7 @@ import {
   addPerk,
   ageUp,
   describeAgeUp,
+  ageUpNarration,
   ageUpCheck,
   perkBlocked,
   perkLabel,
@@ -32,6 +33,7 @@ export default function DragonGrowthModal({ campaign, onClose, onDone }: Props) 
   const original = campaign.character_sheet as PlaySheet;
   const [work, setWork] = useState<PlaySheet>(original);
   const [log, setLog] = useState<string[]>([]);
+  const [story, setStory] = useState<string[]>([]);
   const [detail, setDetail] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +64,7 @@ export default function DragonGrowthModal({ campaign, onClose, onDone }: Props) 
     const next = ageUp(work);
     if (!next) return;
     setReport(describeAgeUp(work, next));
+    setStory((st) => [...st, ageUpNarration(work, next)]);
     setWork(next);
     setLog((l) => [...l, `Aged up to ${AGES[next.dragon!.age].name}! You get a free perk and 2 swaps.`]);
   }
@@ -82,7 +85,7 @@ export default function DragonGrowthModal({ campaign, onClose, onDone }: Props) 
       if (log.length > 0) {
         const { data: m } = await supabase
           .from("campaign_messages")
-          .insert({ campaign_id: campaign.id, role: "dm", content: `Dragon growth: ${log.join(" ")}`, rolls: [] })
+          .insert({ campaign_id: campaign.id, role: "dm", content: `${story.length > 0 ? `${story.join("\n\n")}\n\n` : ""}Dragon growth: ${log.join(" ")}`, rolls: [] })
           .select("*")
           .single();
         message = (m as CampaignMessage | null) ?? null;

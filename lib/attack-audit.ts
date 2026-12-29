@@ -65,6 +65,8 @@ export function auditAttacks(text: string, playerAc: number | null): string[] {
       problems.push(`"${a.label}" rolled a natural 20, which always hits, but there is no damage roll after it.`);
     } else if (a.die !== 20 && a.hasAbility && a.total !== null && a.total >= 21 && !dealt) {
       problems.push(`"${a.label}" totals ${a.total}, which beats almost any Armor Class (the highest ordinary one is 20), but the narration shows no damage. Narrate it as a hit with a damage roll.`);
+    } else if (!a.hasAbility && a.total === null && a.die !== 1 && a.die !== 20) {
+      problems.push(`"${a.label}" is shown as a bare d20 with no attack bonus, so it cannot be compared with Armor Class. Show the attacker's real attack bonus as a number (for example 8/20+4=12), compare the total to the target's Armor Class${playerAc !== null ? ` (the player's is ${playerAc})` : ""}, and only roll damage and narrate a hit if the total is at or above it.`);
     } else if (playerAc !== null && !a.hasAbility && a.total !== null && a.die !== 1 && a.die !== 20) {
       const shouldHit = a.total >= playerAc;
       if (shouldHit && !dealt) {
@@ -140,6 +142,40 @@ export function auditRoundOrder(text: string, roundOrder: unknown, allyNames: st
   return problems.length ? [`${problems.join(" ")} ${fix}`] : [];
 }
 
+/**
+ * Catches a fight that runs without Initiative: either the DM filled in a round order but never rolled
+ * Initiative, or attacks were made on two turns in a row and no Initiative shows in the recent story.
+ */
+export function auditInitiativeRolled(shown: string, roundOrder: unknown, recentDm: string[]): string[] {
+  if (/\u27e6Initiative/i.test(shown)) return [];
+  if (recentDm.slice(-12).some((t) => /\u27e6Initiative/i.test(t))) return [];
+  const attack = /\u27e6[^\u27e7]*\bAttack[^\u27e7]*\u27e7/i;
+  const filled = Array.isArray(roundOrder) && roundOrder.length > 0;
+  const twoTurnsOfAttacks = attack.test(shown) && recentDm.length > 0 && attack.test(recentDm[recentDm.length - 1]);
+  if (!filled && !twoTurnsOfAttacks) return [];
+  return [
+    "A fight is under way but no Initiative was rolled. Roll Initiative now with the roll_dice tool for the player, for each party ally and for each enemy or enemy group (a d20 plus Dexterity modifier and any Initiative bonus), show each as an Initiative roll, tell the player the order in the narration (for example: Order: you 17, Mara 14, guards 11), fill round_order with everyone highest first, and then narrate this round in that order with nobody skipped. Every living enemy takes its turn.",
+  ];
+}
+
+/**
+ * Catches damage rolled twice for one hit with no explanation. The Savage Attacker feat really does let a hit
+ * roll its weapon dice twice and keep either, so that is allowed when the narration names the feat.
+ */
+export function auditDuplicateDamage(shown: string): string[] {
+  if (/savage attacker/i.test(shown)) return [];
+  if (/\(second roll\)/i.test(shown)) {
+    return ["The narration shows a second damage roll for one hit without naming a feat. A hit gets ONE weapon damage roll (plus separate extra dice for named features such as Sneak Attack, and double dice on a critical hit). The only exception is a character whose sheet lists the Savage Attacker feat: then label the two rolls with (Savage Attacker), say that the higher one is used, and add only that one to the damage. Otherwise remove the extra roll and recompute the result."];
+  }
+  const labels = [...shown.matchAll(/\u27e6([^\u27e7:]*?)\bDamage\b([^\u27e7:]*):/gi)].map((m) => `${m[1]}${m[2]}`.trim().toLowerCase());
+  for (let i = 1; i < labels.length; i++) {
+    if (labels[i] === labels[i - 1] && !/sneak|smite|divine|rage|hex|hunter|extra|bonus|fire|cold|acid|lightning|poison|radiant|necrotic|thunder|force|psychic/i.test(labels[i])) {
+      return ["The same damage roll appears twice in a row for one attack. A hit gets ONE weapon damage roll. If the attacker has the Savage Attacker feat, label the two rolls (Savage Attacker) and use only the higher one; otherwise remove the duplicate and recompute the result."];
+    }
+  }
+  return [];
+}
+
 /** Flags a turn whose narration says items or coins were taken but whose report recorded none. */
 export function auditLootRecorded(text: string, report: unknown): string[] {
   const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
@@ -155,5 +191,163 @@ export function auditLootRecorded(text: string, report: unknown): string[] {
   if (hasList(cc.equipment_changes) || coins || hasList(pc.gear) || hasList(pc.recruit)) return [];
   return [
     "The narration says items or coins were taken, found or looted, but nothing was recorded. Call report_turn again with the SAME rolls and record it now: character_changes.equipment_changes (add each item with SRD names and quantities) and character_changes.coin_changes for coins, or party_changes.gear for a companion. If nothing was really acquired, rewrite the narration so it does not say so.",
+  ];
+}
+
+
+/** Flags a turn where the story names an item as taken (by anyone) but the report never records that item, even if other loot was recorded. */
+export function auditLootItemsRecorded(text: string, report: unknown): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const verbs = /\b(?:take|takes|took|taken|pocket|pockets|pocketed|pick(?:s|ed)? up|gather(?:s|ed)?|collect(?:s|ed)?|claim(?:s|ed)?|loot(?:s|ed)?|strip(?:s|ped)?|pull(?:s|ed)?|tuck(?:s|ed)?|stow(?:s|ed)?|slip(?:s|ped)?|keep|keeps|kept|bundle[sd]?|carry|carries|carried|find|finds|found|recover(?:s|ed)?|sling(?:s)?|slung)\b/i;
+  const skip = /\b(?:leave|leaves|left|stays?|stay|remains?|ignore[sd]?|not|never|no|without|still (?:lies|lie|hangs|hang|sits|stands|in the wall))\b/i;
+  const nouns = ["cup", "goblet", "mug", "tankard", "shortsword", "longsword", "greatsword", "scimitar", "rapier", "dagger", "club", "mace", "spear", "axe", "cloak", "boots", "gloves", "clothes", "clothing", "tunic", "belt", "helm", "helmet", "shield", "tally", "ledger", "candle", "lantern", "flask", "mirror", "pendant", "locket", "brooch", "whistle", "dice", "cards", "signet"];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  const pc = r.party_changes && typeof r.party_changes === "object" ? (r.party_changes as Record<string, unknown>) : {};
+  const recorded = JSON.stringify([cc.equipment_changes ?? [], pc.gear ?? [], pc.restore_gear ?? []]).toLowerCase().replace(/[\s_-]+/g, "");
+  const missing = new Set<string>();
+  for (const sentence of prose.split(/(?<=[.!?])\s+/)) {
+    if (!verbs.test(sentence) || skip.test(sentence)) continue;
+    const flat = sentence.toLowerCase();
+    for (const n of nouns) {
+      if (!new RegExp(`\\b${n}s?\\b|\\b${n.replace("shortsword", "short sword").replace("longsword", "long sword")}s?\\b`).test(flat)) continue;
+      if (!recorded.includes(n)) missing.add(n);
+    }
+  }
+  if (missing.size === 0) return [];
+  return [
+    `The narration says these were taken, but none of them is in the report: ${[...missing].join(", ")}. Call report_turn again with the SAME rolls and add every one with character_changes.equipment_changes (the player's pack) or party_changes.gear (a companion's own pack), with the exact quantity the story gave. Group items you narrated as a bundle (cloaks, boots, gloves, clothes) as separate items with quantities. If an item was really left behind, rewrite the narration so it says so.`,
+  ];
+}
+
+/** Flags a turn where the player pays for something and it is handed over, but no item was added to the sheet. */
+export function auditPurchaseRecorded(text: string, report: unknown): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const paid = /\b(?:count|counts|counted|pay|pays|paid|hand|hands|handed|push|pushes|pushed|slide|slides|slid|drop|drops|dropped|toss|tosses|tossed|lay|lays|laid|set|sets|place|places|placed)\b[^.\n]{0,50}\b(?:coins?|gold|silver|copper|gp|sp|cp|purse|sack of coins)\b/i;
+  const handed = /\b(?:sweeps?|swept|slides?|slid|hands?|handed|passes|passed|pushes|pushed|gives?|gave|sets?|places?|placed|tosses|tossed|wraps?|wrapped|bundles?|bundled)\b[^.\n]{0,70}\b(?:toward|towards|across to|over to|to|into) (?:you|your (?:pack|claws|talons|harness))\b|\byou (?:take|collect|pick up|accept|stow|tuck|pack) (?:them|it|the|your|both|each)\b/i;
+  if (!paid.test(prose) || !handed.test(prose)) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  const pc = r.party_changes && typeof r.party_changes === "object" ? (r.party_changes as Record<string, unknown>) : {};
+  const hasList = (v: unknown) => Array.isArray(v) && v.length > 0;
+  if (hasList(cc.equipment_changes) || hasList(pc.gear) || hasList(pc.recruit)) return [];
+  return [
+    "The narration shows the player paying and being handed something, but no item was added to the sheet. If an item was bought, call report_turn again with the SAME rolls and add every item bought to character_changes.equipment_changes with its full quantity (and coin_changes for the price, if not already recorded). If it was only a service, a tip or a bribe with nothing handed over, call report_turn again unchanged.",
+  ];
+}
+
+/** Flags a turn whose story says XP was awarded for a task but whose report recorded no xp_gained (so the sheet never changes). */
+export function auditXpRecorded(text: string, report: unknown): string[] {
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const said = /\b(?:awarded|earn(?:s|ed)?|gain(?:s|ed)?|receive[sd]?|add(?:s|ed)?|give(?:s|n)?|gave|grant(?:s|ed)?)\b[^.\n]{0,40}\b\d{1,5}\s*(?:xp|exp|experience)\b|\b\d{1,5}\s*(?:xp|exp|experience)\b[^.\n]{0,30}\b(?:awarded|earned|gained|added|granted|received)\b/i;
+  if (!said.test(prose)) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  if (Number(cc.xp_gained) > 0) return [];
+  // A fight's XP is paid by the game from the foe ledger, so a fight turn is left alone.
+  if (Array.isArray(r.fight_foes) && r.fight_foes.length > 0) return [];
+  if (Array.isArray(r.fight_foes_remove) && r.fight_foes_remove.length > 0) return [];
+  return [
+    "The narration says Experience Points were awarded, but character_changes.xp_gained is missing or 0, so the character sheet will not change. Call report_turn again with the SAME rolls and put the awarded number in character_changes.xp_gained (a positive whole number), and do not mention XP amounts in the story text itself.",
+  ];
+}
+
+/** Catches words written between an attack roll and its damage roll (the rolls must sit back to back, then the story). */
+export function auditRollOrder(text: string): string[] {
+  const toks: { raw: string; at: number; end: number }[] = [];
+  for (const m of text.matchAll(TOKEN)) toks.push({ raw: m[1], at: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
+  const problems: string[] = [];
+  for (let i = 0; i + 1 < toks.length; i++) {
+    const m = D20.exec(toks[i].raw);
+    if (!(m && /attack|strike/i.test(m[1]) && !/damage/i.test(m[1]))) continue;
+    const next = toks[i + 1];
+    if (!(DAMAGE_WORDS.test(next.raw) && !D20.exec(next.raw))) continue;
+    const between = text.slice(toks[i].end, next.at).replace(/\s+/g, " ").trim();
+    if (/[A-Za-z]{3,}/.test(between)) problems.push(`Words were written between "${m[1].trim()}" and its damage roll. Put the attack roll and all its damage rolls back to back with nothing between them, then describe the result once after the last roll.`);
+  }
+  return problems;
+}
+
+
+export interface CheckParty {
+  name: string;
+  skills: Record<string, { bonus?: number } | undefined> | undefined;
+}
+
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, "");
+
+/** Catches ability or skill checks and saves shown with no modifier at all (a bare d20), which drops the character's bonus. */
+export function auditCheckModifiers(text: string, party: CheckParty[]): string[] {
+  const out: string[] = [];
+  const re = /\u27e6([^\u27e6\u27e7:]*?(?:check|save|saving throw|initiative)[^\u27e6\u27e7:]*):\s*(\d{1,2})\/20([^\u27e6\u27e7]*)\u27e7/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const rest = m[3].trim();
+    // Anything starting with + or - or = carries a modifier or a total.
+    if (/^[+\-=]/.test(rest)) continue;
+    const label = m[1].trim();
+    const skillKey = norm(label.replace(/\(.*?\)/g, "").replace(/\b(check|saving throw|save)\b/gi, ""));
+    const known = party
+      .map((p) => {
+        const entry = p.skills ? Object.entries(p.skills).find(([k]) => norm(k) === skillKey) : undefined;
+        const b = entry?.[1]?.bonus;
+        return typeof b === "number" ? `${p.name} ${b >= 0 ? "+" : ""}${b}` : "";
+      })
+      .filter(Boolean);
+    out.push(
+      `The roll "${label}" is shown as a bare d20 with no modifier. Every ability check, skill check and save shows the d20 PLUS the bonus on the sheet of whoever rolls, and the total, for example 11/20+3 (CHA)+2 (Prof)=16 (a roll with advantage keeps the same pattern). Write +0 only if the bonus is truly 0.${known.length > 0 ? ` Sheet bonuses for this skill: ${known.join(", ")}.` : ""} Name who is rolling in the label, such as "Intimidation Check (Corran)". Redo this roll with the SAME dice and the right bonus, and make the outcome match the new total.`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Flags a turn where every enemy saving throw against the player's spell failed (total under the spell save DC)
+ * but the story has an enemy dodging, taking cover, or taking half damage.
+ */
+export function auditSaveOutcome(text: string, saveDc: number | null, friendlyNames: string[]): string[] {
+  if (saveDc === null) return [];
+  const friends = new Set(friendlyNames.map((n) => n.toLowerCase().replace(/[^a-z]/g, "")).filter(Boolean));
+  friends.add("you");
+  const totals: number[] = [];
+  for (const m of text.matchAll(TOKEN)) {
+    const d = D20.exec(m[1].trim());
+    if (!d || !/\bsave\b/i.test(d[1]) || d[4] === undefined) continue;
+    const who = /\(([^)]*)\)\s*$/.exec(d[1].trim());
+    const name = who ? who[1].toLowerCase().replace(/[^a-z]/g, "") : "";
+    if (!name || friends.has(name)) continue;
+    totals.push(Number(d[4]));
+  }
+  if (totals.length === 0 || totals.some((t) => t >= saveDc)) return [];
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const success =
+    /\b(?:half (?:the )?damage|halved|weaker for the cover|throws? (?:itself|himself|herself|themselves) (?:flat|clear|aside)|dives? clear|dodges? (?:the )?(?:flames|fire|blast|bolt|spell|worst)|leaps? clear|rolls? clear|springs? clear|escapes? (?:the )?(?:flames|fire|blast|worst)|shrugs? off (?:the )?(?:flames|fire|blast|spell)|ducks? (?:behind|under) [^.\n]{0,25}(?:and|as) the (?:fire|flames|blast))\b/i;
+  if (!success.test(prose)) return [];
+  return [
+    `Every enemy saving throw shown failed against the spell save DC of ${saveDc}, but the narration has an enemy dodging, taking cover or taking half damage. A failed save means the full effect: rewrite the narration so each enemy that failed takes the full damage and effect, with the SAME rolls (do not roll new ones).`,
+  ];
+}
+
+/** Flags a turn where a leveled spell from the player's list was cast (its damage/attack/save roll is shown) but no spell slot was reported spent. */
+export function auditSpellSlotSpent(text: string, report: unknown, spells: { name: string; level: number; ritual?: boolean }[]): string[] {
+  const leveled = spells.filter((s) => s.level >= 1 && s.name);
+  if (leveled.length === 0) return [];
+  const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
+  const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
+  if (Array.isArray(cc.spell_slots_used) && cc.spell_slots_used.some((u) => u && typeof u === "object" && Number((u as Record<string, unknown>).count) > 0)) return [];
+  const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  if (/\b(?:ritual|scroll|no slot|without (?:using|spending|expending) a (?:spell )?slot|free(?:ly)? cast)\b/i.test(prose)) return [];
+  const found = new Set<string>();
+  for (const m of text.matchAll(TOKEN)) {
+    const label = m[1].split(":")[0].trim();
+    if (label.includes("(")) continue;
+    for (const s of leveled) {
+      if (s.ritual) continue;
+      if (label.toLowerCase().startsWith(s.name.toLowerCase())) found.add(s.name);
+    }
+  }
+  if (found.size === 0) return [];
+  return [
+    `The narration shows ${[...found].join(", ")} being cast, but no spell slot was reported spent. Call report_turn again with the SAME rolls and add character_changes.spell_slots_used (one entry per slot, the slot level and count 1). If it truly cost no slot (a ritual, a scroll, a free cast), say so in the story instead.`,
   ];
 }

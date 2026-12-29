@@ -15,6 +15,7 @@ import type { PlaySheet } from "@/lib/campaign";
 import { rechargeLabel, resourcesFor } from "@/lib/resources";
 import DragonPanel from "@/components/DragonPanel";
 import ClassJourney from "@/components/ClassJourney";
+import SubclassJourney from "@/components/SubclassJourney";
 import { AGES, COLORS } from "@/lib/dragon";
 
 const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -46,11 +47,25 @@ function FeatureList({ items }: { items: { name: string; description: string; so
       {items.map((f) => (
         <li key={f.name}>
           <span className="font-medium text-neutral-100">{f.name}</span>
-          {f.source ? ` (${f.source})` : ""}: {f.description}
+          {f.source ? ` (${f.source === "True Dragon" ? "Dragon" : f.source})` : ""}: {f.description}
         </li>
       ))}
     </ul>
   );
+}
+
+/** The sheet's own description of an ability that a resource counts uses of (matched by name, ignoring bracketed notes). */
+function resourceDescription(sheet: PlaySheet, resourceName: string): string {
+  const norm = (n: string) => n.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z' ]/g, "").trim();
+  const want = norm(resourceName);
+  if (!want) return "";
+  const all = [...(sheet.classFeatures ?? []), ...(sheet.speciesTraits ?? []), ...(sheet.feats ?? [])];
+  const exact = all.find((f) => norm(f.name) === want);
+  const loose = all.find((f) => {
+    const n = norm(f.name);
+    return n.length > 3 && (n.startsWith(want) || want.startsWith(n));
+  });
+  return (exact ?? loose)?.description ?? "";
 }
 
 export default function SheetView({
@@ -120,11 +135,10 @@ export default function SheetView({
         />
       </div>
 
-      <Panel title="Death saves, exhaustion, conditions">
+      <Panel title="Death saves, conditions">
         <p className="text-sm text-neutral-300">
           Successes {pips(sheet.deathSaves.successes, 3)} / Failures {pips(sheet.deathSaves.failures, 3)}
         </p>
-        <p className="text-sm text-neutral-300">Exhaustion level: {sheet.exhaustionLevel}</p>
         <p className="text-sm text-neutral-300">
           Conditions: {sheet.conditions.length ? sheet.conditions.join(", ") : "None"}
         </p>
@@ -230,9 +244,14 @@ export default function SheetView({
         <div className="mb-4 space-y-2">
           {(sheet.classLevels && sheet.classLevels.length > 0
             ? sheet.classLevels
-            : [{ classId: sheet.classId, level: sheet.level }]
+            : [{ classId: sheet.classId, level: sheet.level, subclass: sheet.subclass }]
           ).map((c) => (
-            <ClassJourney key={c.classId} classId={c.classId} level={c.level} />
+            <div key={c.classId} className="space-y-2">
+              <ClassJourney classId={c.classId} level={c.level} />
+              {(c as { subclass?: string }).subclass ? (
+                <SubclassJourney classId={c.classId} subclass={(c as { subclass?: string }).subclass as string} level={c.level} />
+              ) : null}
+            </div>
           ))}
         </div>
       )}
@@ -255,23 +274,8 @@ export default function SheetView({
         <p className="text-sm text-neutral-300">Tools: {sheet.toolProficiencies.join(", ")}</p>
       </Panel>
 
-      <Panel title="Equipment">
-        {sheet.equipment.length ? (
-          <ul className="space-y-1 text-sm text-neutral-300">
-            {sheet.equipment.map((e) => (
-              <li key={e.name}>
-                {e.equipped ? "● " : "○ "}
-                {e.name}
-                {e.quantity > 1 ? ` x${e.quantity}` : ""}
-                {e.notes ? ` (${e.notes})` : ""}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-neutral-300">No gear.</p>
-        )}
-        <p className="mt-1 text-xs text-neutral-500">● equipped / ○ carried</p>
-        <p className="mt-2 text-sm text-neutral-300">
+      <Panel title="Notable equipment">
+        <p className="text-sm text-neutral-300">
           Magic item attunement: {sheet.attunedItems.length} of 3
           {sheet.attunedItems.length ? ` (${sheet.attunedItems.join(", ")})` : ""}
         </p>
@@ -279,43 +283,46 @@ export default function SheetView({
           Coins: CP {sheet.coins.cp} / SP {sheet.coins.sp} / EP {sheet.coins.ep} / GP {sheet.coins.gp} / PP{" "}
           {sheet.coins.pp}
         </p>
-        <p className="mt-1 text-xs text-neutral-500">
-          Armor Class assumes no armor. Class starting equipment comes in a later phase.
-        </p>
       </Panel>
 
       {resourcesFor(sheet).length > 0 && (
         <Panel title="Class resources">
-          <ul className="text-sm text-neutral-300">
-            {resourcesFor(sheet).map((r) => (
-              <li key={r.id}>
-                {r.name}: {r.max <= 12 ? `${pips(r.max - r.used, r.max)} ` : ""}({r.max - r.used} of {r.max} available)
-                <span className="text-xs text-neutral-500">
-                  {" "}
-                  / returns: {rechargeLabel(r.recharge)}
-                </span>
-                {sheet.dragon && onUseResource && (
-                  <span className="ml-2 inline-flex gap-1 align-middle">
-                    <button
-                      type="button"
-                      disabled={r.used >= r.max}
-                      onClick={() => onUseResource(r.id, 1)}
-                      className="rounded border border-amber-400/60 px-2 py-0.5 text-xs text-amber-100 disabled:opacity-40"
-                    >
-                      Use
-                    </button>
-                    <button
-                      type="button"
-                      disabled={r.used <= 0}
-                      onClick={() => onUseResource(r.id, -1)}
-                      className="rounded border border-neutral-600 px-2 py-0.5 text-xs text-neutral-300 disabled:opacity-40"
-                    >
-                      {r.id === "dragon-breath" ? "Recharged" : "Give back"}
-                    </button>
-                  </span>
-                )}
-              </li>
-            ))}
+          <ul className="space-y-3 text-sm text-neutral-300">
+            {resourcesFor(sheet).map((r) => {
+              const description = resourceDescription(sheet, r.name);
+              return (
+                <li key={r.id}>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-semibold text-neutral-100">{r.name}</span>
+                    <span>
+                      {r.max <= 12 ? `${pips(r.max - r.used, r.max)} ` : ""}({r.max - r.used} of {r.max} available)
+                    </span>
+                    {onUseResource && (
+                      <span className="inline-flex gap-1 align-middle">
+                        <button
+                          type="button"
+                          disabled={r.used >= r.max}
+                          onClick={() => onUseResource(r.id, 1)}
+                          className="rounded border border-amber-400/60 px-2 py-0.5 text-xs text-amber-100 disabled:opacity-40"
+                        >
+                          Use
+                        </button>
+                        <button
+                          type="button"
+                          disabled={r.used <= 0}
+                          onClick={() => onUseResource(r.id, -1)}
+                          className="rounded border border-neutral-600 px-2 py-0.5 text-xs text-neutral-300 disabled:opacity-40"
+                        >
+                          {r.id === "dragon-breath" ? "Recharged" : "Give back"}
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-neutral-500">Returns: {rechargeLabel(r.recharge)}</div>
+                  {description && <p className="mt-1 text-xs text-neutral-400">{description}</p>}
+                </li>
+              );
+            })}
           </ul>
         </Panel>
       )}

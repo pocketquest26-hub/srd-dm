@@ -9,6 +9,7 @@ import { CLASSES, type ClassId, type EquipmentItem } from "@/lib/srd-data";
 import { speciesLabel, type SavedSheet } from "@/lib/character-builder";
 import { NEW_CAMPAIGN_CLOCK, type WorldClock } from "@/lib/world-clock";
 import type { Domain } from "@/lib/domain";
+import type { TrapLine } from "@/lib/traps";
 import { AGES, COLORS } from "@/lib/dragon";
 import { generateThreat } from "@/lib/threat-generator";
 
@@ -22,9 +23,11 @@ export interface ClassLevel {
 /** A chance to change prepared spells (after a rest, or on gaining a level), waiting for the player. */
 export interface PrepChance {
   classId: ClassId;
-  /** "all": change the whole prepared list. "one": replace at most one spell. */
-  mode: "all" | "one";
+  /** "all": change the whole prepared list. "one": replace at most one spell. "none": prepared spells stay as they are. */
+  mode: "all" | "one" | "none";
   reason: string;
+  /** The character may also replace one cantrip (SRD: on gaining a level, or a Wizard after a Long Rest). */
+  cantrip?: boolean;
 }
 
 /** The saved sheet plus things that change during play. */
@@ -38,6 +41,8 @@ export type PlaySheet = SavedSheet & {
   spellPrep?: PrepChance[];
   /** True after a Long Rest: the player may change one Weapon Mastery choice. */
   masterySwap?: boolean;
+  /** True after a Long Rest: the player may offer to change Weapon Mastery choices for party members. */
+  partyMasterySwap?: boolean;
   /** Up to 3 named sets of gear (for example Explore, Ranged, Melee) that can be switched in one action. */
   loadouts?: Loadout[];
   /** Name of the set currently in use. */
@@ -76,6 +81,8 @@ export interface NoteEntry {
 }
 
 export interface CampaignNotes {
+  /** How many companions may be in the party at once, when this story allows more than the usual 3. */
+  maxCompanions?: number;
   npcs: NoteEntry[];
   items: NoteEntry[];
   events: NoteEntry[];
@@ -83,10 +90,22 @@ export interface CampaignNotes {
   groups?: NoteEntry[];
   /** Hidden total XP value of the foes registered for the fight in progress. Kept by the game; paid out when the fight ends. */
   fightXp?: number;
+  /** Armor Class of each foe in the fight in progress (fixed for the whole fight), so the AI has a quick reference. Kept by the game. */
+  fightFoes?: { name: string; ac: number; count: number; xp?: number; down?: number; away?: number; where?: string; carries?: string }[];
+  /** Weapon mastery effects (Vex, Sap, Slow, Topple) currently on foes, so the AI honors them on the next attack or turn. */
+  masteryMarks?: { foe: string; effect: string; by: string; left: number }[];
+  /** People and creatures the story has killed, by name, so nobody who died is ever narrated alive again. Kept by the game. */
+  deaths?: { name: string; where?: string }[];
+  /** Foes of the fight that just ended, kept for a few turns so a search of the bodies is complete and exact. Kept by the game. */
+  fallenFoes?: { name: string; count: number; left: number; where?: string; carries?: string }[];
   /** A short, abbreviated memory of the story so far, written by the AI for itself each turn. Never shown to the player. */
   recap?: string;
   /** Groups the player runs (guild, farms, army...). Exact numbers are hidden from the player. Kept by the game. */
   domain?: Domain;
+  /** Snares and iron hunting traps the player has set out. Kept by the game. */
+  traps?: TrapLine;
+  /** New companions whose class the player may still choose between two options (cleared once chosen or kept). */
+  classChoice?: { companionId: string; name: string; options: string[] }[];
   /** Day, time of day, and the threat/calm timer. Kept by the game, not the AI. */
   clock?: WorldClock;
   /** Hidden loyalty of each group the player leads (0 to 10), with its basis. Never shown to the player. */
@@ -95,6 +114,22 @@ export interface CampaignNotes {
   defaultAttacks?: Record<string, string>;
   /** Characters travelling with the player. Their sheets are built by the game. */
   companions?: Companion[];
+  /** What the party has been told (captives, hideouts, who knows what). Kept by the game. */
+  intel?: IntelEntry[];
+  /** Dropped quests the player just tried to take up again, with the dice result, told to the Dungeon Master once. */
+  questReclaim?: { title: string; ok: boolean; roll: number }[];
+  /** The main quest and side quests the player sees in the Notes tab. Kept by the game. */
+  quests?: Quest[];
+  /** Where every named person is (hidden from the player). Kept by the game. */
+  cast?: CastEntry[];
+  /** The last game day the Dungeon Master did its consistency review. */
+  reviewDay?: number;
+  /** A place where the party can sell things right now (set by the Dungeon Master, used by the sell window). */
+  trade?: { id: number; merchant: string; place: string; rapport: number };
+  /** What the game did in the sell window, told to the Dungeon Master once on the next turn. */
+  tradeNote?: string;
+  /** Mounts and pack animals the party left behind, and where, so they can be found again. */
+  mounts?: { name: string; count: number; where: string; note?: string }[];
   /** A home, camp, or other base with a Storage section. Kept by the game. */
   base?: BaseStash;
   /** Game difficulty: -2 Gentle, -1 Easy, 0 Normal, 1 Hard, 2 Brutal. Changes encounter budgets. */
@@ -132,6 +167,27 @@ export interface Place {
   visited?: boolean;
   /** What has changed since the plan. */
   state?: string;
+  /** What has happened here that must stay true: fights, deaths, damage. Kept by the game. */
+  record?: PlaceRecord;
+}
+
+/** Short facts about a place so the story stays consistent when the party returns or hears of it. */
+export interface PlaceRecord {
+  battles: number;
+  /** Enemies killed here in all fights. */
+  slain: number;
+  /** Named or unusual enemies killed here. */
+  named?: string[];
+  /** Lasting damage: burned down, flooded, collapsed. */
+  damage?: string[];
+}
+
+/** Something the party was told (where captives are held, who knows what), kept so it is never forgotten or contradicted. */
+export interface IntelEntry {
+  subject: string;
+  detail: string;
+  where?: string;
+  status?: "open" | "done";
 }
 
 /** A business, holding, or kingdom the player owns (a home used for storage is a BaseStash instead). */
@@ -179,6 +235,10 @@ export interface BaseStash {
   /** True only when someone reliable watches it (family, a hired guard, a companion staying behind). */
   guarded: boolean;
   guardNote?: string;
+  /** What the camp or home looks like and has built (structures, walls, gates, fire pit), kept short; the DM rewrites it when it changes. */
+  layout?: string;
+  /** The defenses, counted, so the game can roll a theft attempt against them. Reported by the DM. */
+  defense?: { guards: number; captain: boolean; traps: number; wards: number };
   /** True while the party is at the base. */
   playerHere: boolean;
   items: EquipmentItem[];
@@ -390,4 +450,33 @@ export function buildOpeningScene(
     currentScene: situation.sceneTitle,
     lastNarration: `${intro}\n\n${situation.narration}`,
   };
+}
+/** A goal the party is working on. The main quest comes first; side quests follow in the order they were given. */
+export interface Quest {
+  id: string;
+  title: string;
+  kind: "main" | "side";
+  /** What to do, in a sentence or two. */
+  detail: string;
+  status: "active" | "done" | "abandoned";
+  /** Experience paid to the party when the quest is finished. */
+  xp: number;
+  /** Who gave it. */
+  from?: string;
+  /** The place the party was when it was given. */
+  where?: string;
+  /** Set when the player tried to take a dropped quest up again and the dice said it is gone. */
+  unavailable?: boolean;
+  /** Subjects of leads (and names of places or people) this quest is tied to; they are settled when it is done or dropped. */
+  links?: string[];
+  /** Major progress points, each worth experience once. */
+  milestones?: { text: string; xp: number; done?: boolean }[];
+}
+
+/** Where a named person is, kept by the game and never shown to the player. */
+export interface CastEntry {
+  name: string;
+  status: "alive" | "dead" | "captive" | "fled" | "away" | "unknown";
+  where?: string;
+  note?: string;
 }

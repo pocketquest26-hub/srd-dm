@@ -29,6 +29,9 @@ export interface ItemLine {
   itemIndex: number;
   forSale: boolean;
   forHoard: boolean;
+  forStore?: boolean;
+  forTake?: boolean;
+  markQty?: number;
   /** What a magic or special item does, written by the Dungeon Master. */
   details?: string;
   stats?: string;
@@ -114,15 +117,15 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
       const item = sheet.equipment[ii];
       const extraCap = carryCapacityOf(item.name) * item.quantity;
       const customCap = typeof item.capacity === "number" ? item.capacity * item.quantity : 0;
-      const cap = customCap || extraCap;
+      const cap = item.tiedAt ? 0 : customCap || extraCap;
       if (cap > 0) extras.push({ name: item.quantity > 1 ? `${item.name} x${item.quantity}` : item.name, amount: cap });
 
       const extradim = extradimensionalInfo(item.name);
       const { weight, count } = unitWeight(item.name, item.weight);
       const unit = extradim ? extradim.weight : (weight ?? 0);
-      const isAnimal = cap > 0 && weight === null && !extradim;
+      const isAnimal = (cap > 0 || Boolean(item.tiedAt)) && weight === null && !extradim;
       const line: ItemLine = {
-        name: item.name,
+        name: item.tiedAt ? `${item.name} (${item.tiedAt})` : item.name,
         quantity: item.quantity,
         total: isAnimal ? 0 : round(unit * count * item.quantity),
         unknown: weight === null && !extradim && !isAnimal,
@@ -134,6 +137,9 @@ export function partyLoad(party: { name: string; sheet: PlaySheet }[]): PartyLoa
         itemIndex: ii,
         forSale: Boolean(item.forSale),
         forHoard: Boolean(item.forHoard),
+        ...(item.forStore ? { forStore: true } : {}),
+        ...(item.forTake ? { forTake: true } : {}),
+        ...(item.markQty && item.markQty < item.quantity ? { markQty: item.markQty } : {}),
         ...(item.details ? { details: item.details } : {}),
         ...(srdItemStats(item.name) ? { stats: srdItemStats(item.name) as string } : {}),
         ...(item.storedIn ? { storedIn: item.storedIn } : {}),

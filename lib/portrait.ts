@@ -41,12 +41,26 @@ function cleanLook(text: string): string {
     .join(", ");
 }
 
+/**
+ * For the painter only: removes comparisons to creatures ("like an owl's or a cat's", "like a gecko") so the
+ * picture shows the described features, not the animals. Not part of the portrait fingerprint, so older
+ * portraits are not repainted because of it.
+ */
+export function withoutCreatureNames(text: string): string {
+  const poss = /,?\s*\b(?:like|as|similar to|resembling)\s+(?:an?|the)\s+[A-Za-z-]+(?: [A-Za-z-]+)?(?:'s|s')(?:\s*(?:,|or|and)\s*(?:an?|the)\s+[A-Za-z-]+(?: [A-Za-z-]+)?(?:'s|s'))*/gi;
+  const animals = "owl|cat|gecko|armadillo|bat|hawk|eagle|wolf|bear|lion|tiger|snake|viper|cobra|lizard|frog|toad|spider|scorpion|mantis|octopus|squid|fish|shark|pike|otter|badger|elephant|ape|monkey|hare|rabbit|stag|deer|ram|goat|bull|boar|horse|dragon|tortoise|turtle|crocodile|croc|bird|raven|crow|squirrel|rat|mouse|fox|dog|hound|beetle|ant|bee|wasp|moth|bison|rhino|hippo|ox|ibex";
+  const bare = new RegExp(`,?\\s*\\b(?:like|as|similar to|resembling)\\s+(?:an?|the)\\s+(?:${animals})\\b`, "gi");
+  const adj = new RegExp(`\\b(${animals})(?:ish|like)\\b`, "gi");
+  return text.replace(poss, "").replace(bare, "").replace(adj, "").replace(/\s{2,}/g, " ").replace(/\s+([.,;:])/g, "$1").trim();
+}
+
 export function lookText(sheet: PlaySheet): string {
   const notes = (sheet.appearanceNotes ?? []).join(" ");
   return cleanLook(`${sheet.appearance ?? ""} ${notes}`.replace(/\s+/g, " ").trim()).slice(0, 900);
 }
 
-const SAFE_TAIL = "Family-friendly, suitable for all ages: no nudity, no exposed chest or breasts, no sexual or suggestive content.";
+// Keep this wording positive. Naming forbidden things ("no nudity", "no breasts") makes the painting service's adult-content filter reject the whole prompt.
+const SAFE_TAIL = "Wholesome, family-friendly artwork suitable for all ages.";
 
 /** Bumped when the way portraits are framed or painted changes, so every older portrait is painted again. */
 export const PORTRAIT_VERSION = "v2";
@@ -82,14 +96,41 @@ export function utcDay(d: Date = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): string {
+/** Short, calm backdrops. Each character keeps ONE of these for every portrait, so repaints do not change the setting. */
+const BACKGROUNDS = [
+  "a softly lit dark stone wall",
+  "a misty dark forest at dusk",
+  "a dim candlelit stone hall",
+  "a stormy dusk sky over distant hills",
+  "a dark rocky cave wall with faint glowing embers",
+  "a dark charcoal backdrop with faint warm firelight",
+  "a quiet moonlit courtyard in shadow",
+  "a dark wooden tavern wall with warm lantern glow",
+];
+
+/** The character's fixed portrait background: set on the sheet when known, otherwise chosen steadily from the adventure's id. */
+export function portraitBackground(sheet: PlaySheet, campaignId?: string): string {
+  const custom = (sheet as { portraitBackground?: unknown }).portraitBackground;
+  if (typeof custom === "string" && custom.trim()) return custom.trim().slice(0, 120);
+  const key = campaignId || sheet.name || "x";
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return BACKGROUNDS[(h >>> 0) % BACKGROUNDS.length];
+}
+
+export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string, campaignId?: string): string {
+  const backdrop = portraitBackground(sheet, campaignId);
+  const paintLook = withoutCreatureNames(lookText(sheet));
   if (sheet.dragon) {
     const dr = sheet.dragon;
     const age = AGES[dr.age].name.toLowerCase();
     return [
-      `Digital art fantasy portrait of ${/^[aeiou]/.test(age) ? "an" : "a"} ${age} ${dr.color} dragon, painterly style, soft dramatic lighting, plain dark background. Show the whole upper body, head, neck, wings and claws, facing the viewer. ${AGES[dr.age].size} size.`,
-      lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
-      requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
+      `Digital art fantasy portrait of ${/^[aeiou]/.test(age) ? "an" : "a"} ${age} ${dr.color} dragon, painterly style, soft dramatic lighting, The background is ${backdrop}, the same backdrop every time. Show the whole upper body, head, neck, wings and claws, facing the viewer. ${AGES[dr.age].size} size.`,
+      paintLook ? `Appearance: ${paintLook}` : "",
+      requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${withoutCreatureNames(requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS))}.` : "",
       "No people, no text, no watermark.",
       SAFE_TAIL,
     ]
@@ -100,17 +141,22 @@ export function portraitPrompt(sheet: PlaySheet, requestedChanges?: string): str
   const gender = ((sheet as SavedSheet).gender ?? "").toLowerCase();
   const isHybrid = sheet.speciesId === "hybrid";
   const species = isHybrid
-    ? "a monstrous hybrid humanoid made of several different creatures"
+    ? ""
     : speciesLabel(sheet.speciesId, sheet.speciesOptionId) || SPECIES[sheet.speciesId]?.name || "humanoid";
   const cls = CLASSES[sheet.classId]?.name ?? "adventurer";
-  const gear = visibleGear(sheet);
+  // Not part of the fingerprint, so older portraits are not repainted: an unarmed strike is not an item to paint.
+  const gear = visibleGear(sheet).filter((g) => !/unarmed/i.test(g));
+  const article = (w: string) => (/^[aeiou]/i.test(w) ? "an" : "a");
+  const subject = isHybrid ? "monstrous hybrid humanoid made of several different creatures" : species;
+  const who = `${gender ? gender + " " : ""}${subject}`;
   const parts = [
-    "Digital art fantasy character portrait, painterly style, soft dramatic lighting, plain dark background. WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the whole torso, both shoulders, the chest, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
-    `A ${gender ? gender + " " : ""}${species} ${cls.toLowerCase()}.`,
-    lookText(sheet) ? `Appearance: ${lookText(sheet)}` : "",
+    // The player's own description comes first, because the painter pays most attention to the start of the prompt.
+    paintLook ? `Appearance: ${paintLook}` : "",
+    requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${withoutCreatureNames(requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS))}.` : "",
+    `The character is ${article(who)} ${who}, ${article(cls)} ${cls.toLowerCase()}.`,
     gear.length > 0 ? `Wearing and carrying: ${gear.join(", ")}.` : "",
-    requestedChanges && !mentionsNudity(requestedChanges) ? `Requested changes: ${requestedChanges.replace(/\s+/g, " ").trim().slice(0, REQUEST_MAX_CHARS)}.` : "",
-    "Fully clothed in modest fantasy clothing or armor that covers the whole torso, no text, no watermark.",
+    "Digital art fantasy character portrait, painterly style, soft dramatic lighting. " + "The background is " + backdrop + ", the same backdrop every time" + ". WIDE WAIST-UP FRAMING: a three-quarter body shot from the head down to the belt and hips, showing the upper body, both shoulders, the arms and the hands at the waist, with the head taking up only the top fifth of the picture. Do not crop at the shoulders and do not make a close-up of the face. Facing the viewer.",
+    "No text, no watermark.",
     SAFE_TAIL,
   ];
   return parts.filter(Boolean).join(" ").slice(0, 1800);

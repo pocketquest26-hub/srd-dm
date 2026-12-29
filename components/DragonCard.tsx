@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { DRAGON_ADDON, type TokenInfo } from "@/lib/tokens";
 
 /** The Dragon Character card on the landing page: it opens the creator for players with Dragon Access, and the payment page for everyone else. */
-export default function DragonCard() {
+export default function DragonCard({ className, style, shade, titleClass }: { className: string; style: CSSProperties; shade: CSSProperties; titleClass: string }) {
   const [hasAccess, setHasAccess] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
 
@@ -33,19 +33,19 @@ export default function DragonCard() {
   }, []);
 
   return (
-    <div className="relative">
-      <Link
-        href={hasAccess ? "/create?kind=dragon" : "/tokens"}
-        className="flex min-h-[104px] flex-col gap-1.5 rounded-2xl border border-amber-900 bg-stone-900 px-5 py-4 hover:border-amber-400"
-      >
-        <span className="text-xl font-bold text-amber-100">Dragon Character</span>
-        <span className="text-sm leading-snug text-stone-300">Take to the sky as a dragon character, growing from a hatchling into an ancient dragon.</span>
-      </Link>
-      {!hasAccess && (
-        <span className="pointer-events-none absolute right-4 top-4 rounded-full border border-amber-400 bg-amber-900/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-100">
-          {subscribed ? `Add for ${DRAGON_ADDON.price}/mo` : `From ${DRAGON_ADDON.price}/mo`}
+    <Link href={hasAccess ? "/create?kind=dragon" : "/tokens"} className={className} style={style}>
+      <div aria-hidden className="absolute inset-0" style={shade} />
+      <div className="relative flex flex-col gap-1 px-4 pb-4 pt-3.5">
+        {!hasAccess && (
+          <span className="self-start whitespace-nowrap rounded-full border border-amber-400 bg-[rgba(5,14,17,0.75)] px-2.5 py-0.5 text-[11px] font-bold text-amber-100">
+            {subscribed ? `Add for ${DRAGON_ADDON.price}/mo` : `From ${DRAGON_ADDON.price}/mo`}
+          </span>
+        )}
+        <span className={`${titleClass} text-[21px] font-bold text-[#f8e7c0]`}>Dragon Character</span>
+        <span className="text-[13px] leading-snug text-[#d8c9a8]">
+          Take to the sky as a dragon character, growing from a hatchling into an ancient dragon.
         </span>
-      )}
-    </div>
+      </div>
+    </Link>
   );
 }

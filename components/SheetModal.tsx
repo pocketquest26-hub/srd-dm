@@ -3,6 +3,7 @@
 import { useState } from "react";
 import SheetView from "@/components/SheetView";
 import type { Campaign } from "@/lib/campaign";
+import PortraitChoice from "@/components/PortraitChoice";
 import { REQUEST_MAX_CHARS, lookText, utcDay } from "@/lib/portrait";
 import { resourcesFor } from "@/lib/resources";
 import { createClient } from "@/lib/supabase/client";
@@ -17,15 +18,18 @@ interface Props {
   /** A companion's Cast button: puts "<Name> casts <Spell>." in the message box and returns to the story. */
   onCompanionCast: (companionName: string, spell: string) => void;
   onUseAttack?: (attackName: string) => void;
+  onUseResourceText?: (resourceName: string) => void;
 }
 
 /** The character sheet window: your sheet and your companions' sheets. */
-export default function SheetModal({ campaign, onClose, onCompanionLevels, onPortrait, onCompanionCast, onUseAttack }: Props) {
+export default function SheetModal({ campaign, onClose, onCompanionLevels, onPortrait, onCompanionCast, onUseAttack, onUseResourceText }: Props) {
   const [who, setWho] = useState<string>("me");
   const [recreating, setRecreating] = useState(false);
   const [request, setRequest] = useState("");
   const [busy, setBusy] = useState(false);
   const [portraitMsg, setPortraitMsg] = useState<string | null>(null);
+  // A freshly painted portrait waiting for the player to keep it or keep the old one.
+  const [pending, setPending] = useState<{ url: string; request: string } | null>(null);
   const recreatedToday = campaign.portrait_recreated_on === utcDay();
 
   /** Tap to use (or give back) one use of a dragon counter. Saved to the character sheet right away. */
@@ -35,6 +39,7 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
     if (!res) return;
     const used = Math.min(res.max, Math.max(0, res.used + delta));
     if (used === res.used) return;
+    if (delta > 0 && !sheet.dragon) onUseResourceText?.(res.name);
     const next = { ...sheet, resourceUsed: { ...(sheet.resourceUsed ?? {}), [id]: used } };
     onPortrait({ character_sheet: next }); // shows the change at once; the same callback merges any campaign field
     try {
@@ -45,37 +50,61 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
     }
   }
 
-  async function recreate() {
+  async function recreate(fresh: boolean) {
     setBusy(true);
     setPortraitMsg(null);
     try {
       const res = await fetch("/api/portrait", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campaignId: campaign.id, mode: "recreate", request }),
+        body: JSON.stringify({ campaignId: campaign.id, mode: "recreate", request, fresh }),
       });
       const d = (await res.json().catch(() => null)) as
-        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean })
+        | (Partial<Campaign> & { url?: string | null; hash?: string | null; limited?: string; failed?: boolean; blocked?: boolean; status?: number; pending?: boolean })
         | null;
       if (d?.blocked) {
         setPortraitMsg("Portraits have to be family-friendly, so that request was not used. Try describing something else.");
       } else if (d?.limited === "recreate") {
         onPortrait({ portrait_recreated_on: utcDay() });
         setPortraitMsg("You already recreated this portrait today. Try again tomorrow.");
-      } else if (d?.url && !d.failed && d.portrait_recreated_on) {
-        onPortrait({
-          portrait_url: d.url,
-          portrait_hash: d.hash ?? null,
-          portrait_recreated_on: d.portrait_recreated_on,
-          ...(d.character_sheet ? { character_sheet: d.character_sheet } : {}),
-        });
+      } else if (d?.url && d.pending && !d.failed && d.portrait_recreated_on) {
+        onPortrait({ portrait_recreated_on: d.portrait_recreated_on });
+        setPending({ url: d.url, request });
         setRecreating(false);
-        setRequest("");
+      } else if (d?.failed && (d.status === 402 || d.status === 429)) {
+        setPortraitMsg("The portrait painter is busy or out of capacity right now. Nothing was used up, so please try again in a few minutes.");
       } else {
         setPortraitMsg("The portrait could not be made just now. Nothing was used up, so you can try again.");
       }
     } catch {
       setPortraitMsg("The portrait could not be made just now. Nothing was used up, so you can try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function choose(keepNew: boolean) {
+    if (!pending) return;
+    setBusy(true);
+    setPortraitMsg(null);
+    try {
+      const res = await fetch("/api/portrait", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId: campaign.id, mode: keepNew ? "accept" : "discard", newUrl: pending.url, request: pending.request }),
+      });
+      const d = (await res.json().catch(() => null)) as (Partial<Campaign> & { url?: string | null; hash?: string | null; failed?: boolean }) | null;
+      if (!res.ok || d?.failed) {
+        setPortraitMsg("That did not save. Please try again.");
+        return;
+      }
+      if (keepNew && d?.url) {
+        onPortrait({ portrait_url: d.url, portrait_hash: d.hash ?? null, ...(d.character_sheet ? { character_sheet: d.character_sheet } : {}) });
+      }
+      setPending(null);
+      setRequest("");
+    } catch {
+      setPortraitMsg("That did not save. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -123,6 +152,17 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
             {recreatedToday && <p className="mt-1 text-xs text-neutral-400">Already recreated today. Available again tomorrow.</p>}
           </div>
         )}
+        {pending && (
+          <PortraitChoice
+            oldUrl={campaign.portrait_url ?? null}
+            newUrl={pending.url}
+            busy={busy}
+            message={portraitMsg}
+            note="Today's recreate is used either way. Keeping the old one leaves your character's description as it was."
+            onKeepNew={() => choose(true)}
+            onKeepOld={() => choose(false)}
+          />
+        )}
         {recreating && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
             <div className="w-full max-w-sm rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100">
@@ -136,11 +176,11 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
                 className="mt-2 w-full rounded-lg border border-neutral-600 bg-neutral-950 p-2 text-sm"
               />
               <p className="mt-2 text-xs text-amber-200">
-                The pose and background stay the same unless you ask to change them. Heads up: you can recreate your portrait only once a day. When your character&apos;s look changes in the
+                Adjust this portrait keeps the same picture and changes only what you describe. Start new portrait paints a brand new picture and does not use the current one. Heads up: you can recreate your portrait only once a day. When your character&apos;s look changes in the
                 story, the portrait updates by itself (up to 2 times a day) and that does not use up your recreate.
               </p>
               {portraitMsg && <p className="mt-2 text-xs text-red-300">{portraitMsg}</p>}
-              <div className="mt-4 flex gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={busy}
@@ -152,10 +192,18 @@ export default function SheetModal({ campaign, onClose, onCompanionLevels, onPor
                 <button
                   type="button"
                   disabled={busy || recreatedToday}
-                  onClick={recreate}
-                  className="flex-1 rounded-xl bg-amber-400 px-4 py-2 font-bold text-neutral-950 disabled:opacity-50"
+                  onClick={() => recreate(false)}
+                  className="flex-1 rounded-xl bg-amber-400 px-3 py-2 text-sm font-bold text-neutral-950 disabled:opacity-50"
                 >
-                  {busy ? "Painting..." : "Recreate"}
+                  {busy ? "Painting..." : "Adjust this portrait"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || recreatedToday}
+                  onClick={() => recreate(true)}
+                  className="flex-1 rounded-xl bg-amber-400 px-3 py-2 text-sm font-bold text-neutral-950 disabled:opacity-50"
+                >
+                  {busy ? "Painting..." : "Start new portrait"}
                 </button>
               </div>
             </div>

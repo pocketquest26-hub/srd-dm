@@ -31,6 +31,11 @@ export const DRAGON_COLORS = [
 ] as const;
 export type DragonColor = (typeof DRAGON_COLORS)[number];
 
+export type CoinKind = "cp" | "sp" | "ep" | "gp" | "pp";
+export const COIN_KINDS: CoinKind[] = ["cp", "sp", "ep", "gp", "pp"];
+export const COIN_GP: Record<CoinKind, number> = { cp: 0.01, sp: 0.1, ep: 0.5, gp: 1, pp: 10 };
+export const COIN_NAME: Record<CoinKind, string> = { cp: "copper", sp: "silver", ep: "electrum", gp: "gold", pp: "platinum" };
+
 export type HoardStatus = "in hoard" | "attuned" | "stolen" | "recovered";
 
 export interface HoardItem {
@@ -51,10 +56,14 @@ export interface HoardItem {
   forSale?: boolean;
   /** The player marked it to carry out the next time the dragon leaves the lair. */
   take?: boolean;
-  /** True for the coin pile (value is its gold). */
+  /** True for the coin pile (value is its worth in gold). */
   coins?: boolean;
+  /** The coin pile's coins by kind, so they come back out as the same coins. */
+  coinMix?: Partial<Record<CoinKind, number>>;
   /** The inventory entry it came from, so it comes back unchanged. */
   item?: EquipmentItem;
+  /** For a stack marked Take: how many come out when the dragon leaves the lair (the rest stay). Missing means all of them. */
+  takeQty?: number;
 }
 
 export interface DragonState {
@@ -63,6 +72,11 @@ export interface DragonState {
   age: number;
   /** XP earned since the dragon last aged up. */
   xpInAge: number;
+  /**
+   * Hatchlings only: how many level steps were earned under the old schedule (each step 10% dearer). Steps after those cost
+   * 100 XP more than the one before. Missing on dragons made before this rule: they keep the old schedule until their next XP gain.
+   */
+  hatchLegacy?: number;
   /** Growth perks earned in earlier ages (levels above entry, plus one gift per age-up). */
   banked: number;
   /** Chosen perks, one id per perk point spent (see PERKS). */
@@ -70,10 +84,14 @@ export interface DragonState {
   /** Swaps still available after an age-up. */
   swapsLeft: number;
   ledger: HoardItem[];
+  /** What the lair looks like and has (chambers, entrances, defenses, how the hoard is laid out), kept short; the DM rewrites it when it changes. */
+  layout?: string;
   /** True while the dragon is in its main lair (reported by the Dungeon Master as it enters and leaves). */
   atLair?: boolean;
-  /** Gold the player set aside to put in the hoard the next time the dragon enters its lair. */
+  /** Gold the player set aside to put in the hoard the next time the dragon enters its lair (older saves; newer ones use stashCoins). */
   coinsToStash?: number;
+  /** Coins of any kind the player set aside for the hoard the next time the dragon enters its lair. */
+  stashCoins?: Partial<Record<CoinKind, number>>;
   /** Merchants this dragon has killed. Each one cuts the chance of a visit by a third of the original; three end visits for good. */
   merchantsKilled?: number;
   /** What the game did at the last lair change or merchant visit, told to the Dungeon Master next turn. */
@@ -100,8 +118,6 @@ export interface AgeDef {
   entryLevel: number;
   /** XP cost of the first level step; each next step costs 10% more. */
   firstStep: number;
-  /** XP needed inside the age to qualify for the next age (null for the last age). */
-  qualifyXp: number | null;
   /** Minimum hoard value (gp) and brumation days needed to become this age. */
   hoardMin: number;
   brumationDays: number;
@@ -112,28 +128,39 @@ export interface AgeDef {
 }
 
 export const AGES: AgeDef[] = [
-  { name: "Hatchling", size: "Small", entryLevel: 1, firstStep: 600, qualifyXp: 2000, hoardMin: 0, brumationDays: 0, brumationLabel: "none", reach: 24, lair: "60 ft (a nest)" },
-  { name: "Baby Dragon", size: "Medium", entryLevel: 4, firstStep: 1200, qualifyXp: 4000, hoardMin: 2000, brumationDays: 30, brumationLabel: "1 month", reach: 48, lair: "120 ft" },
-  { name: "Adolescent", size: "Medium", entryLevel: 7, firstStep: 2400, qualifyXp: 5000, hoardMin: 10000, brumationDays: 365, brumationLabel: "1 year", reach: 56, lair: "300 ft" },
-  { name: "Young", size: "Large", entryLevel: 9, firstStep: 5000, qualifyXp: 23000, hoardMin: 40000, brumationDays: 5475, brumationLabel: "15 years", reach: 64, lair: "600 ft" },
-  { name: "Adult", size: "Huge", entryLevel: 13, firstStep: 10000, qualifyXp: 46000, hoardMin: 150000, brumationDays: 9125, brumationLabel: "25 years", reach: 80, lair: "half a mile" },
-  { name: "Elder", size: "Huge", entryLevel: 17, firstStep: 20000, qualifyXp: 93000, hoardMin: 500000, brumationDays: 18250, brumationLabel: "50 years", reach: 96, lair: "1 mile" },
-  { name: "Ancient", size: "Gargantuan", entryLevel: 21, firstStep: 40000, qualifyXp: 187000, hoardMin: 1500000, brumationDays: 27375, brumationLabel: "75 years", reach: 112, lair: "3 miles" },
-  { name: "Legendary", size: "Gargantuan", entryLevel: 25, firstStep: 80000, qualifyXp: null, hoardMin: 5000000, brumationDays: 36500, brumationLabel: "100 years", reach: 128, lair: "6 miles" },
+  { name: "Hatchling", size: "Small", entryLevel: 1, firstStep: 300, hoardMin: 0, brumationDays: 0, brumationLabel: "none", reach: 24, lair: "60 ft (a nest)" },
+  { name: "Baby Dragon", size: "Medium", entryLevel: 3, firstStep: 1200, hoardMin: 1000, brumationDays: 30, brumationLabel: "1 month", reach: 48, lair: "120 ft" },
+  { name: "Adolescent", size: "Medium", entryLevel: 6, firstStep: 2400, hoardMin: 5000, brumationDays: 365, brumationLabel: "1 year", reach: 56, lair: "300 ft" },
+  { name: "Young", size: "Large", entryLevel: 9, firstStep: 5000, hoardMin: 25000, brumationDays: 5475, brumationLabel: "15 years", reach: 64, lair: "600 ft" },
+  { name: "Adult", size: "Huge", entryLevel: 13, firstStep: 10000, hoardMin: 150000, brumationDays: 9125, brumationLabel: "25 years", reach: 80, lair: "half a mile" },
+  { name: "Elder", size: "Huge", entryLevel: 17, firstStep: 20000, hoardMin: 750000, brumationDays: 18250, brumationLabel: "50 years", reach: 96, lair: "1 mile" },
+  { name: "Ancient", size: "Gargantuan", entryLevel: 21, firstStep: 40000, hoardMin: 3000000, brumationDays: 27375, brumationLabel: "75 years", reach: 112, lair: "3 miles" },
+  { name: "Legendary", size: "Gargantuan", entryLevel: 25, firstStep: 80000, hoardMin: 15000000, brumationDays: 36500, brumationLabel: "100 years", reach: 128, lair: "6 miles" },
 ];
 
-/** XP cost of step n (1 = first) inside an age: the first step times 1.1 for every step before it, to the nearest 10. */
-export function stepCost(age: number, n: number): number {
+/** XP cost of step n (1 = first) inside an age on the old schedule: the first step times 1.1 for every step before it, to the nearest 10. */
+function oldStepCost(age: number, n: number): number {
   const first = AGES[age]?.firstStep ?? 600;
   return Math.round((first * Math.pow(1.1, n - 1)) / 10) * 10;
 }
 
+/**
+ * XP cost of step n (1 = first) inside an age. Hatchlings pay 100 XP more for each step than for the one before
+ * (300, 400, 500, ...); steps already earned under the old schedule (hatchLegacy) keep their old cost. Every other age is unchanged.
+ */
+export function stepCost(age: number, n: number, hatchLegacy?: number): number {
+  if (age !== 0 || hatchLegacy === undefined) return oldStepCost(age, n);
+  if (n <= hatchLegacy) return oldStepCost(age, n);
+  const base = hatchLegacy >= 1 ? oldStepCost(age, hatchLegacy) : AGES[0].firstStep - 100;
+  return base + 100 * (n - hatchLegacy);
+}
+
 /** How many levels above the entry level a dragon has with this much XP inside its age. */
-export function levelsAbove(age: number, xpInAge: number): number {
+export function levelsAbove(age: number, xpInAge: number, hatchLegacy?: number): number {
   let n = 0;
   let total = 0;
   while (n < 400) {
-    const next = stepCost(age, n + 1);
+    const next = stepCost(age, n + 1, hatchLegacy);
     if (total + next > xpInAge) break;
     total += next;
     n++;
@@ -142,15 +169,15 @@ export function levelsAbove(age: number, xpInAge: number): number {
 }
 
 /** XP still needed for the next level inside the age, with the XP already toward it. */
-export function nextStep(age: number, xpInAge: number): { cost: number; have: number } {
-  const n = levelsAbove(age, xpInAge);
+export function nextStep(age: number, xpInAge: number, hatchLegacy?: number): { cost: number; have: number } {
+  const n = levelsAbove(age, xpInAge, hatchLegacy);
   let total = 0;
-  for (let i = 1; i <= n; i++) total += stepCost(age, i);
-  return { cost: stepCost(age, n + 1), have: xpInAge - total };
+  for (let i = 1; i <= n; i++) total += stepCost(age, i, hatchLegacy);
+  return { cost: stepCost(age, n + 1, hatchLegacy), have: xpInAge - total };
 }
 
 export function dragonLevel(d: DragonState): number {
-  return AGES[d.age].entryLevel + levelsAbove(d.age, d.xpInAge);
+  return AGES[d.age].entryLevel + levelsAbove(d.age, d.xpInAge, d.hatchLegacy);
 }
 
 /* ------------------------------------------------------------------ */
@@ -304,7 +331,7 @@ export function countPerk(perks: string[], base: string): number {
 }
 
 export function perksEarned(d: DragonState): number {
-  return d.banked + levelsAbove(d.age, d.xpInAge);
+  return d.banked + levelsAbove(d.age, d.xpInAge, d.hatchLegacy);
 }
 
 export function perkPointsLeft(d: DragonState): number {
@@ -402,6 +429,20 @@ export function isRobbed(d: DragonState): boolean {
 const gpText = (n: number) => `${Math.round(n).toLocaleString("en-US")} gp`;
 const baseName = (n: string) => n.replace(/\s+x\d+$/i, "").trim();
 
+/** Everything set aside for the hoard, by coin kind (older saves held gold only). */
+export function stashOf(d: DragonState): Record<CoinKind, number> {
+  const out: Record<CoinKind, number> = { cp: 0, sp: 0, ep: 0, gp: Math.max(0, Math.trunc(d.coinsToStash ?? 0)), pp: 0 };
+  for (const k of COIN_KINDS) out[k] += Math.max(0, Math.trunc(d.stashCoins?.[k] ?? 0));
+  return out;
+}
+
+/** Plain words for some coins, such as "12 gp, 40 sp". */
+export function coinText(mix: Partial<Record<CoinKind, number>>): string {
+  return COIN_KINDS.filter((k) => (mix[k] ?? 0) > 0).map((k) => `${(mix[k] ?? 0).toLocaleString("en-US")} ${k}`).join(", ");
+}
+
+const coinWorth = (mix: Partial<Record<CoinKind, number>>): number => Math.round(COIN_KINDS.reduce((s, k) => s + (mix[k] ?? 0) * COIN_GP[k], 0) * 100) / 100;
+
 /** The dragon walks into its lair: everything marked for the hoard moves into it, and the coins set aside go in. */
 export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } {
   const d = sheet.dragon;
@@ -411,13 +452,15 @@ export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
   let value = 0;
   const keep: EquipmentItem[] = [];
   for (const e of sheet.equipment) {
-    if (!e.forHoard) {
+    if (!e.forHoard && !e.forStore) {
       keep.push(e);
       continue;
     }
-    const v = stackValueGp(e);
+    const whole = Math.max(1, e.quantity);
+    const q = e.markQty && e.markQty > 0 ? Math.min(whole, Math.trunc(e.markQty)) : whole;
+    if (q < whole) keep.push({ ...e, quantity: whole - q, forHoard: false, forStore: false, markQty: undefined });
+    const v = q < whole ? stackValueGp({ ...e, quantity: q }) : stackValueGp(e);
     const name = baseName(e.name);
-    const q = Math.max(1, e.quantity);
     const at = ledger.findIndex((i) => !i.coins && i.name.toLowerCase() === name.toLowerCase());
     if (at >= 0) {
       const cur = ledger[at];
@@ -432,26 +475,70 @@ export function enterLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
         ...(e.rarity ? { magic: true } : {}),
         added: "placed in the lair",
         quantity: q,
-        item: { ...e, forHoard: false, forSale: false, equipped: false, quantity: q },
+        item: { ...e, forHoard: false, forStore: false, forSale: false, markQty: undefined, equipped: false, quantity: q },
       });
     }
     placed.push(q > 1 ? `${name} x${q}` : name);
     value += v;
   }
   let coins = sheet.coins;
-  const gold = Math.max(0, Math.min(Math.trunc(d.coinsToStash ?? 0), sheet.coins.gp));
-  if (gold > 0) {
-    coins = { ...coins, gp: coins.gp - gold };
+  const want = stashOf(d);
+  const put: Partial<Record<CoinKind, number>> = {};
+  for (const k of COIN_KINDS) {
+    const n = Math.max(0, Math.min(want[k], coins[k]));
+    if (n > 0) {
+      put[k] = n;
+      coins = { ...coins, [k]: coins[k] - n };
+    }
+  }
+  const coinValue = coinWorth(put);
+  if (coinValue > 0) {
     const at = ledger.findIndex((i) => i.coins);
-    if (at >= 0) ledger[at] = { ...ledger[at], value: ledger[at].value + gold };
-    else ledger.push({ id: Math.random().toString(36).slice(2, 10), name: "Gold coins", value: gold, where: "main", status: "in hoard", added: "placed in the lair", coins: true });
-    placed.push(gpText(gold) + " in coins");
-    value += gold;
+    if (at >= 0) {
+      const cur = ledger[at];
+      const mix: Partial<Record<CoinKind, number>> = { ...(cur.coinMix ?? { gp: cur.value }) };
+      for (const k of COIN_KINDS) if (put[k]) mix[k] = (mix[k] ?? 0) + (put[k] ?? 0);
+      ledger[at] = { ...cur, name: Object.keys(mix).some((k) => k !== "gp" && (mix[k as CoinKind] ?? 0) > 0) ? "Coins" : cur.name, coinMix: mix, value: coinWorth(mix) };
+    } else {
+      ledger.push({ id: Math.random().toString(36).slice(2, 10), name: Object.keys(put).every((k) => k === "gp") ? "Gold coins" : "Coins", value: coinValue, where: "main", status: "in hoard", added: "placed in the lair", coins: true, coinMix: put });
+    }
+    placed.push(coinText(put) + " in coins");
+    value += coinValue;
   }
   const line = placed.length > 0 ? `You settle ${placed.join(", ")} into your hoard (worth ${gpText(value)}).` : "";
   const note = placed.length > 0 ? `HOARD (done by the game): on entering the lair, ${placed.join(", ")} went into the hoard, worth ${gpText(value)}. Do not report these items yourself.` : "";
-  const next: DragonState = { ...d, ledger, atLair: true, coinsToStash: undefined, ...(note ? { pendingHoard: note } : {}) };
+  const next: DragonState = { ...d, ledger, atLair: true, coinsToStash: undefined, stashCoins: undefined, ...(note ? { pendingHoard: note } : {}) };
   return { sheet: { ...sheet, equipment: keep, coins, dragon: next }, line };
+}
+
+/**
+ * While the dragon is in its lair, anything marked for the hoard (by a tick in the inventory or by the player telling
+ * the Dungeon Master to put it there) goes in right away. Names the DM lists in dragon_changes.deposit are marked first.
+ */
+export function depositAtLair(sheet: PlaySheet, changes: unknown): PlaySheet {
+  const d = sheet.dragon;
+  if (!d || !d.atLair) return sheet;
+  const rec = isRec(changes) ? changes : {};
+  const names = Array.isArray(rec.deposit) ? rec.deposit.filter((n): n is string => typeof n === "string").map((n) => n.trim().toLowerCase()).filter(Boolean).slice(0, 30) : [];
+  const gold = typeof rec.deposit_gold === "number" && Number.isFinite(rec.deposit_gold) ? Math.max(0, Math.min(1_000_000, Math.trunc(rec.deposit_gold))) : 0;
+  let equipment = sheet.equipment;
+  if (names.length > 0) {
+    equipment = equipment.map((e) => {
+      const en = baseName(e.name).toLowerCase();
+      return names.some((n) => en === n || en.includes(n) || n.includes(en)) ? { ...e, forHoard: true, markQty: undefined, equipped: false } : e;
+    });
+  }
+  const stash = stashOf(d);
+  stash.gp += gold;
+  const mixIn: Record<string, unknown> = isRec(rec.deposit_coins) ? rec.deposit_coins : {};
+  for (const k of COIN_KINDS) {
+    const v = mixIn[k];
+    if (typeof v === "number" && Number.isFinite(v)) stash[k] += Math.max(0, Math.min(1_000_000, Math.trunc(v)));
+  }
+  const anyCoins = COIN_KINDS.some((k) => stash[k] > 0);
+  const marked = equipment.some((e) => e.forHoard || e.forStore);
+  if (!marked && !anyCoins) return sheet;
+  return enterLair({ ...sheet, equipment, dragon: { ...d, coinsToStash: undefined, stashCoins: anyCoins ? stash : undefined } }).sheet;
 }
 
 /** The dragon leaves its lair: everything marked Take comes out of the hoard into its pack. */
@@ -468,10 +555,17 @@ export function leaveLair(sheet: PlaySheet): { sheet: PlaySheet; line: string } 
       continue;
     }
     if (i.coins) {
-      coins = { ...coins, gp: coins.gp + i.value };
-      taken.push(gpText(i.value) + " in coins");
+      const mix = i.coinMix ?? { gp: i.value };
+      for (const k of COIN_KINDS) if (mix[k]) coins = { ...coins, [k]: coins[k] + (mix[k] ?? 0) };
+      taken.push(coinText(mix) + " in coins");
     } else {
-      const q = Math.max(1, i.quantity ?? 1);
+      const total = Math.max(1, i.quantity ?? 1);
+      const q = Math.min(total, Math.max(1, i.takeQty ?? total));
+      if (q < total) {
+        // Only part of the stack comes out; the rest stays in the hoard.
+        const left = total - q;
+        ledger.push({ ...i, take: false, takeQty: undefined, quantity: left, value: Math.round((i.value * left) / total), item: i.item ? { ...i.item, quantity: left } : undefined });
+      }
       const back: EquipmentItem = i.item ? { ...i.item, quantity: q } : { name: i.name, quantity: q };
       const at = equipment.findIndex((e) => e.name.toLowerCase() === back.name.toLowerCase() && !e.equipped);
       if (at >= 0) equipment[at] = { ...equipment[at], quantity: equipment[at].quantity + q };
@@ -574,7 +668,8 @@ export function ageUpCheck(d: DragonState): AgeUpCheck {
   const next = AGES[d.age + 1];
   if (!next) return { ok: false, next: null, needs: [] };
   const needs: string[] = [];
-  if (dragonLevel(d) < next.entryLevel) needs.push(`Reach level ${next.entryLevel} (you are level ${dragonLevel(d)}).`);
+  const needLevel = next.entryLevel;
+  if (dragonLevel(d) < needLevel) needs.push(`Reach level ${needLevel} (you are level ${dragonLevel(d)}).`);
   const hv = hoardValue(d);
   if (hv < next.hoardMin) needs.push(`A hoard worth at least ${next.hoardMin.toLocaleString("en-US")} gp (yours is ${hv.toLocaleString("en-US")} gp).`);
   if (d.brumatedDays < next.brumationDays)
@@ -598,9 +693,32 @@ export function formatDays(days: number): string {
 export function ageUp(sheet: PlaySheet): PlaySheet | null {
   const d = sheet.dragon;
   if (!d || !ageUpCheck(d).ok) return null;
-  const banked = d.banked + levelsAbove(d.age, d.xpInAge) + 1;
+  const banked = d.banked + levelsAbove(d.age, d.xpInAge, d.hatchLegacy) + 1;
   const dragon: DragonState = { ...d, age: d.age + 1, xpInAge: 0, banked, swapsLeft: 2, brumatedDays: 0 };
-  return applyDragon({ ...sheet, dragon });
+  const grown = applyDragon({ ...sheet, dragon });
+  // The sheet's look follows the new body: older "Dragon form:" lines are replaced by one for the new age.
+  const kept = (grown.appearanceNotes ?? []).filter((n) => !n.startsWith("Dragon form:"));
+  return { ...grown, appearanceNotes: [...kept, ageUpLook(grown)].slice(-40) };
+}
+
+const CLAW_LOOK = [
+  "small hooked claws and needle teeth",
+  "sharper, longer claws and a longer snout",
+  "thick curved claws, heavy limbs and growing horns",
+  "long razor claws, a powerful neck and swept-back horns",
+  "great curved talons, thick plated scales and broad wings",
+  "massive talons, a heavy ridged skull and vast wings",
+  "enormous talons, scales like overlapping shields and a crown of horns",
+  "colossal talons, a mountainous frame and wings that darken the ground",
+];
+
+/** One sentence for the character's look after an age-up: new size, claws, build and breath. Written by the game. */
+export function ageUpLook(sheet: PlaySheet): string {
+  const d = sheet.dragon;
+  if (!d) return "";
+  const c = COLORS[d.color];
+  const age = AGES[d.age].name.toLowerCase();
+  return `Dragon form: a ${age} ${c.name.toLowerCase()} dragon, ${sheet.size.toLowerCase()} in size and about ${BODY_LENGTH_FT[d.age]} feet long, with ${CLAW_LOOK[d.age] ?? CLAW_LOOK[CLAW_LOOK.length - 1]}, and a ${c.breath.toLowerCase()} building in the chest.`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -719,63 +837,63 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
   const traits: FeatureEntry[] = [];
   traits.push({
     name: `${age.name} ${c.name} Dragon`,
-    description: `Size ${age.size}. Creature type Dragon. You have no class. Your difficulty rating is ${difficultyRating(d)}. You cannot wear armor or wield weapons in dragon form, and you wear no clothes (your gear rides in a harness pack across your chest and back); your natural Armor Class replaces armor and does not stack with it. Languages: Common and Draconic.`,
-    source: "True Dragon",
+    description: `Size ${age.size}. Creature type Dragon. You have no class. Your difficulty rating is ${difficultyRating(d)}. You cannot wear armor or wield weapons in dragon form, and you wear no clothes (your gear is carried in your backpack); your natural Armor Class replaces armor and does not stack with it. Languages: ${d.age >= 2 ? "Common and Draconic" : "Draconic"}.`,
+    source: "Dragon",
   });
   traits.push({
     name: "Immunities",
     description: `Immune to ${c.damage} damage${c.immuneExtra ? ` and the ${c.immuneExtra}` : ""}.`,
-    source: "True Dragon",
+    source: "Dragon",
   });
-  if (c.special) traits.push({ name: c.special, description: `${c.name} dragon trait.`, source: "True Dragon" });
-  if (c.secondBreath) traits.push({ name: "Second breath", description: `${c.secondBreath} It is an extra Action option that shares your breath recharge.`, source: "True Dragon" });
+  if (c.special) traits.push({ name: c.special, description: `${c.name} dragon trait.`, source: "Dragon" });
+  if (c.secondBreath) traits.push({ name: "Second breath", description: `${c.secondBreath} It is an extra Action option that shares your breath recharge.`, source: "Dragon" });
   if (LEG_RES[d.age] > 0)
     traits.push({
       name: "Legendary Resistance",
       description: `${LEG_RES[d.age]} per day (${LEG_RES[d.age] + (d.age >= 4 ? 1 : 0)} in your lair). If you fail a saving throw, you can choose to succeed instead.`,
-      source: "True Dragon",
+      source: "Dragon",
       uses: { max: LEG_RES[d.age], current: LEG_RES[d.age], recharge: "Other" },
     });
   if (LEG_ACTIONS[d.age] > 0)
     traits.push({
       name: "Legendary Actions",
       description: `${LEG_ACTIONS[d.age]} uses (${LEG_ACTIONS[d.age] + 1} in your lair), all regained at the start of your turn. Right after another creature's turn you can spend one use: Pounce (move up to half your Speed and make one Rend attack), or Cast (cast one of your at-will template spells).`,
-      source: "True Dragon",
+      source: "Dragon",
     });
   if (d.age >= 4 && (c.atWill.length > 0 || c.daily.length > 0))
     traits.push({
       name: "Dragon spells",
       description: `Charisma spellcasting, spell save DC ${spellDc}, spell attack ${sign(pb + chaMod)}. At will: ${c.atWill.join(", ") || "none"}. 1 per day each: ${c.daily.join(", ") || "none"}.`,
-      source: "True Dragon",
+      source: "Dragon",
     });
   const learned = d.perks.filter((p) => perkBase(p) === "spell").map((p) => p.slice(6));
   if (learned.length > 0)
     traits.push({
       name: "Draconic Spells (perks)",
       description: `Charisma spellcasting, spell save DC ${spellDc}, spell attack ${sign(pb + chaMod)}. Cantrips are at will; other spells 1 per day each: ${learned.join(", ")}.`,
-      source: "True Dragon",
+      source: "Dragon",
     });
   traits.push({
     name: "Hoard Bonus",
     description: `Your hoard is worth ${hoardValue(d).toLocaleString("en-US")} gp, so your Hoard Bonus is ${sign(hb)} (adds to breath save DC, Rend damage, all your saving throws and your Perception checks to notice theft; never to attack rolls). Hoard Reach ${hoardReach(d)} miles. Beyond your Hoard Reach the bonus drops by 1.`,
-    source: "True Dragon",
+    source: "Dragon",
   });
   traits.push({
     name: "Lair",
-    description: `Lair radius ${age.lair}. Home Sense: you feel creatures larger than Tiny crossing the lair's edge. Hoard Rest: a long rest on the hoard gives temporary hit points equal to 5 times your proficiency bonus and removes one more exhaustion level.${d.age >= 3 ? " Home Ground (once per long rest, bonus action): turn the ground into difficult terrain for creatures you choose, for 1 minute." : ""}${d.age >= 4 ? " Lair Resistance: one extra Legendary Resistance use in your lair." : ""}`,
-    source: "True Dragon",
+    description: `Lair radius ${age.lair}. Home Sense: you feel creatures larger than Tiny crossing the lair's edge. Hoard Rest: a long rest on the hoard gives temporary hit points equal to 5 times your proficiency bonus.${d.age >= 3 ? " Home Ground (once per long rest, bonus action): turn the ground into difficult terrain for creatures you choose, for 1 minute." : ""}${d.age >= 4 ? " Lair Resistance: one extra Legendary Resistance use in your lair." : ""}`,
+    source: "Dragon",
   });
   traits.push({
     name: "Attunement slots",
     description: `${attunedCount(d)} of ${attunementSlots(d)} used. Every permanent magic item in the hoard uses a slot, whether or not the SRD says it needs attunement.`,
-    source: "True Dragon",
+    source: "Dragon",
   });
 
   const feats: FeatureEntry[] = d.perks
     .filter((p) => perkBase(p) === "feat")
-    .map((p) => ({ name: p.slice(5), description: "Taken with the Draconic Feat perk.", source: "True Dragon" }));
+    .map((p) => ({ name: p.slice(5), description: "Taken with the Draconic Feat perk.", source: "Dragon" }));
   const perkLines: FeatureEntry[] = d.perks.length
-    ? [{ name: "Growth perks", description: d.perks.map(perkLabel).join("; "), source: "True Dragon" }]
+    ? [{ name: "Growth perks", description: d.perks.map(perkLabel).join("; "), source: "Dragon" }]
     : [];
 
   const resist: string[] = [`Immune: ${c.damage}`];
@@ -813,6 +931,33 @@ export function applyDragon(sheet: PlaySheet): PlaySheet {
     attunedItems: d.ledger.filter((i) => i.status === "attuned" && i.magic).map((i) => i.name),
     xp: Math.max(sheet.xp ?? 0, 0),
   };
+}
+
+const BODY_LENGTH_FT = [3, 8, 15, 25, 40, 55, 80, 110];
+
+/** A short story passage for the moment a dragon ages up: body, claws, muscle, breath. Written by the game, no AI cost. */
+export function ageUpNarration(before: PlaySheet, after: PlaySheet): string {
+  const b = before.dragon;
+  const d = after.dragon;
+  if (!b || !d) return "";
+  const c = COLORS[d.color];
+  const age = AGES[d.age].name;
+  const len = BODY_LENGTH_FT[d.age];
+  const oldLen = BODY_LENGTH_FT[b.age];
+  const dice = breathDice(d);
+  const oldDice = breathDice(b);
+  const parts = [
+    `Your bones ache, then stretch. Your scales split and re-form, harder and brighter than before, as your whole body grows and lengthens. You are a ${age} ${c.name} Dragon now, about ${len} feet from snout to tail tip, up from roughly ${oldLen}.`,
+    `Your claws lengthen and sharpen into curved hooks, and your fangs slide longer in your jaws. Thick new muscle ripples across your shoulders, haunches and wings, and your tail swings with real weight behind it.`,
+  ];
+  if (before.size !== after.size) parts.push(`You are ${after.size} now, and the world looks smaller than it did.`);
+  parts.push(
+    dice > oldDice
+      ? `Deep in your chest, your ${c.breath.toLowerCase()} stirs, heavier and hotter than before. You feel it ready to roar out with ${dice}d${c.die} of ${c.damage} behind it.`
+      : `Deep in your chest, your ${c.breath.toLowerCase()} stirs, stronger and steadier than before.`,
+  );
+  parts.push(`You have earned this growth.`);
+  return parts.join(" ");
 }
 
 /** What changed when a dragon aged up, in plain lines for the age-up pop-up. */
@@ -884,6 +1029,7 @@ export function buildDragonSheet(o: DragonOptions): PlaySheet {
     color: o.color,
     age: 0,
     xpInAge: 0,
+    hatchLegacy: 0,
     banked: 0,
     perks: [],
     swapsLeft: 0,
@@ -950,7 +1096,9 @@ export function buildDragonSheet(o: DragonOptions): PlaySheet {
 export function addDragonXp(sheet: PlaySheet, xp: number): PlaySheet {
   const d = sheet.dragon;
   if (!d || xp <= 0) return sheet;
-  const dragon = { ...d, xpInAge: Math.min(50_000_000, d.xpInAge + xp) };
+  // A hatchling made before the new schedule keeps the levels it already earned: freeze them, then the new costs apply.
+  const legacy = d.age === 0 && d.hatchLegacy === undefined ? levelsAbove(0, d.xpInAge) : d.hatchLegacy;
+  const dragon = { ...d, ...(legacy !== undefined ? { hatchLegacy: legacy } : {}), xpInAge: Math.min(50_000_000, d.xpInAge + xp) };
   return applyDragon({ ...sheet, xp: (sheet.xp ?? 0) + xp, dragon });
 }
 
@@ -1028,12 +1176,22 @@ export function applyDragonChanges(sheet: PlaySheet, changes: unknown): PlayShee
     lairLine = moved.line;
   }
 
+  if (typeof changes.layout === "string") {
+    const text = changes.layout.trim().slice(0, 450);
+    if (text) d = { ...d, layout: text };
+    else {
+      const { layout: _drop, ...rest } = d;
+      void _drop;
+      d = rest;
+    }
+  }
+
   const killed = typeof changes.merchants_killed === "number" && Number.isFinite(changes.merchants_killed) ? Math.max(0, Math.min(3, Math.trunc(changes.merchants_killed))) : 0;
   if (killed > 0) d = { ...d, merchantsKilled: Math.min(3, (d.merchantsKilled ?? 0) + killed) };
 
   const days = typeof changes.brumated_days === "number" && Number.isFinite(changes.brumated_days) ? Math.max(0, Math.min(40000, Math.trunc(changes.brumated_days))) : 0;
   if (days > 0) {
-    d = { ...d, brumatedDays: d.brumatedDays + days };
+    // The days themselves are added to the calendar and to the dragon's age by the turn processing; this only heals.
     healed = true;
   }
 
@@ -1116,14 +1274,14 @@ export function dragonResourceDefs(d: DragonState): { id: string; name: string; 
 export function dragonRulesForDm(): string {
   return [
     "TRUE DRAGON HERO. The hero is a dragon (no class), not a humanoid. Their sheet's dragon field is the game's record: age, level, perks, and the hoard ledger. Play the world around a dragon: size matters, people react to a dragon, doors and roads were built for humanoids, and the dragon cannot wear armor or wield weapons. Rend, breath, spells and legendary actions are on the sheet. Follow the sheet's numbers exactly.",
-    "HOW A DRAGON CARRIES THINGS. A dragon wears no clothes at all: never mention a coat, cloak, belt, boots, gloves, pockets, hips, waist, hands or fingers on the dragon, and never describe it dressing, buckling or strapping on a humanoid outfit. Everything it owns in the Inventory is carried in a harness pack: a broad leather strap-harness that crosses the chest and sits between the shoulders behind the wings, with a pouch on each side and a flat roll across the back, sized to the dragon's body (a hatchling's is no bigger than a satchel, a great wyrm's is like a wagon's cargo net). The coin purse is a pouch on that harness. The harness is not armor: it gives no Armor Class and does not stack with natural armor. Quick things (a weapon or tool a dragon cannot use anyway, a potion, a scroll) are fetched from the pack with a talon or the mouth, which takes the same time as the item rule says and never needs hands. Large or awkward loads are held in the claws or the jaws, and a flying dragon cannot also use that claw to fight. Weapons and armor in the pack are cargo to sell, hoard or deliver; the dragon cannot wield or wear them. EVERY dragon hero gets a Harness Pack (an item named exactly \"Harness Pack\", category Container). When the Inventory has none, the game says so in the state lines: follow that line. For a new story, early on (in the first few turns, at a natural moment), have the dragon come across something that can be made into a pack: a discarded strap-harness, a trader's cargo net, a ruined saddle, a broken wagon harness, a length of leather and chain. Say plainly that it can be made into a pack, and let the dragon rig it onto itself with its talons and teeth, then record the Harness Pack in equipment_changes that same turn. If the story is already well underway when you see the line, do not stage a find: simply treat the dragon as already wearing its pack, mention it in passing, and add the Harness Pack that same turn. Never give one to a character who is not a dragon. Describe dragon gear in that way every time, and if an earlier narration mentioned a coat or belt, drop it.",
+    "HOW A DRAGON CARRIES THINGS. Treat a dragon exactly like any other character about gear: the things it owns in the Inventory are simply in its backpack (the SRD Backpack, which holds the usual load), and nobody needs to explain how. Do not describe straps, buckles, rigging or how the pack is worn, and never make carrying, fetching or stowing things a hardship, a complaint, a delay or a hindrance. Items are used and put away at the speed the item rules say, as for anyone. Just say the dragon takes something out or puts it away when it matters, and move on. A dragon wears no clothes, so never mention a coat, cloak, belt, boots, gloves, pockets or a humanoid outfit on it. The pack gives no Armor Class and does not stack with natural armor. A dragon cannot wield weapons or wear armor, so weapons and armor in the pack are cargo to sell, hoard or deliver. Every dragon hero has a Backpack (an item named exactly \"Backpack\", category Container). When the Inventory has none, the game says so in the state lines: follow that line, and add it quietly that same turn with no scene about it and no found object. Never give one to a character who is not a dragon.",
     "DRAGON LANGUAGES. A Hatchling or Baby Dragon knows only Draconic and cannot speak or understand Common; it learns Common as an Adolescent. Check the sheet's languages. Before then it cannot hold a conversation in Common (it may pick up gestures, tone and a few words by guesswork, never full sentences), and people who speak only Common cannot understand it.",
-    "DRAGON COUNTERS. The sheet's Class resources list tracks the Breath Weapon (one use), once-a-day spells and Legendary Resistance. Report each use in resources_used with the exact name. Breath recharge: when the breath is spent, at the start of each of the dragon's turns in combat roll a d6 with a roll token; on a 5 or 6, report resources_used for the Breath Weapon with count -1 to recharge it. A Short or Long Rest also restores it (the game does that when you set rest_taken). A spent breath cannot be used until it recharges.",
+    "DRAGON COUNTERS. The sheet's Class resources list tracks the Breath Weapon (one use), once-a-day spells and Legendary Resistance. Report each use in resources_used with the exact name. Breath recharge (hard rule): the moment the Breath Weapon's damage has been rolled, in the very same turn and right after that damage, roll a d6 with a roll token and show it as ⟦Breath Recharge: N/6⟧. On a 5 or 6 the breath recharges at once: report resources_used for the Breath Weapon first with count 1 (the use) and then a second entry with count -1 (the recharge), and say in the narration that the breath is ready again. On a 1 to 4 it stays spent: report only the use (count 1), and do not mention the failed recharge in the story at all; the roll token alone shows it, with no sentence about the breath still being spent. While the breath is spent, roll the same d6 again at the start of each of the dragon's later turns in that fight, and recharge it on a 5 or 6 the same way. Never skip the recharge roll after a breath. A Short or Long Rest also restores it (the game does that when you set rest_taken). A spent breath cannot be used until it recharges.",
     "HOARD LEDGER. The hoard is everything the dragon has placed in its lair or a cache. Every time treasure is found or placed, report it in dragon_changes.hoard (action add with value_gp, where 'main' or a cache name or 'carried', magic_permanent true for a permanent magic item). Values: coins face value; gems, art and trinkets the value you set when found (never changed afterward); weapons, armor, tools and goods the SRD price; magic items by rarity: common 100, uncommon 500, rare 5,000, very rare 50,000, legendary 250,000 gp. Carried treasure does not count. Gold the dragon puts in the lair must also be taken out of its coins with coin_changes. Stolen items get action update status 'stolen'; recovered ones 'recovered'. The game recomputes the Hoard Bonus.",
     "LAIR, MARKED ITEMS AND MERCHANTS (done by the game). The player marks inventory items for the hoard and sets coins aside; they move into the hoard only when the dragon enters its main lair, and items the player marks Take come out when it leaves. Report dragon_changes.lair 'entered' the turn the dragon arrives inside its main lair and 'left' the turn it sets out; the game moves the items, adds a line to the story, and tells you what moved, so never list those items in the hoard or equipment_changes yourself. NEVER ask the player what an item is worth: the game prices everything (SRD price, an average for like things, magic by rarity). When you add treasure to the hoard yourself, set value_gp the same way, and group like things into one entry (for example 'Daggers x4'). Merchants: the game rolls the dice for each day in the lair. Visits are rare for a good dragon, a little rarer for a neutral one, and very rare for an evil one, because few merchants have the nerve. If the dragon kills or eats a merchant, report dragon_changes.merchants_killed (1 per merchant) once: each kill lowers the chance of future visits by a third of the original, and after three kills no merchant ever comes. When the game says a merchant came, narrate it in a sentence or two, never change the gold, and never invent a visit of your own to buy or sell hoard items.",
     "ATTUNEMENT. Every permanent magic item in the hoard uses an attunement slot, whether or not the SRD says it needs attunement, except consumables, and items that need a humanoid hand (only usable if the dragon has a way to use hands, or with a check you decide). Attuning takes a short rest in the hoard room. Report attuned items with status 'attuned'. If an attuned item is stolen, its magic stops at once and the dragon knows immediately from any distance.",
     "THEFT (hoard and any ordinary hero's camp cache): sizes by share stolen: Pinch under 1%, Small 1-4%, Moderate 5-14%, Large 15-24%, Raid 25% or more (the Robbed penalty). HEIST: the thieves roll d20 + skill (common +2, skilled +5, expert +8, master +12) against DC 12 + each alert guard 2 + drowsy guard 1 + captain 3 + each mundane lock/trap/ward 2 + each magical ward or guardian creature 3 (max 30), minus 3 if the dragon sleeps or brumates; casing the place gives advantage; beating the DC by 5 or more takes one size bigger; missing by 5 or more triggers the alarm; a natural 1 means the guards quietly alert the owner and ambush the thieves; a natural 20 always succeeds. NOTICE: automatic if an attuned item is stolen, if the value drops below the current Hoard Bonus range, or for a Raid. Otherwise the owner rolls Wisdom (Perception) plus the Hoard Bonus when returning, waking, or counting the hoard (Intelligence (Investigation), an hour) against DC Large 10, Moderate 14, Small 18, Pinch 22, +1 per 2 points the thieves beat the heist DC (max +5), +2 if they tidied up; advantage in the lair. TRAIL: Wisdom (Survival) or Intelligence (Investigation) against DC 10 + thief cover (common 0, skilled 2, expert 4, master 6) + days since the theft (max +10) minus size bonus (Raid 5, Large 3, Moderate 1, Small 0, Pinch -3), plus 2 to 5 for rain, crowds, cities or water; three successes recover the trail, the destination, then the thieves. Use the game's dice for every roll.",
-    "AGING. Time spent adventuring counts toward growing older exactly like time spent brumating: the game adds every day of story time to the dragon's age automatically, so you never report it; report brumated_days only for days spent asleep in brumation. BRUMATION. The dragon may brumate at any time, on its hoard, for any time the player names. You never start it. It heals the dragon fully, restores resources, and gives no XP; report the days slept in dragon_changes.brumated_days. While it sleeps, the game pre-rolled danger rolls (see the game state when the player is brumating): use them in order, one per period (weekly up to a month, monthly up to a year, six-monthly beyond). A d20 of 3 or lower is an interruption (add +1 per point of Hoard Bonus, +2 if the lair is unguarded, +2 after a recent theft or known enemy, -1 per two traps/wards/guardians up to 3, -1 if the hoard is hidden; use judgment to adjust the threshold); the listed d100 says what comes. The dragon wakes at once and the encounter is scaled to its difficulty rating. Progress is kept.",
+    "AGING. Time spent adventuring counts toward growing older exactly like time spent brumating: the game adds every day of story time to the dragon's age automatically, so you never report it; report brumated_days only for days spent asleep in brumation. BRUMATION. The dragon may brumate at any time, on its hoard, for any time the player names. You never start it. It heals the dragon fully, restores resources, and gives no XP; report the days slept in dragon_changes.brumated_days (the game moves the calendar and the dragon's age forward by exactly those days itself, so do NOT also put them in time_passed_minutes or time_passed_periods). While it sleeps, the game pre-rolled danger rolls (see the game state when the player is brumating): use them in order, one per period (weekly up to a month, monthly up to a year, six-monthly beyond). A d20 of 3 or lower is an interruption (add +1 per point of Hoard Bonus, +2 if the lair is unguarded, +2 after a recent theft or known enemy, -1 per two traps/wards/guardians up to 3, -1 if the hoard is hidden; use judgment to adjust the threshold); the listed d100 says what comes. The dragon wakes at once and the encounter is scaled to its difficulty rating. Progress is kept.",
     "THE HOARD BONUS and Hoard Reach are in the game state each turn. Hoard Hunger (+2 or +3): disadvantage on Wisdom saves against charm, compulsion or bribery about treasure. Robbed (a quarter or more lost): disadvantage on Wisdom saves against fear and rage until half is recovered. Beyond the Hoard Reach the bonus is 1 lower. NEVER tell the player about the satellite cache rule. If the player builds a small extra hoard (a cache) within the main hoard's reach and puts in a tenth of the main hoard's value, tell them in story terms that they felt their hoard's reach expand and their hoard-related power come back, and record the cache in the ledger with where set to the cache's name.",
     "GROWTH. The game handles levels, perks and aging up with buttons; do not give out perks. Award XP with xp_gained as usual. A dragon needs a brumation to grow older: do not let it age up in the story by itself.",
     "SECRET HATCHING (only if the dragon sheet has a secretOrigin): the player chose Surprise me, so how this dragon hatched is hidden from them. Use it in the opening scene as what the dragon itself experiences and remembers, revealing details through the story and never as a list, and never say it was randomly chosen. Do not quote the sheet field.",
@@ -1143,15 +1301,18 @@ export function dragonStateLines(sheet: PlaySheet): string[] {
   lines.push(
     d.atLair
       ? "LAIR: the dragon is in its main lair now."
-      : "LAIR: the dragon is away from its lair (or has not reached it yet). Report dragon_changes.lair 'entered' when it arrives at its main lair and 'left' when it leaves it.",
+      : "LAIR: the dragon is away from its lair (or has not reached it yet). You MUST report dragon_changes.lair 'entered' in the same turn the dragon (and its party) arrives at its main lair, and 'left' in the same turn it leaves it; the game moves the hoard items only when you do. While the dragon is IN its lair, when the player tells you to put carried items or gold into the hoard, list them in dragon_changes.deposit (item names) and deposit_gold; the game moves them in at once and you never list them in equipment_changes or coin_changes.",
   );
-  if (!sheet.equipment.some((e) => /harness/i.test(e.name))) {
-    lines.push("NO HARNESS PACK ON THE SHEET: this dragon has no Harness Pack yet. Follow the rule HOW A DRAGON CARRIES THINGS: stage the find early in a new story, or, if the story is already underway, treat the pack as one it already wears. Either way record a Harness Pack (category Container) in equipment_changes this turn.");
+  if (!sheet.equipment.some((e) => /\b(back)?pack\b/i.test(e.name))) {
+    lines.push("NO BACKPACK ON THE SHEET: this dragon has no Backpack yet. Follow the rule HOW A DRAGON CARRIES THINGS: quietly add a Backpack (category Container) in equipment_changes this turn, with no scene and no narration about it.");
   }
+  if (d.layout) lines.push(`LAIR LAYOUT (keep it consistent in every scene in the lair; when something is dug, built, changed or damaged, report the new full text in dragon_changes.layout): ${d.layout}`);
+  else lines.push("LAIR LAYOUT: none recorded yet. When the lair is first described or built, report dragon_changes.layout (1 to 3 short sentences).");
   if (d.pendingHoard) lines.push(d.pendingHoard);
-  const marked = sheet.equipment.filter((e) => e.forHoard).map((e) => e.name);
-  if ((marked.length > 0 || (d.coinsToStash ?? 0) > 0) && !d.atLair) {
-    lines.push(`MARKED FOR THE HOARD (the game moves these in when the dragon enters its lair): ${[...marked, (d.coinsToStash ?? 0) > 0 ? `${d.coinsToStash} gp in coins` : ""].filter(Boolean).join(", ")}.`);
+  const marked = sheet.equipment.filter((e) => e.forHoard || e.forStore).map((e) => (e.markQty && e.markQty < e.quantity ? `${e.name} x${e.markQty}` : e.name));
+  const stashText = coinText(stashOf(d));
+  if ((marked.length > 0 || stashText) && !d.atLair) {
+    lines.push(`MARKED FOR THE HOARD (the game moves these in when the dragon enters its lair): ${[...marked, stashText ? `${stashText} in coins` : ""].filter(Boolean).join(", ")}.`);
   }
   const takeOut = d.ledger.filter((i) => i.take).map((i) => i.name);
   if (takeOut.length > 0 && d.atLair) lines.push(`MARKED TO TAKE OUT (the game moves these into the pack when the dragon leaves): ${takeOut.join(", ")}.`);

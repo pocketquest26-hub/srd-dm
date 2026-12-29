@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { CLASSES } from "@/lib/srd-data";
 import type { Campaign } from "@/lib/campaign";
 import SpellPicker from "@/components/SpellPicker";
-import { applyPrep, prepInfo, skipPrep } from "@/lib/spell-prep";
+import { applyPrep, cantripSwapInfo, prepInfo, skipPrep } from "@/lib/spell-prep";
 
 interface Props {
   campaign: Campaign;
@@ -25,6 +25,8 @@ export default function SpellPrepModal({ campaign, onClose, onDone }: Props) {
 
   const [selected, setSelected] = useState<string[]>(info?.current ?? []);
   const [seenClass, setSeenClass] = useState(chance?.classId ?? null);
+  const [oldCantrip, setOldCantrip] = useState<string | null>(null);
+  const [newCantrip, setNewCantrip] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +44,9 @@ export default function SpellPrepModal({ campaign, onClose, onDone }: Props) {
   const kept = selected.filter((n) => info.current.includes(n)).length;
   const changes = selected.length - kept;
   const tooManyChanges = chance.mode === "one" && changes > 1;
-  const valid = selected.length === info.count && !tooManyChanges;
+  const swapInfo = chance.cantrip ? cantripSwapInfo(sheet, chance.classId) : null;
+  const halfSwap = Boolean(oldCantrip) !== (newCantrip.length > 0);
+  const valid = (chance.mode === "none" || (selected.length === info.count && !tooManyChanges)) && !halfSwap;
 
   async function save(next: typeof sheet) {
     setSaving(true);
@@ -69,7 +73,7 @@ export default function SpellPrepModal({ campaign, onClose, onDone }: Props) {
   function confirm() {
     if (!chance) return;
     try {
-      void save(applyPrep(sheet, chance.classId, selected));
+      void save(applyPrep(sheet, chance.classId, selected, oldCantrip && newCantrip[0] ? { from: oldCantrip, to: newCantrip[0] } : null));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     }
@@ -86,19 +90,52 @@ export default function SpellPrepModal({ campaign, onClose, onDone }: Props) {
         </div>
 
         <p className="mb-1 text-sm text-neutral-300">
-          You can change your prepared spells ({chance.reason}).{" "}
-          {chance.mode === "one"
-            ? "You may replace one spell."
-            : chance.classId === "wizard"
-              ? "Choose from the spells in your spellbook."
-              : "You may change any of them."}
+          {chance.mode === "none"
+            ? `You may replace one cantrip (${chance.reason}).`
+            : `You can change your prepared spells (${chance.reason}). ${
+                chance.mode === "one"
+                  ? "You may replace one spell."
+                  : chance.classId === "wizard"
+                    ? "Choose from the spells in your spellbook."
+                    : "You may change any of them."
+              }`}
         </p>
-        <p className="mb-3 text-xs text-neutral-400">
-          {selected.length} of {info.count} prepared. Tap a spell to prepare it, and tap it again to unprepare it.
-          {chance.mode === "one" ? " To swap a spell, first unprepare one, then pick another." : ""}
-        </p>
+        {chance.mode !== "none" && (
+          <>
+            <p className="mb-3 text-xs text-neutral-400">
+              {selected.length} of {info.count} prepared. Tap a spell to prepare it, and tap it again to unprepare it.
+              {chance.mode === "one" ? " To swap a spell, first unprepare one, then pick another." : ""}
+            </p>
 
-        <SpellPicker options={info.options} selected={selected} max={info.count} onChange={setSelected} />
+            <SpellPicker options={info.options} selected={selected} max={info.count} onChange={setSelected} />
+          </>
+        )}
+
+        {swapInfo && swapInfo.from.length > 0 && (
+          <div className="mt-4">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-200">
+              Replace one cantrip (optional)
+            </h3>
+            <p className="mb-2 text-xs text-neutral-400">First tap the cantrip you want to give up, then pick its replacement.</p>
+            <div className="mb-2 flex flex-wrap gap-2">
+              {swapInfo.from.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => {
+                    setOldCantrip(oldCantrip === n ? null : n);
+                    if (oldCantrip === n) setNewCantrip([]);
+                  }}
+                  className={`rounded-lg border px-3 py-1 text-sm ${oldCantrip === n ? "border-amber-400 bg-amber-400/20 text-amber-100" : "border-neutral-600 text-neutral-300"}`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+            {oldCantrip && <SpellPicker options={swapInfo.options} selected={newCantrip} max={1} onChange={setNewCantrip} />}
+            {halfSwap && <p className="mt-2 text-xs text-red-300">Pick both the cantrip to give up and its replacement, or neither.</p>}
+          </div>
+        )}
 
         {tooManyChanges && (
           <p className="mt-3 text-xs text-red-300">You can replace only one spell this time.</p>
@@ -122,7 +159,7 @@ export default function SpellPrepModal({ campaign, onClose, onDone }: Props) {
             disabled={saving || !valid}
             className="w-2/3 rounded-xl bg-amber-400 p-3 font-bold text-neutral-950 disabled:opacity-40"
           >
-            {saving ? "Saving..." : `Confirm prepared spells`}
+            {saving ? "Saving..." : `${chance.mode === "none" ? "Confirm" : "Confirm prepared spells"}`}
           </button>
         </div>
       </div>

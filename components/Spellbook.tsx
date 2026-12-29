@@ -1,5 +1,6 @@
 "use client";
 
+import { longNote, rowNote } from "@/lib/magic-initiate";
 import { useState } from "react";
 import type { Campaign } from "@/lib/campaign";
 import { findSpell } from "@/lib/srd-spells";
@@ -38,7 +39,34 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
         if (spells.length === 0) return null;
         return (
           <section key={lvl} className="mb-4 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-200">{LEVEL_LABEL(lvl)}</h3>
+            <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-amber-200">
+              <span>{LEVEL_LABEL(lvl)}</span>
+              {(() => {
+                if (lvl === 0) {
+                  return (
+                    <span className="text-base font-normal leading-none text-amber-200" title="Cantrips can be cast as often as you like" aria-label="Cast at will">
+                      ∞
+                    </span>
+                  );
+                }
+                const slot = sc.slots[lvl as SpellLevel];
+                const left = slot.total - slot.expended;
+                if (slot.total <= 0) return null;
+                return (
+                  <span
+                    className="flex flex-wrap justify-end gap-1 text-base leading-none"
+                    title={`${left} of ${slot.total} level ${lvl} slots left`}
+                    aria-label={`${left} of ${slot.total} slots left`}
+                  >
+                    {Array.from({ length: slot.total }, (_, i) => (
+                      <span key={i} className={i < left ? "text-amber-200" : "text-neutral-600"}>
+                        {i < left ? "●" : "○"}
+                      </span>
+                    ))}
+                  </span>
+                );
+              })()}
+            </h3>
             <ul className="space-y-1">
               {spells.map((s) => {
                 const prepared = lvl === 0 || s.prepared !== false;
@@ -60,13 +88,13 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                           isOpen ? "border-amber-400/70 bg-amber-400/10" : "border-neutral-700 hover:border-amber-400/70"
                         } ${disabled ? "text-neutral-500" : "text-neutral-100"}`}
                       >
-                        <span>
+                        <span className="min-w-0 break-words">
                           {s.name}
                           {s.concentration ? " (C)" : ""}
                           {s.ritual ? " (R)" : ""}
                         </span>
                         <span className="ml-2 shrink-0 text-xs text-neutral-500">
-                          {!castable ? "not prepared" : ritualOnly ? "ritual only" : noSlots ? "no slots left" : s.notes ?? ""}
+                          {!castable ? "not prepared" : ritualOnly ? "ritual only" : noSlots ? "no slots left" : rowNote(s.notes)}
                           <span className="ml-2">{isOpen ? "▲" : "▼"}</span>
                         </span>
                       </button>
@@ -81,6 +109,7 @@ export default function Spellbook({ campaign, onPickSpell }: { campaign: Campaig
                     </div>
                     {isOpen && (
                       <div className="mt-1 rounded-lg border border-neutral-800 bg-neutral-950 p-3 text-sm text-neutral-300">
+                        {longNote(s.notes) && <p className="mb-2 text-xs text-amber-200">{longNote(s.notes)}</p>}
                         {info ? (
                           <>
                             <p className="text-xs text-neutral-400">

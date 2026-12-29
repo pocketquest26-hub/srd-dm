@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollTalk, auditRoundOrder, auditLootRecorded } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditLootItemsRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -20,10 +20,17 @@ import { fingerprint, makeSnapshot } from "@/lib/undo";
 import { judgeRedo, MAX_REDO_CHECKS } from "@/lib/redo-check";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 150;
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
-const MAX_MESSAGE_LENGTH = 1500;
+// Thinking depth for the DM. High by default (the original behavior); set DM_EFFORT to low or medium to change it. A cut-off reply is retried at low.
+// A deep-thinking attempt is stopped and redone at low thinking after this many seconds, or this much thinking text (about 5,000 tokens).
+const DEEP_MAX_SECONDS = 60;
+const DEEP_MAX_THINKING_CHARS = 20000;
+const DM_EFFORT = ["low", "medium", "high"].includes(process.env.DM_EFFORT ?? "") ? (process.env.DM_EFFORT as string) : "high";
+// A normal turn is one short action; out-of-character questions (starting with OOC:) may be longer.
+const MAX_MESSAGE_LENGTH = 400;
+const MAX_OOC_MESSAGE_LENGTH = 1500;
 const HISTORY_LIMIT = 14; // most recent stored messages sent to the AI until the DM has written its first recap
 const HISTORY_KEEP_MIN = 6; // with a recap: always send at least this many recent messages...
 const HISTORY_CHUNK = 6; // ...and drop older ones in blocks of this size, so the sent history stays identical for several turns (and stays cached)
@@ -58,7 +65,7 @@ function withMessageCache(messages: Anthropic.MessageParam[]): Anthropic.Message
     if (b.type === "text" && (b.text?.startsWith(POOL_MARKER) || b.text?.startsWith(STATE_MARKER))) i -= 1;
     else break;
   }
-  blocks[i] = { ...blocks[i], cache_control: { type: "ephemeral" } } as Anthropic.ContentBlockParam;
+  blocks[i] = { ...blocks[i], cache_control: { type: "ephemeral", ttl: "1h" } } as Anthropic.ContentBlockParam;
   out[out.length - 1] = { ...last, content: blocks };
   return out;
 }
@@ -122,6 +129,23 @@ const TOOLS: Anthropic.Tool[] = [
             required: ["name", "initiative", "action"],
           },
         },
+        attack_log: {
+          type: "array",
+          description:
+            "Fill this right after round_order and BEFORE you write the narration: one entry per attack roll made by anyone this turn (the player, allies and enemies). Decide hit or miss here, from the numbers, then narrate exactly what this log says. die = the d20 face value you used, total = die plus modifiers, target_ac = the target's Armor Class (an enemy's from the FOES IN THIS FIGHT list, the player's or an ally's from the sheet). hit is true only when die is 20, or die is not 1 and total is equal to or higher than target_ac. A miss has no damage roll and no Sneak Attack.",
+          items: {
+            type: "object",
+            properties: {
+              attacker: { type: "string" },
+              target: { type: "string" },
+              die: { type: "integer" },
+              total: { type: "integer" },
+              target_ac: { type: "integer" },
+              hit: { type: "boolean" },
+            },
+            required: ["attacker", "target", "die", "total", "target_ac", "hit"],
+          },
+        },
         narration: { type: "string", description: "Your narration and reply to the player." },
         corrected_dm_error: {
           type: "boolean",
@@ -129,9 +153,43 @@ const TOOLS: Anthropic.Tool[] = [
             "TRUE only when the player's message points out a real mistake YOU made in an earlier turn (a broken SRD rule, wrong numbers, an item or fact that contradicts the sheet, the notes or the story so far, a missed record) and this turn admits and fixes it. FALSE when no real mistake was made, when the player only dislikes a result or a roll, when they just ask a rules question, or when the message also takes a new in-story action beyond the fix. A true value is checked by a referee.",
         },
         current_scene: { type: "string", description: "Short label for the current scene (under 12 words)." },
-        fight_foes: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "HIDDEN FIGHT LEDGER. Report every enemy the moment it enters a fight (all of them when the fight starts, and each reinforcement when it arrives), with the XP of one such foe and how many. Report each foe only once." },
+        fight_foes: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, ac: { type: "integer", description: "Armor Class of ONE such foe, from its SRD stat block (adjusted only for armor or a shield the story shows). It stays the same all fight." }, count: { type: "integer" }, carries: { type: "string", description: "EVERYTHING ONE such foe carries and wears, decided now and kept for the whole story: weapons and ammunition with exact numbers, armor, shield, clothes (cloak, boots, gloves), coins in gp/sp/cp, pouch and pocket items, and any hidden item or intel (a letter, a key, a tally, a cup). Keep it short, as a comma list. Bodies are searched from this list, so nothing may be added or dropped later." } }, required: ["name", "xp", "ac"] } }, description: "HIDDEN FIGHT LEDGER. Report every enemy the moment it enters a fight (all of them when the fight starts, and each reinforcement when it arrives), with the XP and the Armor Class of one such foe and how many. Report each foe only once. The game keeps the Armor Class list and shows it to you every turn." },
         fight_foes_remove: { ...{ type: "array", items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer", description: "XP value of ONE such foe, from its SRD stat block or the CR table." }, count: { type: "integer" } }, required: ["name", "xp"] } }, description: "Foes registered earlier that left the fight alive and will come back later (fled, escaped), or that turned out not to be enemies. Their XP is taken off the ledger." },
+        mastery_marks: { type: "array", description: "Weapon mastery effects your characters or the foes just put on a creature THIS turn: one entry per hit (or miss for Graze) that left a lingering effect. Vex (an attacker's hit: its next attack against that creature has Advantage), Sap (the creature has Disadvantage on its next attack), Slow (its Speed is cut by 10), Topple (it was knocked Prone). The game remembers them and shows them back to you next turn.", items: { type: "object", properties: { foe: { type: "string", description: "The creature the effect is on, named the same way as in fight_foes." }, effect: { type: "string", enum: ["vex", "sap", "slow", "topple"] }, by: { type: "string", description: "Name of the attacker who applied it." } }, required: ["foe", "effect", "by"] } },
+        mastery_used: { type: "array", description: "Mastery effects that were USED UP or ENDED this turn (for example the Advantage from Vex was spent on the next attack, or the foe took its attacked turn after Sap).", items: { type: "object", properties: { foe: { type: "string" }, effect: { type: "string", enum: ["vex", "sap", "slow", "topple"] } }, required: ["foe", "effect"] } },
+        fight_foe_status: { type: "array", description: "FOE STATUS LEDGER. Report in the SAME turn each time foes registered in fight_foes are killed, flee, or are captured: one entry per kind of foe, with the status (dead, fled or captured), how many, and where it happened (a few words, such as the culvert mouth or the north gate). Dead foes stay where they fell and their position never changes; the game then knows exactly which bodies lie where and which foes are still alive. When the fight ends, make sure every foe that died has been reported dead and every foe that ran off or was taken has been reported fled or captured.", items: { type: "object", properties: { name: { type: "string", description: "The foe's name exactly as in fight_foes." }, status: { type: "string", enum: ["dead", "fled", "captured"] }, count: { type: "integer" }, where: { type: "string" } }, required: ["name", "status"] } },
         fight_resolved: { type: "boolean", description: "TRUE in the turn the last enemy of the fight is defeated, driven off, captured or surrenders. The game then adds up the ledger and pays the party's share itself." },
+        trap_changes: {
+          type: "object",
+          description:
+            "Snares, iron hunting traps and fish traps the player sets out for FOOD (see the TRAPLINE rule). Traps meant for people go in base_changes.defense instead. The game keeps the list, takes the traps out of the pack, rolls the catches itself and moves the food.",
+          properties: {
+            set: {
+              type: "array",
+              description: "Traps the player sets out this turn.",
+              items: {
+                type: "object",
+                properties: {
+                  kind: { type: "string", enum: ["snare", "iron", "fish"] },
+                  count: { type: "integer" },
+                  where: { type: "string", description: "Optional. Leave out; locations are not tracked." },
+                  made_on_the_spot: { type: "boolean", description: "True only for snares the player just made from rope and wire, so none leave the pack." },
+                },
+                required: ["kind", "count"],
+              },
+            },
+            pick_up: {
+              type: "array",
+              description: "Traps the player takes back up. They return to the pack.",
+              items: {
+                type: "object",
+                properties: { kind: { type: "string", enum: ["snare", "iron", "fish"] }, count: { type: "integer" }, where: { type: "string" } },
+                required: ["kind", "count"],
+              },
+            },
+            collect: { type: "string", enum: ["player", "members"], description: "In the turn the traps are checked and emptied: \"player\" when the player checks them (the catches go in their pack), \"members\" when people of their organization check them (the catches go to the camp inventory, or the hoard for a dragon). The traps stay set." },
+          },
+        },
         domain_changes: {
           type: "object",
           description:
@@ -146,6 +204,7 @@ const TOOLS: Anthropic.Tool[] = [
                   kind: { type: "string", enum: ["guild", "farm", "smithy", "army", "workshop", "court", "temple", "other"] },
                   members: { type: "integer" },
                   task: { type: "string" },
+                  resources: { type: "string" },
                   income_gp_30: { type: "number" },
                   upkeep_gp_30: { type: "number" },
                   loyalty: { type: "integer" },
@@ -161,6 +220,7 @@ const TOOLS: Anthropic.Tool[] = [
                 properties: {
                   ref: { type: "string", description: "The group's id (such as o1) or name." },
                   task: { type: "string" },
+                  resources: { type: "string" },
                   members_change: { type: "integer" },
                   income_gp_30: { type: "number" },
                   upkeep_gp_30: { type: "number" },
@@ -197,6 +257,10 @@ const TOOLS: Anthropic.Tool[] = [
               },
             },
             lair: { type: "string", enum: ["entered", "left"], description: "The turn the dragon arrives inside its main lair ('entered') or sets out from it ('left'). The game then moves items the player marked for the hoard in, and items marked Take out. Never list those items yourself." },
+            deposit: { type: "array", items: { type: "string" }, description: "Names of carried items the player tells you to put into the hoard right now, while the dragon is in its lair. The game moves them in; never list them in equipment_changes." },
+            deposit_gold: { type: "integer", description: "Gold pieces the player tells you to put into the hoard right now, while the dragon is in its lair." },
+            deposit_coins: { type: "object", description: "Coins of any kind the player tells you to put into the hoard right now, while the dragon is in its lair (copper, silver, electrum, gold and platinum all count). Use this instead of deposit_gold when the player names any coin besides gold.", properties: { cp: { type: "integer" }, sp: { type: "integer" }, ep: { type: "integer" }, gp: { type: "integer" }, pp: { type: "integer" } } },
+            layout: { type: "string", description: "The main lair's full layout text, rewritten whenever something is dug, built, changed, damaged or first described (1 to 3 short sentences, under 400 characters: chambers, entrances, defenses, where the hoard lies). Replaces the old text." },
             merchants_killed: { type: "integer", description: "Merchants the dragon killed or ate this turn (1 per merchant). Report once, the turn it happens." },
             brumated_days: { type: "integer", description: "Days the dragon slept this turn (heals it fully)." },
           },
@@ -230,7 +294,7 @@ const TOOLS: Anthropic.Tool[] = [
         party_changes: {
           type: "object",
           description:
-            "Use ONLY when someone joins or leaves the player's travelling party. The game builds a full character sheet for each recruit. Do not invent stats yourself.",
+            "Use when someone joins or leaves the player's travelling party, when a party ally's gear changes, and (hp) every time a party ally takes damage or is healed. The game builds a full character sheet for each recruit. Do not invent stats yourself.",
           properties: {
             recruit: {
               type: "array",
@@ -240,9 +304,10 @@ const TOOLS: Anthropic.Tool[] = [
                   name: { type: "string" },
                   species: { type: "string", description: "SRD species id, lowercase (for example human, elf, dwarf, halfling, gnome, orc, goliath, dragonborn, tiefling)." },
                   class: { type: "string", description: "SRD class id, lowercase (barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard)." },
+                  class_choices: { type: "array", items: { type: "string" }, description: "Two SRD class ids the player may choose between for this recruit, the first being the same as class: a fighter type (fighter or barbarian), a magic user (two of wizard, sorcerer, warlock, bard, druid), a holy person (paladin or cleric), a wanderer or loner (ranger or rogue). Other types: the two classes that fit the story best." },
                   background: { type: "string", enum: ["acolyte", "criminal", "sage", "soldier"] },
                   gender: { type: "string", enum: ["Male", "Female"] },
-                  level: { type: "integer", description: "Defaults to the player's level; never higher." },
+                  level: { type: "integer", description: "Defaults to 1. Villagers, rescued captives or slaves, farmers, servants and other ordinary folk are level 1. Only battle-hardened veterans, soldiers, caravan guards, sellswords hired in taverns or recruited through a quest may be higher, and never above 5 (level 2 to 3 for seasoned fighters, 4 to 5 only for clear veterans or elites)." },
                   temperament: { type: "string", description: "A few words on personality and outlook, used later to guide how they grow." },
                   backstory: { type: "string" },
                   appearance: { type: "string" },
@@ -254,6 +319,11 @@ const TOOLS: Anthropic.Tool[] = [
               },
             },
             dismiss: { type: "array", items: { type: "string" }, description: "Names of companions who leave the party." },
+            xp: {
+              type: "array",
+              description: "Experience for a deed a companion did on their own (stabilizing the player, saving someone, a clever solution): one entry per companion. Everything the player earns is already shared with the companions by the game, so use this only for the companion's own deed. Small helps are worth 10, 25 or 50 at low levels.",
+              items: { type: "object", properties: { name: { type: "string" }, xp: { type: "integer" } }, required: ["name", "xp"] },
+            },
             gear: {
               type: "array",
               description:
@@ -272,6 +342,15 @@ const TOOLS: Anthropic.Tool[] = [
                   notes: { type: "string" },
                 },
                 required: ["companion", "action", "name"],
+              },
+            },
+            hp: {
+              type: "array",
+              description: "Hit point changes for party ALLIES (never the player, who uses character_changes.hit_point_change). Report one entry for every ally who took damage or was healed this turn: the exact damage that landed as a negative number (an enemy hit for 9 is -9) or the healing as a positive number. Never leave a hurt ally out.",
+              items: {
+                type: "object",
+                properties: { companion: { type: "string", description: "The ally's name." }, change: { type: "integer", description: "Negative for damage, positive for healing." } },
+                required: ["companion", "change"],
               },
             },
             restore_gear: { type: "array", items: { type: "string" }, description: "Names of companions whose taken gear the player has now actually recovered and handed back." },
@@ -325,6 +404,68 @@ const TOOLS: Anthropic.Tool[] = [
             clear: { type: "array", items: { type: "string" }, description: "Names of characters whose Default Attack is removed." },
           },
         },
+        quest_updates: {
+          type: "array",
+          description:
+            "The main quest and side quests the player sees in Notes. Use the same title to update one. status done when finished. xp is paid by the game once on done; milestones add major progress points with XP; milestones_done lists the texts of milestones just reached.",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              kind: { type: "string", enum: ["main", "side"] },
+              detail: { type: "string", description: "One or two short sentences: what to do." },
+              from: { type: "string", description: "Who gave it." },
+              where: { type: "string", description: "The place the party was when it was given." },
+              xp: { type: "integer" },
+              status: { type: "string", enum: ["active", "done"] },
+              links: { type: "array", items: { type: "string" }, description: "Subjects of related leads, or place or person names." },
+              milestones: { type: "array", items: { type: "object", properties: { text: { type: "string" }, xp: { type: "integer" } }, required: ["text", "xp"] } },
+              milestones_done: { type: "array", items: { type: "string" } },
+            },
+            required: ["title"],
+          },
+        },
+        cast_updates: {
+          type: "array",
+          description: "Where each named person is (hidden from the player). Report each named person you introduce, and any change: moved, captured, fled, killed.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              status: { type: "string", enum: ["alive", "dead", "captive", "fled", "away", "unknown"] },
+              where: { type: "string" },
+              note: { type: "string", description: "Under 12 words." },
+            },
+            required: ["name", "status"],
+          },
+        },
+        intel_updates: {
+          type: "array",
+          description:
+            "What the party has just been told or discovered that must stay consistent (where captives or prisoners are held, who is hiding where, the location of a hideout, who knows what). One entry per subject; use the SAME subject text to update or finish it (status done once resolved). Never report the same fact twice.",
+          items: {
+            type: "object",
+            properties: {
+              subject: { type: "string", description: "Short label, such as 'Captives from the north cellar'." },
+              detail: { type: "string", description: "One short sentence of what is known, including who said it." },
+              where: { type: "string", description: "The place it concerns." },
+              status: { type: "string", enum: ["open", "done"] },
+            },
+            required: ["subject", "detail"],
+          },
+        },
+        trading: {
+          type: "object",
+          description:
+            "Whether the party can sell goods right now. here true when they are with a buyer (shop, market, fence, traveling merchant); here false when they leave. rapport -2 to 4 from the place note.",
+          properties: {
+            here: { type: "boolean" },
+            merchant: { type: "string" },
+            place: { type: "string" },
+            rapport: { type: "integer" },
+          },
+          required: ["here"],
+        },
         base_changes: {
           type: "object",
           description:
@@ -336,11 +477,14 @@ const TOOLS: Anthropic.Tool[] = [
                 name: { type: "string" },
                 guarded: { type: "boolean", description: "True only if someone reliable watches it." },
                 guard_note: { type: "string", description: "Who guards it, in a few words." },
+                layout: { type: "string", description: "What the camp or home looks like and has built so far, 1 to 3 short sentences (structures, walls, gate, fire pit, what is unfinished)." },
               },
               required: ["name"],
             },
             guarded: { type: "boolean" },
             guard_note: { type: "string", description: "Who guards it now; empty string if no one." },
+            layout: { type: "string", description: "The camp's or home's full layout text, rewritten whenever something is built, finished, changed, damaged or moved (1 to 3 short sentences, under 400 characters). Replaces the old text." },
+            defense: { type: "object", description: "The base's defenses, counted, whenever they are set up or change (the game rolls thieves against them). guards: alert guards on duty (hired guards, family, companions staying behind); captain: true if a captain or leader commands them; traps: mundane locks, traps, alarms, and barriers such as a finished palisade, wall or barred gate (count each finished barrier as one); wards: magical wards or guardian creatures.", properties: { guards: { type: "integer" }, captain: { type: "boolean" }, traps: { type: "integer" }, wards: { type: "integer" } } },
             player_here: { type: "boolean", description: "True when the party is at the base, false when they leave it." },
             store: {
               type: "array",
@@ -414,7 +558,7 @@ const TOOLS: Anthropic.Tool[] = [
               type: "array",
               items: {
                 type: "object",
-                properties: { id: { type: "string" }, note: { type: "string" }, state: { type: "string", description: "What changed, in a few words." } },
+                properties: { id: { type: "string" }, note: { type: "string" }, state: { type: "string", description: "What changed, in a few words." }, damage: { type: "string", description: "Lasting damage the party caused or saw here (burned down, flooded, collapsed), a few words. Leave out if none." } },
                 required: ["id"],
               },
             },
@@ -496,6 +640,11 @@ const TOOLS: Anthropic.Tool[] = [
         group_updates: { type: "array", items: noteItem },
         npc_remove: { type: "array", items: { type: "string" }, description: "Names of NPCs that no longer matter and should be removed from the notes." },
         item_updates: { type: "array", items: noteItem },
+        deaths: {
+          type: "array",
+          description: "DEATH LEDGER. Every named person, and every individually described person or creature, that dies in the story this turn (killed by the party, by an ally, by the enemy, by fire or any other cause): the name or short description, and where. Report each death ONCE, the turn it happens, even if it is also in fight_foe_status. The game keeps this list forever and shows it to you every turn; the dead stay dead.",
+          items: { type: "object", properties: { name: { type: "string", description: "Name or short description, such as the gray-gloved buyer, or the guard with the pipe." }, where: { type: "string", description: "Where they died, a few words." } }, required: ["name"] },
+        },
         event_log: {
           type: "array",
           items: {
@@ -508,9 +657,7 @@ const TOOLS: Anthropic.Tool[] = [
           type: "object",
           properties: {
             hit_point_change: { type: "integer" },
-            exhaustion_change: { type: "integer", description: "Levels of exhaustion gained (+) or removed (-) this turn, for causes other than the sleep save (starvation, extreme cold, a hoard rest). One or two at most." },
-            sleep_save: { type: "string", enum: ["passed", "failed"], description: "Only when the game state says SLEEP SAVE DUE: the result of the Constitution save you rolled." },
-            xp_gained: { type: "integer", description: "Experience Points earned this turn." },
+            xp_gained: { type: "integer", description: "Experience Points earned this turn. FILL THIS IN whenever the player finishes a small task, errand, favor, repair, rescue, healing or other help for someone (10 XP trivial, 25 XP small errand with some effort, 50 XP real work or danger at levels 1-2, scaled up at higher levels), or overcomes an obstacle with a check. The sheet changes ONLY from this number; saying XP in the story does nothing. Not for fights (the game pays those from the foe ledger)." },
             conditions_added: { type: "array", items: { type: "string" } },
             conditions_removed: { type: "array", items: { type: "string" } },
             loadouts: {
@@ -570,7 +717,7 @@ const TOOLS: Anthropic.Tool[] = [
                 "Class resources used this turn (Rage, Channel Divinity, Second Wind, Focus Points, Lay on Hands HP, and so on). Use the exact name from the CLASS AND SPECIES RESOURCES line. Use a negative count to give some back.",
               items: {
                 type: "object",
-                properties: { name: { type: "string" }, count: { type: "integer" } },
+                properties: { name: { type: "string" }, count: { type: "integer" }, character: { type: "string", description: "A party companion's name when it is theirs; leave out for the player's character." } },
                 required: ["name", "count"],
               },
             },
@@ -640,6 +787,29 @@ const FLOURISH_SEEDS = [
   "an old scar aching", "the slow turn of a wheel", "a lightning flash", "the crack of a whip",
   "a sprint's last stride", "shoulders rolling", "fingers tightening on the grip", "a step that eats the distance",
 ];
+
+const WOUND_PLACES = [
+  "the shin", "the thigh", "the knee", "the calf", "the ankle", "the foot", "the hip", "the gut", "the flank", "the ribs",
+  "the sternum", "the collarbone", "the throat", "the jaw", "the cheek", "the temple", "the eye", "the ear", "the scalp", "the nose and teeth",
+  "the forearm", "the wrist", "the sword hand", "the fingers", "the elbow", "the upper arm", "the back of the knee", "the small of the back", "the kidney", "the neck",
+  "the shoulder", "the chest plate", "the helm", "the shield arm", "the belt and buckle", "the groin guard", "the heel", "the lip", "the brow", "the spine",
+];
+const WOUND_ENDINGS = [
+  "he staggers and the leg gives out", "she is hurled back off her feet", "he spins and drops", "he crawls, then stops", "she sags to her knees first",
+  "he stumbles over something and goes down hard", "she clutches the wound and keeps standing a moment too long", "he pitches face first", "he drops the weapon and stares at his hands",
+  "she is thrown against the wall", "he dies on his feet, then falls", "she lurches sideways, cursing", "he reels away and collapses against a cart or rock",
+  "she tries to scream and cannot", "he backs away, then sits down heavily", "she whirls twice and drops", "he sinks slowly, eyes still open", "she slams into the ground and slides",
+  "he topples like a cut tree", "she folds around the wound and slides down the wall", "his weapon rings away across the stones", "she is dead before the sword leaves her hand", "he falls against the fire and the sparks go up", "she drops into the mud with a wet sound", "his horse bolts, dragging the empty stirrup", "he sags in the saddle and slips sideways", "she grabs a doorframe, then lets go", "he sits, quite calmly, and is gone", "she coughs once and the fight goes out of her", "she goes limp all at once", "he tries to fight on one-handed, then fails", "she staggers into her friends and falls with them", "he is lifted and flung aside",
+];
+
+function woundSeedText(): string {
+  const pick = (list: string[], n: number) => {
+    const set = new Set<string>();
+    while (set.size < n) set.add(list[randomInt(0, list.length)]);
+    return [...set];
+  };
+  return `[WOUND SEEDS for this turn's hits. Never quote them: places ${pick(WOUND_PLACES, 6).join(" | ")}. Endings ${pick(WOUND_ENDINGS, 5).join(" | ")}. Give each hit or kill a DIFFERENT place and a DIFFERENT ending from these, in your own words.]`;
+}
 
 function flourishSeedText(): string {
   const picks = new Set<string>();
@@ -763,22 +933,75 @@ function renderPoolRoll(label: string, diceSpec: string, modSpec: string, pool: 
     .filter((m) => m.value !== 0)
     .slice(0, 8);
   const modifier = parts.reduce((t, m) => t + m.value, 0);
-  const shownMod = parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("");
+  const modsText = parts.map((m) => `${m.value > 0 ? "+" : "-"}${Math.abs(m.value)}${m.source ? ` (${m.source})` : ""}`).join("");
+  // A check or save with a real bonus of zero still shows "+0", so a missing bonus can be told from a zero one.
+  const shownMod = modsText || (/\b(check|save|saving throw|initiative)\b/i.test(cleanLabel) ? "+0" : "");
 
-  const mode = spec[3]?.toLowerCase().startsWith("adv") ? "advantage" : spec[3] ? "disadvantage" : "normal";
+  // Two d20s in one roll can only mean advantage or disadvantage, never a sum. If the AI forgot to say which, advantage is the usual reason (attacks from hiding).
+  const mode = spec[3]?.toLowerCase().startsWith("adv") ? "advantage" : spec[3] ? "disadvantage" : sides === 20 && dice.length >= 2 ? "advantage" : "normal";
   if (mode !== "normal" && sides === 20 && dice.length >= 2) {
     const [a, b] = dice;
     const kept = mode === "advantage" ? Math.max(a, b) : Math.min(a, b);
     const total = kept + modifier;
     return `${ROLL_OPEN}${cleanLabel}: ${kept}/20${shownMod}${shownMod ? `=${total}` : ""} (${mode}: ${a}/20, ${b}/20)${ROLL_CLOSE}`;
   }
+  // Savage Attacker: the damage dice are rolled twice and only the higher set counts, never both added together.
+  if (/savage attacker/i.test(cleanLabel) && dice.length >= 2 && dice.length % 2 === 0) {
+    const half = dice.length / 2;
+    const first = dice.slice(0, half);
+    const second = dice.slice(half);
+    const sumA = first.reduce((x, y) => x + y, 0);
+    const sumB = second.reduce((x, y) => x + y, 0);
+    const keep = Math.max(sumA, sumB);
+    const showSet = (set: number[]) => (set.length === 1 ? `${set[0]}/${sides}` : `(${set.map((d) => `${d}/${sides}`).join("+")})`);
+    const total = keep + modifier;
+    return `${ROLL_OPEN}${cleanLabel}: (${showSet(first)} or ${showSet(second)}, keep ${keep})${shownMod}=${total}${ROLL_CLOSE}`;
+  }
   const total = dice.reduce((x, y) => x + y, 0) + modifier;
   const shown = dice.length === 1 ? `${dice[0]}/${sides}` : `(${dice.map((d) => `${d}/${sides}`).join("+")})`;
   return `${ROLL_OPEN}${cleanLabel}: ${shown}${shownMod}${shownMod || dice.length > 1 ? `=${total}` : ""}${ROLL_CLOSE}`;
 }
 
+/**
+ * Initiative rolls are shown short: "Name: roll+modifier=total", no ability or item names, and a run of them
+ * back to back is sorted from the highest total to the lowest, so the list itself is the turn order.
+ */
+function compactInitiative(text: string, initBonus: Record<string, number> = {}): string {
+  const tidy = (tok: string) => {
+    const at = tok.indexOf(": ");
+    if (at < 0) return tok;
+    const head = tok.slice(0, at + 2);
+    let tail0 = tok.slice(at + 2).replace(/\u27E7$/, "");
+    // A party member's roll shown as a bare d20: the game adds the Initiative bonus from their sheet.
+    const bare = /^(\d+)\/20(\s*\((?:dis)?advantage:[^)]*\))?\s*$/.exec(tail0);
+    if (bare) {
+      const who = /\(([^)]*)\)/.exec(head)?.[1]?.trim().toLowerCase() ?? "";
+      const b = initBonus[who] ?? initBonus[who.split(/\s+/)[0]];
+      if (typeof b === "number") tail0 = `${tail0.trim()}${b >= 0 ? "+" : "-"}${Math.abs(b)}=${Number(bare[1]) + b}`;
+    }
+    const tail = (tok.endsWith("\u27E7") ? tail0 + "\u27E7" : tail0).replace(/\s*\((?!advantage|disadvantage)[A-Za-z][A-Za-z' ]*\)/g, "");
+    const merged = tail.replace(/(?<=\/20|\))((?:[+-]\d+){2,})/g, (run) => {
+      const sum = (run.match(/[+-]\d+/g) ?? []).reduce((x, y) => x + Number(y), 0);
+      return sum === 0 ? "+0" : `${sum > 0 ? "+" : "-"}${Math.abs(sum)}`;
+    });
+    return head + merged;
+  };
+  const totalOf = (tok: string) => {
+    const eq = /=\s*(-?\d+)/.exec(tok);
+    if (eq) return Number(eq[1]);
+    const d = /:\s*(\d+)\/20/.exec(tok);
+    return d ? Number(d[1]) : 0;
+  };
+  return text.replace(/(?:\u27E6Initiative[^\u27E7]*\u27E7[ \t]*(?:\r?\n[ \t]*)*){1,}/g, (block) => {
+    const toks = (block.match(/\u27E6Initiative[^\u27E7]*\u27E7/g) ?? []).map(tidy);
+    const order = toks.map((tok, i) => ({ tok, i, n: totalOf(tok) })).sort((x, y) => y.n - x.n || x.i - y.i);
+    const trailing = /\s*$/.exec(block)?.[0] ?? "";
+    return order.map((o) => o.tok).join("\n") + trailing;
+  });
+}
+
 /** Swaps roll tokens in the narration for the real rolls, and returns the rolls that were never used. */
-function insertRolls(narration: string, rolls: string[], pool: DicePool): { text: string; unused: string[] } {
+function insertRolls(narration: string, rolls: string[], pool: DicePool, initBonus: Record<string, number> = {}): { text: string; unused: string[] } {
   const used = new Set<number>();
   const taken: Record<number, Set<number>> = {};
   // Pool rolls: {{r|Label|d20:3|STR+3,Prof+2}}
@@ -795,7 +1018,7 @@ function insertRolls(narration: string, rolls: string[], pool: DicePool): { text
     return "";
   });
   // Never show a broken token to the player.
-  const text = withTool.replace(/\{\{[^}]*\}\}/g, "");
+  const text = compactInitiative(withTool.replace(/\{\{[^}]*\}\}/g, ""), initBonus);
   return { text, unused: rolls.filter((_r, i) => !used.has(i)) };
 }
 
@@ -825,8 +1048,9 @@ export async function POST(request: Request) {
   if (redo && redoReason.length < 8) return fail("Tell the Dungeon Master what was wrong with that turn.", 400);
   let playerText = typeof input.message === "string" ? input.message.trim() : "";
   if (!campaignId || (!playerText && !redo)) return fail("Missing campaign or message.", 400);
-  if (playerText.length > MAX_MESSAGE_LENGTH) {
-    return fail(`Please keep messages under ${MAX_MESSAGE_LENGTH} characters.`, 400);
+  const maxLength = /^\s*ooc\s*:/i.test(playerText) ? MAX_OOC_MESSAGE_LENGTH : MAX_MESSAGE_LENGTH;
+  if (playerText.length > maxLength) {
+    return fail(`Please keep messages under ${maxLength} characters, and give one turn at a time.`, 400);
   }
 
   // 2. Identify the user from their Supabase session token
@@ -905,6 +1129,9 @@ export async function POST(request: Request) {
   // Redo: put back how things stood before the latest turn, and play that turn again.
   let dropIds: string[] = [];
   let redoNote = "";
+  // Money spent on earlier attempts that failed (and so saved no turn) waits here and is added to the next saved turn's cost.
+  const diskNotes = campaign.notes;
+  const pendingCostBefore = Number((diskNotes as unknown as Record<string, unknown>).pendingCostCents) || 0;
   let redoCostCents = 0;
   if (redo) {
     const undo = campaign.notes.undo;
@@ -995,7 +1222,7 @@ export async function POST(request: Request) {
       content: [
         { type: "text", text: playerText + redoNote },
         { type: "text", text: buildStateText(campaign, playerText) },
-        { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}` : "") },
+        { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}\n${woundSeedText()}` : "") },
       ],
     },
   ];
@@ -1008,16 +1235,93 @@ export async function POST(request: Request) {
   let fallbackText = "";
   let auditPasses = 0;
   let turnCostCents = redoCostCents;
+  /** This request failed after calling the AI: remember what it cost so the next saved turn shows it. */
+  const rememberFailedCost = async () => {
+    const spent = turnCostCents - redoCostCents;
+    if (spent <= 0) return;
+    const total = Math.round((pendingCostBefore + spent) * 10000) / 10000;
+    await supabase.from("campaigns").update({ notes: { ...diskNotes, pendingCostCents: total } }).eq("id", campaignId);
+  };
+  const turnStartedAt = Date.now();
+  // Each party member's Initiative bonus from their sheet, by name, so a bare Initiative d20 can be completed by the game.
+  const initBonusMap: Record<string, number> = {};
+  {
+    const put = (name: unknown, bonus: unknown) => {
+      if (typeof name === "string" && typeof bonus === "number" && Number.isFinite(bonus)) {
+        initBonusMap[name.trim().toLowerCase()] = bonus;
+        initBonusMap[name.trim().toLowerCase().split(/\s+/)[0]] = bonus;
+      }
+    };
+    put("you", campaign.character_sheet.initiative);
+    put(campaign.character_sheet.name, campaign.character_sheet.initiative);
+    for (const c of campaign.notes.companions ?? []) if (c.inParty) put(c.sheet.name, c.sheet.initiative);
+  }
+  let ranTooLong = false;
+  // After a reply is cut off (usually the model thinking for its whole budget), the retry thinks briefly instead of repeating it.
+  let cutOffs = 0;
+  // Every attempt that ran too long is noted here and saved once the turn is settled, for the weekly report.
+  const overruns: { kind: string; cause: string; detail: Record<string, unknown> }[] = [];
+  const playerWantsSeveralTurns = playerText.length > 250 || (playerText.match(/\b(?:then|after that|afterwards|next|and then)\b/gi) ?? []).length >= 3;
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
-      const response = await client.messages.create({
-        model: MODEL,
-        max_tokens: 4000,
-        system,
-        messages: withMessageCache(conversation),
-        tools: TOOLS,
+      // Streamed, so that if the reply is cut off we still have the half-written report to look at.
+      let partialSnapshot: unknown = null;
+      let partialJsonTail = "";
+      let partialTextLen = 0;
+      let partialThinkingLen = 0;
+      // A deep-thinking attempt that runs too long (in time, or in thinking text) is stopped and redone at low thinking, so the player still gets a reply.
+      const deep = cutOffs === 0 && DM_EFFORT !== "low";
+      const stopDeep = new AbortController();
+      let switchedToLow = false;
+      const switchToLow = (why: string) => {
+        if (switchedToLow) return;
+        switchedToLow = true;
+        console.error("DM thinking too long, switching to low thinking:", why);
+        stopDeep.abort();
+      };
+      const deepTimer = deep ? setTimeout(() => switchToLow(`over ${DEEP_MAX_SECONDS}s`), DEEP_MAX_SECONDS * 1000) : null;
+      const stream = client.messages.stream(
+        {
+          model: MODEL,
+          max_tokens: 10000,
+          system,
+          messages: withMessageCache(conversation),
+          tools: TOOLS,
+          ...({ output_config: { effort: DM_EFFORT } } as Record<string, unknown>),
+          ...(cutOffs > 0 ? ({ output_config: { effort: "low" } } as Record<string, unknown>) : {}),
+        },
+        deep ? { signal: stopDeep.signal } : undefined,
+      );
+      stream.on("streamEvent", (event: unknown) => {
+        const e = event as { type?: string; delta?: { type?: string; thinking?: string } };
+        if (e.type === "content_block_delta" && e.delta?.type === "thinking_delta") {
+          partialThinkingLen += e.delta.thinking?.length ?? 0;
+          if (deep && partialThinkingLen > DEEP_MAX_THINKING_CHARS) switchToLow(`thinking over ${DEEP_MAX_THINKING_CHARS} characters`);
+        }
       });
+      stream.on("inputJson", (partial: string, snapshot: unknown) => {
+        partialSnapshot = snapshot;
+        partialJsonTail = (partialJsonTail + partial).slice(-1500);
+      });
+      stream.on("text", (delta: string) => {
+        partialTextLen += delta.length;
+      });
+      let response: Awaited<ReturnType<typeof stream.finalMessage>>;
+      try {
+        response = await stream.finalMessage();
+      } catch (err) {
+        if (!switchedToLow) throw err;
+        cutOffs += 1; // the next attempt runs at low thinking
+        overruns.push({
+          kind: Date.now() - turnStartedAt >= DEEP_MAX_SECONDS * 1000 && partialThinkingLen <= DEEP_MAX_THINKING_CHARS ? "too slow (time limit)" : "too much thinking",
+          cause: playerWantsSeveralTurns ? "player asked for several actions in one turn" : "runaway thinking by the DM",
+          detail: { seconds: Math.round((Date.now() - turnStartedAt) / 1000), thinkingChars: partialThinkingLen, playerChars: playerText.length, effort: DM_EFFORT },
+        });
+        continue;
+      } finally {
+        if (deepTimer) clearTimeout(deepTimer);
+      }
       const usage = {
         input: response.usage.input_tokens ?? 0,
         cacheRead: response.usage.cache_read_input_tokens ?? 0,
@@ -1041,6 +1345,68 @@ export async function POST(request: Request) {
       const toolUses = response.content.filter(
         (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
       );
+      // The reply ran out of room mid-report: the report may be cut off, so never trust it. Ask again, shorter.
+      if (response.stop_reason === "max_tokens") {
+        console.error("DM reply cut off at max_tokens");
+        // A cut-off this late leaves no time for a second try inside the 150 second limit: stop now instead of timing out.
+        if (Date.now() - turnStartedAt > 75000) {
+          ranTooLong = true;
+          break;
+        }
+        // Work out which part ran long, so the retry can aim at it and the log shows the cause.
+        const parts: { label: string; size: number }[] = [];
+        for (const block of response.content) {
+          if (block.type === "text") parts.push({ label: "narration text", size: block.text.length });
+          else if (block.type === "tool_use" && block.input && typeof block.input === "object") {
+            for (const [k, v] of Object.entries(block.input as Record<string, unknown>)) {
+              parts.push({ label: k, size: JSON.stringify(v ?? "").length });
+            }
+          }
+        }
+        // The cut-off tool call usually comes back empty, so read the half-written report from the stream instead.
+        if (partialSnapshot && typeof partialSnapshot === "object" && !Array.isArray(partialSnapshot)) {
+          for (const [k, v] of Object.entries(partialSnapshot as Record<string, unknown>)) {
+            parts.push({ label: k, size: JSON.stringify(v ?? "").length });
+          }
+        }
+        parts.sort((a, b) => b.size - a.size);
+        console.error("DM cut-off parts", JSON.stringify(parts.slice(0, 8)));
+        console.error("DM cut-off text length", partialTextLen, "thinking length", partialThinkingLen);
+        cutOffs += 1;
+        overruns.push({
+          kind: "reply hit the token cap",
+          cause: playerWantsSeveralTurns
+            ? "player asked for several actions in one turn"
+            : partialThinkingLen > DEEP_MAX_THINKING_CHARS
+              ? "runaway thinking by the DM"
+              : parts[0] && parts[0].label !== "narration" && parts[0].label !== "narration text"
+                ? `over-long report field (${parts[0].label})`
+                : "over-long narration by the DM",
+          detail: { biggest: parts.slice(0, 3), thinkingChars: partialThinkingLen, narrationChars: partialTextLen, playerChars: playerText.length, seconds: Math.round((Date.now() - turnStartedAt) / 1000) },
+        });
+        console.error("DM cut-off tail", partialJsonTail.slice(-700));
+        const biggest = parts[0];
+        const aim =
+          biggest && biggest.label !== "narration" && biggest.label !== "narration text"
+            ? ` The longest part was the report field "${biggest.label}". Fill in only what changed this turn and leave every unchanged item out: do not list horses, gear, notes or people again unless the story changed them.`
+            : " Write the narration shorter (about 300 words or fewer).";
+        const tooLong =
+          "Your last reply was cut off because it was too long, so it was not recorded. Call report_turn again, with the same rolls." +
+          aim +
+          " Keep every report field the story really needs, but nothing else.";
+        // The cut-off reply is thrown away, not sent back: it could be thousands of tokens, and a bigger prompt costs far more
+        // (Haiku charges 5 times the rate once a prompt passes 100,000 tokens). The instruction rides on the last user message instead.
+        const lastMsg = conversation[conversation.length - 1];
+        const note: Anthropic.ContentBlockParam = { type: "text", text: tooLong };
+        if (lastMsg && lastMsg.role === "user") {
+          const blocks: Anthropic.ContentBlockParam[] =
+            typeof lastMsg.content === "string" ? [{ type: "text", text: lastMsg.content }] : [...lastMsg.content];
+          conversation[conversation.length - 1] = { role: "user", content: [...blocks, note] };
+        } else {
+          conversation.push({ role: "user", content: [note] });
+        }
+        continue;
+      }
       const reportCall = toolUses.find((t) => t.name === "report_turn");
       const rollCalls = toolUses.filter((t) => t.name === "roll_dice");
 
@@ -1050,18 +1416,42 @@ export async function POST(request: Request) {
         const reported = reportCall.input as { narration?: unknown };
         if (auditPasses < 2 && typeof reported.narration === "string") {
           const ac = typeof campaign.character_sheet.armorClass === "number" ? campaign.character_sheet.armorClass : null;
-          const shown = insertRolls(reported.narration, rolls, pool).text;
+          const shown = insertRolls(reported.narration, rolls, pool, initBonusMap).text;
           const problems = [
             ...auditAttacks(shown, ac),
+            ...auditRollOrder(shown),
             ...auditRollTalk(shown),
             ...auditLootRecorded(shown, reportCall.input),
+            ...auditLootItemsRecorded(shown, reportCall.input),
+            ...auditXpRecorded(shown, reportCall.input),
+            ...auditPurchaseRecorded(shown, reportCall.input),
+            ...auditSaveOutcome(
+              shown,
+              typeof campaign.character_sheet.spellcasting?.saveDC === "number" ? campaign.character_sheet.spellcasting.saveDC : null,
+              [(campaign.character_sheet as { name?: string }).name ?? "", ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name)],
+            ),
+            ...auditSpellSlotSpent(
+              shown,
+              reportCall.input,
+              (campaign.character_sheet.spellcasting?.spells ?? []).map((sp) => ({ name: sp.name, level: sp.level, ritual: Boolean((sp as { ritual?: boolean }).ritual) })),
+            ),
             ...auditRoundOrder(
               shown,
               (reported as { round_order?: unknown }).round_order,
               (campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name),
               (campaign.character_sheet as { name?: string }).name ?? "",
             ),
+            ...auditInitiativeRolled(
+              shown,
+              (reported as { round_order?: unknown }).round_order,
+              recent.filter((m) => m.role === "dm").map((m) => m.content),
+            ),
+            ...auditDuplicateDamage(shown),
             ...auditPointOfView(shown, (campaign.character_sheet as { name?: string }).name),
+            ...auditCheckModifiers(shown, [
+              { name: (campaign.character_sheet as { name?: string }).name ?? "You", skills: campaign.character_sheet.skills as never },
+              ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => ({ name: c.sheet.name, skills: c.sheet.skills as never })),
+            ]),
           ];
           if (problems.length > 0) {
             auditPasses++;
@@ -1128,10 +1518,31 @@ export async function POST(request: Request) {
   } catch (e) {
     const detail = e instanceof Anthropic.APIError ? `(${e.status ?? "error"}: ${e.message})` : "";
     console.error("Anthropic error", e);
+    await rememberFailedCost();
     return fail(`The Dungeon Master is unavailable right now ${detail}. Please try again.`, 502);
   }
 
+  // Save what ran too long this turn, and how it ended (never blocks the turn).
+  if (overruns.length > 0) {
+    const resolution = report
+      ? cutOffs > 0 && overruns.some((o) => o.kind !== "reply hit the token cap")
+        ? "finished at low thinking"
+        : "finished after a shorter retry at low thinking"
+      : ranTooLong
+        ? "failed: out of time, player told to shorten the prompt"
+        : "failed: no usable report";
+    try {
+      await supabase.from("dm_overruns").insert(overruns.map((o) => ({ campaign_id: campaignId, kind: o.kind, cause: o.cause, resolution, detail: o.detail })));
+    } catch {
+      /* logging only */
+    }
+  }
+
   // 7. Apply the turn report to the campaign state
+  if (ranTooLong && report === null) {
+    await rememberFailedCost();
+    return fail("There was an error with the DM's narration. Check that you are only giving a prompt for one turn and possibly shorten your prompt.", 502);
+  }
   let toApply: unknown = report ?? (fallbackText ? { narration: fallbackText, current_scene: campaign.current_scene } : null);
   // Safety net: the player asked for a rest and enough time passed, but the DM forgot to report it.
   if (toApply && typeof toApply === "object") {
@@ -1147,8 +1558,27 @@ export async function POST(request: Request) {
       if (kind) toApply = { ...rep, character_changes: { ...cc, rest_taken: kind } };
     }
   }
-  const turn = applyTurn(campaign, toApply, (max) => randomInt(max));
-  if (!turn) return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
+  // Safety net: the dragon reached or left its lair in the story, but the DM forgot to report it. The game moves the hoard items.
+  if (toApply && typeof toApply === "object" && campaign.character_sheet.dragon) {
+    const rep = toApply as Record<string, unknown>;
+    const dc = (rep.dragon_changes && typeof rep.dragon_changes === "object" ? rep.dragon_changes : {}) as Record<string, unknown>;
+    if (dc.lair !== "entered" && dc.lair !== "left" && typeof rep.narration === "string") {
+      const atLair = Boolean(campaign.character_sheet.dragon.atLair);
+      const prose = rep.narration.replace(/\u27e6[^\u27e7]*\u27e7/g, " ").replace(/\{\{r\|[^}]*\}\}/g, " ");
+      const place = "(?:(?:your|its) (?:main )?(?:lair|hoard|den|cavern|roost)|the (?:main )?(?:lair|hoard))";
+      const unsure = /\b(if|when|once|until|toward|towards|on the way|before|could|would|will|plan|plans|planning|should|might|want|wants|intend|intends)\b/i;
+      const arrive = new RegExp(`\\b(?:arriv\\w+|reach\\w+|return\\w*|enter\\w*|step\\w*|settl\\w*|slip\\w*|glid\\w*|land\\w*|come\\w* home|came home)\\b[^.!?\\n]{0,80}\\b${place}`, "i");
+      const depart = new RegExp(`\\b(?:leav\\w+|left|depart\\w*|set(?:s|ting)? out|head\\w* out|fly\\w* (?:out|off|away)|flew (?:out|off|away)|exit\\w*|emerg\\w+)\\b[^.!?\\n]{0,80}\\b${place}`, "i");
+      const sentences = prose.split(/(?<=[.!?])\s+/);
+      const kind = !atLair && sentences.some((x) => arrive.test(x) && !unsure.test(x)) ? "entered" : atLair && sentences.some((x) => depart.test(x) && !unsure.test(x)) ? "left" : null;
+      if (kind) toApply = { ...rep, dragon_changes: { ...dc, lair: kind } };
+    }
+  }
+  const turn = applyTurn(campaign, toApply, (max) => randomInt(max), playerText);
+  if (!turn) {
+    await rememberFailedCost();
+    return fail("The Dungeon Master gave an unusable reply. Please try again.", 502);
+  }
 
   // 7b. The player called out a mistake and the DM fixed it: that turn is free, once a referee agrees it was real.
   let freeCorrection = false;
@@ -1187,11 +1617,13 @@ export async function POST(request: Request) {
     }
   }
 
-  const inserted = insertRolls(turn.narration, rolls, pool);
+  const inserted = insertRolls(turn.narration, rolls, pool, initBonusMap);
   turn.narration = inserted.text;
 
   // Keep a copy of how things stood before this turn, so the player can redo it.
   turn.notes.undo = makeSnapshot(stateBeforeTurn, playerText, turn.sheet, turn.notes);
+  delete (turn.notes as unknown as Record<string, unknown>).pendingCostCents;
+  turnCostCents += pendingCostBefore;
 
   const now = new Date().toISOString();
   const { data: updatedRow, error: updateError } = await supabase
