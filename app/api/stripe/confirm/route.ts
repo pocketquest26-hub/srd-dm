@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "That checkout belongs to a different account." }, { status: 403 });
     }
     const result = await fulfillSession(session);
-    const info = toInfo(await readStatus(who.supabase), who.user);
+    const info = await toInfo(await readStatus(who.supabase), who.user);
     return NextResponse.json({ ...result, info }, { status: result.ok ? 200 : 202 });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not check the payment." }, { status: 502 });

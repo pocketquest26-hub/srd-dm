@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, firstPackBonusFor, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -130,6 +130,7 @@ export default function TokensPanel() {
 
   const live = info?.enforced && info.payments;
   const subscribed = info?.subscriptionStatus === "active";
+  const showBonus = Boolean(live && info?.firstPackBonus);
   const canAddDragon = Boolean(live && subscribed && !info?.dragonActive);
   const lowBalance = Boolean(info?.enforced && !info.isOwner && info.balance < LOW_TOKENS);
 
@@ -325,11 +326,18 @@ export default function TokensPanel() {
           <h2 className="text-lg font-semibold text-amber-100">Buy tokens</h2>
           {!live && <Soon />}
         </div>
-        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.{live ? ` Your first pack comes with ${FIRST_PURCHASE_BONUS_PERCENT}% bonus tokens.` : ""}</p>
+        <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.{showBonus ? ` Your first pack comes with ${FIRST_PURCHASE_BONUS_PERCENT}% bonus tokens.` : ""}</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           {PACKS.map((p) => (
             <button key={p.key} type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key)} className="rounded-xl border border-neutral-600 px-2 py-3 text-sm font-semibold text-neutral-100 hover:border-amber-400 disabled:opacity-40">
-              <span className="block text-base">{p.tokens.toLocaleString("en-US")} tokens</span>
+              {showBonus ? (
+                <span className="block text-base">
+                  <s className="font-normal text-neutral-500">{p.tokens.toLocaleString("en-US")}</s>{" "}
+                  <span className="text-emerald-300">{(p.tokens + firstPackBonusFor(p.tokens)).toLocaleString("en-US")} tokens</span>
+                </span>
+              ) : (
+                <span className="block text-base">{p.tokens.toLocaleString("en-US")} tokens</span>
+              )}
               <span className="text-amber-200">{p.price}</span>
             </button>
           ))}

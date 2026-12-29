@@ -84,6 +84,8 @@ export interface TokenInfo {
   planTokens: number | null;
   subscriptionStatus: string | null;
   hasCustomer: boolean;
+  /** True until the player buys their first token pack, which comes with bonus tokens. */
+  firstPackBonus: boolean;
   /** True for guests, who must make an account before buying. */
   guest: boolean;
   /** The player's personal share code (empty until the account is made). */
@@ -97,6 +99,11 @@ export const REFERRAL_TOKENS = 100;
 
 /** Extra tokens (percent) on a player's very first token pack. */
 export const FIRST_PURCHASE_BONUS_PERCENT = 20;
+
+/** The bonus tokens a first pack of this size comes with. */
+export function firstPackBonusFor(tokens: number): number {
+  return Math.floor((tokens * FIRST_PURCHASE_BONUS_PERCENT) / 100);
+}
 
 export function tokensEnforced(): boolean {
   return process.env.TOKENS_ENFORCED === "true";

@@ -1,6 +1,6 @@
 // Server helpers for checking and spending a player's tokens.
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
-import { stripeReady } from "@/lib/stripe";
+import { adminClient, isFirstPack, stripeReady } from "@/lib/stripe";
 import { tokensEnforced, type TokenInfo } from "@/lib/tokens";
 
 export interface SignedIn {
@@ -39,7 +39,8 @@ export async function readStatus(supabase: SupabaseClient): Promise<RawStatus | 
   return data as RawStatus;
 }
 
-export function toInfo(raw: RawStatus | null, user: User): TokenInfo {
+export async function toInfo(raw: RawStatus | null, user: User): Promise<TokenInfo> {
+  const admin = adminClient();
   return {
     enforced: tokensEnforced(),
     payments: stripeReady(),
@@ -49,6 +50,7 @@ export function toInfo(raw: RawStatus | null, user: User): TokenInfo {
     planTokens: raw?.plan_tokens ?? null,
     subscriptionStatus: raw?.subscription_status ?? null,
     hasCustomer: Boolean(raw?.customer_id),
+    firstPackBonus: admin ? await isFirstPack(admin, user.id) : false,
     guest: Boolean(user.is_anonymous) || !user.email,
     referralCode: raw?.referral_code ?? "",
     referralCount: raw?.referral_count ?? 0,

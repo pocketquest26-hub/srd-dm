@@ -88,7 +88,7 @@ export async function POST(request: Request) {
         p_status: "active",
       });
     }
-    const info = toInfo(await readStatus(who.supabase), who.user);
+    const info = await toInfo(await readStatus(who.supabase), who.user);
     return NextResponse.json({ ok: true, info });
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Could not add Dragon Access.", 502);

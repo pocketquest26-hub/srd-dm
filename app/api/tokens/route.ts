@@ -8,5 +8,5 @@ export async function GET(request: Request) {
   const who = await signedIn(request);
   if (!who) return NextResponse.json({ error: "You are signed out." }, { status: 401 });
   const raw = await readStatus(who.supabase);
-  return NextResponse.json(toInfo(raw, who.user));
+  return NextResponse.json(await toInfo(raw, who.user));
 }

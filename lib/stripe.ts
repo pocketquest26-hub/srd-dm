@@ -1,7 +1,7 @@
 // A small Stripe helper that talks to Stripe's web API directly (no extra package needed).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { FIRST_PURCHASE_BONUS_PERCENT } from "@/lib/tokens";
+import { firstPackBonusFor } from "@/lib/tokens";
 
 const API = "https://api.stripe.com/v1";
 
@@ -111,6 +111,16 @@ export function adminClient(): SupabaseClient | null {
 }
 
 
+/** True if the player has never bought a token pack. If the history cannot be read, the answer is no, so the bonus is never given twice. */
+export async function isFirstPack(admin: SupabaseClient, userId: string): Promise<boolean> {
+  const { count, error } = await admin
+    .from("token_ledger")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("reason", "purchase");
+  return !error && count === 0;
+}
+
 /**
  * Gives the player what a finished checkout bought. Safe to run more than once for the same
  * session (the database refuses to credit the same payment twice).
@@ -130,17 +140,12 @@ export async function fulfillSession(session: Obj): Promise<{ ok: boolean; messa
     if (!Number.isFinite(tokens) || tokens <= 0) return { ok: false, message: "Unknown token pack." };
     const sessionId = text(session, "id");
     // First-ever pack: check before this purchase is written to the ledger.
-    const { count: earlier, error: earlierErr } = await admin
-      .from("token_ledger")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("reason", "purchase");
+    const firstPack = await isFirstPack(admin, userId);
     const { error } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "purchase", p_ref: sessionId });
     if (error) return { ok: false, message: error.message };
     let bonus = 0;
-    // If the history cannot be read, give no bonus rather than giving it on every pack.
-    if (!earlierErr && earlier === 0) {
-      bonus = Math.floor((tokens * FIRST_PURCHASE_BONUS_PERCENT) / 100);
+    if (firstPack) {
+      bonus = firstPackBonusFor(tokens);
       if (bonus > 0) {
         const { error: bonusErr } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: bonus, p_reason: "first_purchase_bonus", p_ref: sessionId });
         if (bonusErr) bonus = 0;
