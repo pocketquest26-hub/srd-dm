@@ -274,8 +274,8 @@ export default function TokensPanel() {
                 return (
                   <div key={p.key} className="flex items-center justify-between gap-3 rounded-xl border border-neutral-700 px-3 py-3 text-sm">
                     <span className="min-w-0">
-                      <span className="block font-semibold text-neutral-100">{p.tokens.toLocaleString("en-US")} tokens a month + Dragon Access</span>
-                      <span className="block text-amber-100">{dollars(v.price)}/mo</span>
+                      <span className="block font-semibold text-neutral-100">{p.tokens.toLocaleString("en-US")} tokens a month + {DRAGON_ADDON.price} Dragon Access</span>
+                      <span className="block text-amber-100">{dollars(v.price)}/mo total</span>
                       <span className="block text-xs text-emerald-300">
                         Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens.toLocaleString("en-US")} tokens and Dragon Access alone
                       </span>
