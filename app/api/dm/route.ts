@@ -1233,6 +1233,9 @@ export async function POST(request: Request) {
   let ranTooLong = false;
   // After a reply is cut off (usually the model thinking for its whole budget), the retry thinks briefly instead of repeating it.
   let cutOffs = 0;
+  // Every attempt that ran too long is noted here and saved once the turn is settled, for the weekly report.
+  const overruns: { kind: string; cause: string; detail: Record<string, unknown> }[] = [];
+  const playerWantsSeveralTurns = playerText.length > 250 || (playerText.match(/\b(?:then|after that|afterwards|next|and then)\b/gi) ?? []).length >= 3;
 
   try {
     for (let step = 0; step < MAX_STEPS && report === null; step++) {
@@ -1284,6 +1287,11 @@ export async function POST(request: Request) {
       } catch (err) {
         if (!switchedToLow) throw err;
         cutOffs += 1; // the next attempt runs at low thinking
+        overruns.push({
+          kind: Date.now() - turnStartedAt >= DEEP_MAX_SECONDS * 1000 && partialThinkingLen <= DEEP_MAX_THINKING_CHARS ? "too slow (time limit)" : "too much thinking",
+          cause: playerWantsSeveralTurns ? "player asked for several actions in one turn" : "runaway thinking by the DM",
+          detail: { seconds: Math.round((Date.now() - turnStartedAt) / 1000), thinkingChars: partialThinkingLen, playerChars: playerText.length, effort: DM_EFFORT },
+        });
         continue;
       } finally {
         if (deepTimer) clearTimeout(deepTimer);
@@ -1339,6 +1347,17 @@ export async function POST(request: Request) {
         console.error("DM cut-off parts", JSON.stringify(parts.slice(0, 8)));
         console.error("DM cut-off text length", partialTextLen, "thinking length", partialThinkingLen);
         cutOffs += 1;
+        overruns.push({
+          kind: "reply hit the token cap",
+          cause: playerWantsSeveralTurns
+            ? "player asked for several actions in one turn"
+            : partialThinkingLen > DEEP_MAX_THINKING_CHARS
+              ? "runaway thinking by the DM"
+              : parts[0] && parts[0].label !== "narration" && parts[0].label !== "narration text"
+                ? `over-long report field (${parts[0].label})`
+                : "over-long narration by the DM",
+          detail: { biggest: parts.slice(0, 3), thinkingChars: partialThinkingLen, narrationChars: partialTextLen, playerChars: playerText.length, seconds: Math.round((Date.now() - turnStartedAt) / 1000) },
+        });
         console.error("DM cut-off tail", partialJsonTail.slice(-700));
         const biggest = parts[0];
         const aim =
@@ -1475,6 +1494,22 @@ export async function POST(request: Request) {
     console.error("Anthropic error", e);
     await rememberFailedCost();
     return fail(`The Dungeon Master is unavailable right now ${detail}. Please try again.`, 502);
+  }
+
+  // Save what ran too long this turn, and how it ended (never blocks the turn).
+  if (overruns.length > 0) {
+    const resolution = report
+      ? cutOffs > 0 && overruns.some((o) => o.kind !== "reply hit the token cap")
+        ? "finished at low thinking"
+        : "finished after a shorter retry at low thinking"
+      : ranTooLong
+        ? "failed: out of time, player told to shorten the prompt"
+        : "failed: no usable report";
+    try {
+      await supabase.from("dm_overruns").insert(overruns.map((o) => ({ campaign_id: campaignId, kind: o.kind, cause: o.cause, resolution, detail: o.detail })));
+    } catch {
+      /* logging only */
+    }
   }
 
   // 7. Apply the turn report to the campaign state
