@@ -92,7 +92,7 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "13. Deleting your account",
     body: [
-      "You can delete your account at any time from the account area on the home page, using the \"Delete your account\" link while signed in. Deleting your account permanently removes your login, characters, campaigns, and game history, and it cannot be undone. Anything you have already given us a license to use under section 3 (such as stories already created) does not have to be removed from material the Owner has already published or used.",
+      "You can delete your account at any time from the account area on the home page, using the \"Delete your account\" link while signed in. Deleting your account permanently removes your login, characters, campaigns, and game history, and it cannot be undone. It also cancels any subscription right away, so you are not billed again. Anything you have already given us a license to use under section 3 (such as stories already created) does not have to be removed from material the Owner has already published or used.",
     ],
   },
   {

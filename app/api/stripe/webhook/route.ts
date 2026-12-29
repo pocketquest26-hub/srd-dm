@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminClient, fulfillSession, stripe, sub, text, verifyWebhook, type Obj } from "@/lib/stripe";
+import { adminClient, DbError, fulfillSession, planOf, stripe, sub, text, verifyWebhook, type Obj } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 
@@ -30,35 +30,39 @@ export async function POST(request: Request) {
         const subscription = await stripe<Obj>("GET", `/subscriptions/${subId}`);
         const meta = sub(subscription, "metadata");
         const userId = text(meta, "user_id");
-        const tokens = Number(text(meta, "tokens")) || 0;
+        const { tokens } = planOf(subscription);
         if (userId && tokens > 0 && Number(obj["amount_paid"] ?? 0) > 0) {
-          await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "subscription", p_ref: text(obj, "id") });
+          const { error } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "subscription", p_ref: text(obj, "id") });
+          if (error) throw new DbError(error);
         }
         break;
       }
       case "customer.subscription.updated":
       case "customer.subscription.deleted": {
-        const meta = sub(obj, "metadata");
-        const userId = text(meta, "user_id");
+        const userId = text(sub(obj, "metadata"), "user_id");
         if (!userId) break;
-        const status = text(obj, "status");
         const deleted = type === "customer.subscription.deleted";
-        const active = !deleted && (status === "active" || status === "trialing");
-        await admin.rpc("set_subscription", {
+        // Messages can arrive late or out of order, so ask Stripe how the subscription stands now.
+        const current = deleted ? obj : await stripe<Obj>("GET", `/subscriptions/${text(obj, "id")}`);
+        const status = deleted ? "canceled" : text(current, "status");
+        const plan = planOf(current);
+        const { error } = await admin.rpc("set_subscription", {
           p_user: userId,
-          p_active: active,
-          p_dragon: text(meta, "dragon") === "1",
-          p_plan_tokens: Number(text(meta, "tokens")) || 0,
-          p_customer: text(obj, "customer") || null,
-          p_subscription: text(obj, "id"),
-          p_status: deleted ? "canceled" : status,
+          p_active: status === "active" || status === "trialing",
+          p_dragon: plan.dragon,
+          p_plan_tokens: plan.tokens,
+          p_customer: text(current, "customer") || null,
+          p_subscription: text(current, "id"),
+          p_status: status,
         });
+        if (error) throw new DbError(error);
         break;
       }
       default:
         break;
     }
   } catch (e) {
+    if (e instanceof DbError && e.gone) return NextResponse.json({ received: true, skipped: "account deleted" });
     // A 500 makes Stripe try again later.
     return NextResponse.json({ error: e instanceof Error ? e.message : "Failed." }, { status: 500 });
   }

@@ -35,6 +35,10 @@ export default function AccountPanel() {
       const { data } = await supabase.auth.getUser();
       const uid = data.user?.id;
       if (!uid) throw new Error("You are not signed in.");
+      // Stop any subscription first, so a deleted account is never billed again.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const stop = await fetch("/api/stripe/cancel", { method: "POST", headers: { Authorization: `Bearer ${sessionData.session?.access_token ?? ""}` } });
+      if (!stop.ok) throw new Error("Your subscription could not be canceled, so your account was not deleted. Please try again, or email support.pocketquestrpg@gmail.com.");
       // Portrait pictures live in storage under the player's own folder; remove them first.
       const { data: files } = await supabase.storage.from("portraits").list(uid, { limit: 1000 });
       if (files && files.length > 0) {

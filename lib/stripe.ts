@@ -1,7 +1,7 @@
 // A small Stripe helper that talks to Stripe's web API directly (no extra package needed).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { firstPackBonusFor } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, firstPackBonusFor, PLANS } from "@/lib/tokens";
 
 const API = "https://api.stripe.com/v1";
 
@@ -37,7 +37,7 @@ function encode(value: unknown, prefix: string, out: string[]) {
 }
 
 export async function stripe<T = Record<string, unknown>>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   params?: Record<string, unknown>,
   /** Stripe runs a request with the same key only once, so a double tap cannot charge twice. */
@@ -123,6 +123,22 @@ export function adminClient(): SupabaseClient | null {
 }
 
 
+/**
+ * What a subscription pays for right now, read from its actual prices. The notes saved at checkout are only
+ * used for older prices the game no longer sells, so switching plans or dropping Dragon Access is always followed.
+ */
+export function planOf(subscription: Obj): { tokens: number; dragon: boolean } {
+  const items = (sub(subscription, "items")["data"] as Obj[] | undefined) ?? [];
+  const keys = items.map((i) => text(sub(i, "price"), "lookup_key"));
+  const known = keys.length > 0 && keys.every((k) => k === DRAGON_ADDON.key || k === DRAGON_ALONE.key || PLANS.some((p) => p.key === k));
+  const meta = sub(subscription, "metadata");
+  if (!known) return { tokens: Number(text(meta, "tokens")) || 0, dragon: text(meta, "dragon") === "1" };
+  return {
+    tokens: PLANS.filter((p) => keys.includes(p.key)).reduce((sum, p) => sum + p.tokens, 0),
+    dragon: keys.includes(DRAGON_ADDON.key) || keys.includes(DRAGON_ALONE.key),
+  };
+}
+
 /** True if the player has never bought a token pack. If the history cannot be read, the answer is no, so the bonus is never given twice. */
 export async function isFirstPack(admin: SupabaseClient, userId: string): Promise<boolean> {
   const { count, error } = await admin
@@ -131,6 +147,15 @@ export async function isFirstPack(admin: SupabaseClient, userId: string): Promis
     .eq("user_id", userId)
     .eq("reason", "purchase");
   return !error && count === 0;
+}
+
+/** The database refused to save a payment. "gone" means the player's account no longer exists, so trying again is pointless. */
+export class DbError extends Error {
+  gone: boolean;
+  constructor(e: { message: string; code?: string }) {
+    super(e.message);
+    this.gone = e.code === "23503";
+  }
 }
 
 /**
@@ -154,7 +179,7 @@ export async function fulfillSession(session: Obj): Promise<{ ok: boolean; messa
     // First-ever pack: check before this purchase is written to the ledger.
     const firstPack = await isFirstPack(admin, userId);
     const { error } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "purchase", p_ref: sessionId });
-    if (error) return { ok: false, message: error.message };
+    if (error) throw new DbError(error);
     let bonus = 0;
     if (firstPack) {
       bonus = firstPackBonusFor(tokens);
@@ -178,11 +203,11 @@ export async function fulfillSession(session: Obj): Promise<{ ok: boolean; messa
       p_subscription: text(session, "subscription") || null,
       p_status: "active",
     });
-    if (subErr) return { ok: false, message: subErr.message };
+    if (subErr) throw new DbError(subErr);
     const invoice = text(session, "invoice");
     if (tokens > 0 && invoice) {
       const { error } = await admin.rpc("grant_tokens", { p_user: userId, p_amount: tokens, p_reason: "subscription", p_ref: invoice });
-      if (error) return { ok: false, message: error.message };
+      if (error) throw new DbError(error);
     }
     return { ok: true, message: tokens > 0 ? `${tokens} tokens added.` : "Dragon Access is active." };
   }
