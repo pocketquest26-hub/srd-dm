@@ -72,6 +72,18 @@ export async function priceIdFor(lookupKey: string): Promise<string> {
   return id;
 }
 
+/**
+ * The player's own Stripe customer record, which is where Stripe keeps a card they choose to save.
+ * It is matched by the player's account id, never by email, so nobody can reach someone else's saved card.
+ */
+export async function customerFor(userId: string, email: string, known: string | null | undefined): Promise<string> {
+  if (known) return known;
+  const found = await stripe<{ data: { id: string }[] }>("GET", "/customers/search", { query: `metadata["user_id"]:"${userId}"`, limit: 1 });
+  if (found.data[0]) return found.data[0].id;
+  const made = await stripe<{ id: string }>("POST", "/customers", { email, metadata: { user_id: userId } }, `customer-${userId}-${email}`);
+  return made.id;
+}
+
 /** Checks the signature on a webhook call. Returns the parsed event, or null if it does not match. */
 export function verifyWebhook(rawBody: string, header: string | null): Obj | null {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;

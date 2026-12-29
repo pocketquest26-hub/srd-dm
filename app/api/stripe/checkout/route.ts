@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { stripe, stripeReady, priceIdFor } from "@/lib/stripe";
+import { customerFor, stripe, stripeReady, priceIdFor } from "@/lib/stripe";
 import { readStatus, signedIn } from "@/lib/token-server";
 import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLANS } from "@/lib/tokens";
 
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   if (!who) return fail("You are signed out. Reload the page.", 401);
   if (who.user.is_anonymous || !who.user.email) return fail("Please create an account first (Save your account on the home page), then buy tokens.", 403);
 
-  let body: { key?: string; addDragon?: boolean } = {};
+  let body: { key?: string; addDragon?: boolean; embedded?: boolean } = {};
   try {
     body = await request.json();
   } catch {
@@ -40,11 +40,10 @@ export async function POST(request: Request) {
     cancel_url: `${origin}/tokens?canceled=1`,
     client_reference_id: who.user.id,
   };
-  if (status?.customer_id) params.customer = status.customer_id;
-  else params.customer_email = who.user.email;
   if (process.env.STRIPE_MANAGED_PAYMENTS === "true") params.managed_payments = { enabled: true };
 
   try {
+    params.customer = await customerFor(who.user.id, who.user.email, status?.customer_id);
     if (pack) {
       meta.tokens = String(pack.tokens);
       meta.kind = "pack";
@@ -52,6 +51,8 @@ export async function POST(request: Request) {
       params.line_items = [{ price: await priceIdFor(pack.key), quantity: 1 }];
       params.metadata = meta;
       params.payment_intent_data = { metadata: meta };
+      // Lets the player save their card, and offers it again next time.
+      params.saved_payment_method_options = { payment_method_save: "enabled", allow_redisplay_filters: ["always", "limited"] };
     } else {
       const items = [{ price: await priceIdFor(plan ? plan.key : DRAGON_ALONE.key), quantity: 1 }];
       const withDragon = dragonAlone || Boolean(body.addDragon);
@@ -63,6 +64,22 @@ export async function POST(request: Request) {
       params.line_items = items;
       params.metadata = meta;
       params.subscription_data = { metadata: meta };
+    }
+    // Token packs open in a box on our own page. If that is not possible, the player goes to Stripe's page instead.
+    if (pack && body.embedded) {
+      try {
+        const { success_url, cancel_url: _unused, ...rest } = params;
+        void _unused;
+        const box = await stripe<{ id: string; client_secret?: string }>("POST", "/checkout/sessions", {
+          ...rest,
+          ui_mode: "embedded_page",
+          redirect_on_completion: "if_required",
+          return_url: success_url,
+        });
+        if (box.client_secret) return NextResponse.json({ clientSecret: box.client_secret, sessionId: box.id });
+      } catch (e) {
+        console.error("Embedded checkout failed", e);
+      }
     }
     const session = await stripe<{ url?: string }>("POST", "/checkout/sessions", params);
     if (!session.url) return fail("Stripe did not return a checkout page.", 502);

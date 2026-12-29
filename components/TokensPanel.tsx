@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import CheckoutBox, { canEmbedCheckout } from "@/components/CheckoutBox";
 import { createClient } from "@/lib/supabase/client";
 import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, firstPackBonusFor, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
@@ -21,6 +22,9 @@ export default function TokensPanel() {
   /** The price of adding Dragon Access to the current plan, shown before the player confirms. */
   const [quote, setQuote] = useState<{ dueToday: number; date: number; endsAt: number | null } | null>(null);
 
+  /** The payment box for a token pack, while it is open. */
+  const [box, setBox] = useState<{ clientSecret: string; sessionId: string; title: string } | null>(null);
+
   const authed = useCallback(async (path: string, init?: RequestInit) => {
     const { data } = await createClient().auth.getSession();
     const token = data.session?.access_token;
@@ -37,20 +41,28 @@ export default function TokensPanel() {
     }
   }, [authed]);
 
+  /** Checks a finished payment and adds what was bought. */
+  const confirmPayment = useCallback(
+    async (sessionId: string) => {
+      const waiting = "Your payment is being processed. Your tokens will appear here in a minute. Reload this page to check.";
+      try {
+        const res = await authed("/api/stripe/confirm", { method: "POST", body: JSON.stringify({ session_id: sessionId }) });
+        const data = (await res.json()) as { ok?: boolean; message?: string; error?: string; info?: TokenInfo };
+        if (data.info) setInfo(data.info);
+        setMessage(data.ok ? `Thank you! ${data.message ?? ""}` : waiting);
+      } catch {
+        setMessage(waiting);
+      }
+    },
+    [authed],
+  );
+
   useEffect(() => {
     void (async () => {
       const params = new URLSearchParams(window.location.search);
       const sessionId = params.get("session_id");
       if (params.get("paid") === "1" && sessionId) {
-        try {
-          const res = await authed("/api/stripe/confirm", { method: "POST", body: JSON.stringify({ session_id: sessionId }) });
-          const data = (await res.json()) as { ok?: boolean; message?: string; error?: string; info?: TokenInfo };
-          if (data.info) setInfo(data.info);
-          if (data.ok) setMessage(`Thank you! ${data.message ?? ""}`);
-          else setMessage("Your payment is being processed. Your tokens will appear here in a minute. Reload this page to check.");
-        } catch {
-          setMessage("Your payment is being processed. Your tokens will appear here in a minute. Reload this page to check.");
-        }
+        await confirmPayment(sessionId);
         window.history.replaceState(null, "", "/tokens");
       } else if (params.get("canceled") === "1") {
         setMessage("Checkout canceled. You were not charged.");
@@ -58,14 +70,21 @@ export default function TokensPanel() {
       }
       await load();
     })();
-  }, [authed, load]);
+  }, [confirmPayment, load]);
 
   async function checkout(key: string, withDragon = false) {
     setBusy(true);
     setError(null);
     try {
-      const res = await authed("/api/stripe/checkout", { method: "POST", body: JSON.stringify({ key, addDragon: withDragon }) });
-      const data = (await res.json()) as { url?: string; error?: string };
+      const res = await authed("/api/stripe/checkout", { method: "POST", body: JSON.stringify({ key, addDragon: withDragon, embedded: canEmbedCheckout }) });
+      const data = (await res.json()) as { url?: string; clientSecret?: string; sessionId?: string; error?: string };
+      const pack = PACKS.find((p) => p.key === key);
+      if (res.ok && pack && data.clientSecret && data.sessionId) {
+        setMessage(null);
+        setBox({ clientSecret: data.clientSecret, sessionId: data.sessionId, title: `Buy ${(pack.tokens + (showBonus ? firstPackBonusFor(pack.tokens) : 0)).toLocaleString("en-US")} tokens` });
+        setBusy(false);
+        return;
+      }
       if (!res.ok || !data.url) throw new Error(data.error ?? "Could not start checkout.");
       window.location.href = data.url;
     } catch (e) {
@@ -96,6 +115,16 @@ export default function TokensPanel() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** The payment box says the payment went through. */
+  async function boxDone() {
+    if (!box) return;
+    const { sessionId } = box;
+    setBox(null);
+    setMessage("Payment received. Adding your tokens...");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    await confirmPayment(sessionId);
   }
 
   async function manage() {
@@ -353,6 +382,8 @@ export default function TokensPanel() {
       <p className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100">
         You must be 18 or older to buy tokens or a subscription, or have a parent or guardian&apos;s permission to buy.
       </p>
+
+      {box && <CheckoutBox key={box.sessionId} clientSecret={box.clientSecret} title={box.title} onComplete={boxDone} onClose={() => setBox(null)} />}
 
       <p className="text-xs text-neutral-500">
         See the{" "}
