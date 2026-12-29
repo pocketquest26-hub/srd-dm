@@ -31,15 +31,15 @@ export async function POST(request: Request) {
   const status = await readStatus(who.supabase);
   if (status?.subscription_status !== "active") return fail("You do not have a monthly plan to add this to.", 409);
   if (status.dragon_active) return fail("You already have Dragon Access.", 409);
-  const { data: account } = await who.supabase.from("token_accounts").select("stripe_subscription_id").eq("user_id", who.user.id).maybeSingle();
-  const subId = text(account, "stripe_subscription_id");
-  if (!subId) return fail("Your monthly plan was not found.", 404);
+  if (!status.customer_id) return fail("Your monthly plan was not found.", 404);
 
   try {
-    const plan = await stripe<Obj>("GET", `/subscriptions/${subId}`);
+    // Ask Stripe for the plan itself: players cannot read the token table directly.
+    const plans = await stripe<{ data: Obj[] }>("GET", "/subscriptions", { customer: status.customer_id, status: "active", limit: 100 });
+    const plan = plans.data.find((p) => text(sub(p, "metadata"), "user_id") === who.user.id);
+    if (!plan) return fail("Your monthly plan was not found in Stripe.", 404);
+    const subId = text(plan, "id");
     const meta = sub(plan, "metadata");
-    if (text(meta, "user_id") !== who.user.id) return fail("That plan belongs to a different account.", 403);
-    if (text(plan, "status") !== "active") return fail("Your monthly plan is not active.", 409);
     const items = (sub(plan, "items")["data"] as Obj[] | undefined) ?? [];
     const hasDragon = items.some((i) => [DRAGON_ADDON.key, DRAGON_ALONE.key].includes(text(sub(i, "price"), "lookup_key")));
     if (hasDragon) return fail("Dragon Access is already on your plan. Reload this page in a minute.", 409);
