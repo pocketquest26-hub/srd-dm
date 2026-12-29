@@ -40,6 +40,8 @@ export async function stripe<T = Record<string, unknown>>(
   method: "GET" | "POST",
   path: string,
   params?: Record<string, unknown>,
+  /** Stripe runs a request with the same key only once, so a double tap cannot charge twice. */
+  idempotencyKey?: string,
 ): Promise<T> {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error("Payments are not set up yet.");
@@ -52,6 +54,7 @@ export async function stripe<T = Record<string, unknown>>(
     headers: {
       Authorization: `Bearer ${key}`,
       ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
     },
     body: method === "POST" ? body : undefined,
     cache: "no-store",

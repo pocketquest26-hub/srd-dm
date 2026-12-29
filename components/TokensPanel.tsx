@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -18,6 +18,8 @@ export default function TokensPanel() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The price of adding Dragon Access to the current plan, shown before the player confirms. */
+  const [quote, setQuote] = useState<{ dueToday: number; date: number; endsAt: number | null } | null>(null);
 
   const authed = useCallback(async (path: string, init?: RequestInit) => {
     const { data } = await createClient().auth.getSession();
@@ -72,6 +74,30 @@ export default function TokensPanel() {
     }
   }
 
+  async function addDragon(confirm: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await authed("/api/stripe/add-dragon", { method: "POST", body: JSON.stringify(confirm ? { confirm: true, date: quote?.date } : {}) });
+      const data = (await res.json()) as { error?: string; info?: TokenInfo; dueToday?: number; date?: number; endsAt?: number | null };
+      if (!res.ok) throw new Error(data.error ?? "Could not add Dragon Access.");
+      if (confirm) {
+        setQuote(null);
+        if (data.info) setInfo(data.info);
+        setMessage("Dragon Access was added to your plan. You can now create and play dragon characters.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        setQuote({ dueToday: data.dueToday ?? 0, date: data.date ?? 0, endsAt: data.endsAt ?? null });
+      }
+    } catch (e) {
+      setQuote(null);
+      setError(e instanceof Error ? e.message : "Could not add Dragon Access.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function manage() {
     setBusy(true);
     setError(null);
@@ -104,6 +130,7 @@ export default function TokensPanel() {
 
   const live = info?.enforced && info.payments;
   const subscribed = info?.subscriptionStatus === "active";
+  const canAddDragon = Boolean(live && subscribed && !info?.dragonActive);
   const lowBalance = Boolean(info?.enforced && !info.isOwner && info.balance < LOW_TOKENS);
 
   return (
@@ -175,24 +202,60 @@ export default function TokensPanel() {
         </section>
       )}
 
-      <section className={card}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-amber-100">Dragon Access</h2>
-          {!live && <Soon />}
-        </div>
-        <p className="mt-2 text-sm text-neutral-400">
-          Create and play dragon characters. On its own, with no tokens: {DRAGON_ALONE.price} a month. It costs less when you add it to a token plan below.
-        </p>
-        {!subscribed && (
-          <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(DRAGON_ALONE.key)} className={`${buy} mt-3 w-full`}>
-            Get Dragon Access only, {DRAGON_ALONE.price}/mo
-          </button>
-        )}
-      </section>
+      {canAddDragon ? (
+        <section className="mb-5 rounded-xl border-2 border-amber-400 bg-amber-500/10 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-300">Subscriber price</p>
+          <h2 className="mt-1 text-xl font-bold text-amber-100">Add Dragon Access for only {DRAGON_ADDON.price} a month</h2>
+          <p className="mt-2 text-sm text-neutral-300">
+            You already have a monthly plan, so you can add dragon characters to it for {DRAGON_ADDON.price} instead of {DRAGON_ALONE.price}.
+          </p>
+          {quote ? (
+            <div className="mt-3 rounded-xl border border-amber-500/40 bg-neutral-950 p-3">
+              <p className="text-sm text-neutral-200">
+                <span className="font-bold text-amber-100">{dollars(quote.dueToday)} today</span> for the rest of this billing month, charged to the card on your plan.
+                {quote.endsAt
+                  ? ` Your plan is set to end on ${new Date(quote.endsAt * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}, and Dragon Access ends with it.`
+                  : ` After that, ${DRAGON_ADDON.price} a month plus any tax is added to your plan on each renewal day until you cancel.`}
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" disabled={busy} onClick={() => addDragon(true)} className={`${buy} flex-1`}>
+                  {busy ? "Adding..." : `Confirm and pay ${dollars(quote.dueToday)}`}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setQuote(null)} className="rounded-xl border border-neutral-600 px-4 py-3 text-sm font-semibold text-neutral-200 disabled:opacity-40">
+                  Not now
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => addDragon(false)} className={`${buy} mt-3 w-full`}>
+              {busy ? "One moment..." : `Add to my subscription, ${DRAGON_ADDON.price}/mo`}
+            </button>
+          )}
+        </section>
+      ) : (
+        <section className={card}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-amber-100">Dragon Access</h2>
+            {!live && <Soon />}
+          </div>
+          {live && info?.dragonActive ? (
+            <p className="mt-2 text-sm text-neutral-300">Dragon Access is on. You can create and play dragon characters.</p>
+          ) : (
+            <p className="mt-2 text-sm text-neutral-400">
+              Create and play dragon characters. On its own, with no tokens: {DRAGON_ALONE.price} a month. It costs less when you add it to a token plan below.
+            </p>
+          )}
+          {!subscribed && (
+            <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(DRAGON_ALONE.key)} className={`${buy} mt-3 w-full`}>
+              Get Dragon Access only, {DRAGON_ALONE.price}/mo
+            </button>
+          )}
+        </section>
+      )}
 
       <section className={card}>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-amber-100">Dragon Access plus tokens</h2>
+          <h2 className="text-lg font-semibold text-amber-100">{subscribed ? "Your subscription" : "Dragon Access plus tokens"}</h2>
           {!live && <Soon />}
         </div>
         {subscribed ? (

@@ -22,6 +22,8 @@ export async function POST(request: Request) {
       }
       case "invoice.paid": {
         // Every month's payment adds that month's tokens (the first one is also added when the player returns from checkout).
+        // Other plan payments, such as adding Dragon Access mid-month, do not add tokens.
+        if (!["subscription_create", "subscription_cycle"].includes(text(obj, "billing_reason"))) break;
         const lines = obj["lines"] as { data?: Obj[] } | undefined;
         const subId = text(obj, "subscription") || text(sub(sub(obj, "parent"), "subscription_details"), "subscription") || text(lines?.data?.[0], "subscription");
         if (!subId) break;
