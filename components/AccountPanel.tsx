@@ -124,6 +124,10 @@ export default function AccountPanel() {
       if (savingGuest) {
         // Turn this browser's guest account into a real account. Your characters stay with it.
         const { error: e } = await supabase.auth.updateUser({ email: mail, data: terms }, { emailRedirectTo: `${window.location.origin}/reset?new=1` });
+        if (e?.code === "email_exists" || e?.code === "user_already_exists") {
+          alreadyHasAccount();
+          return;
+        }
         if (e) throw e;
         const { data } = await supabase.auth.getUser();
         if (data.user && !data.user.is_anonymous) {
@@ -134,19 +138,33 @@ export default function AccountPanel() {
         setMessage(`We sent a link to ${mail}. Open it to confirm your email and choose a password. Check your spam folder if you do not see it.`);
       } else {
         const { data, error: e } = await supabase.auth.signUp({ email: mail, password, options: { data: terms, emailRedirectTo: `${window.location.origin}/` } });
+        // Supabase reports a repeat sign-up as a success with no login methods, and sends no email.
+        if (e?.code === "email_exists" || e?.code === "user_already_exists" || (!e && data.user && data.user.identities?.length === 0)) {
+          alreadyHasAccount();
+          return;
+        }
         if (e) throw e;
         if (data.session) {
           window.location.href = "/";
           return;
         }
         setWaitingFor({ email: mail, type: "signup" });
-        setMessage(`We sent a link to ${mail}. Open it to confirm your email and start playing. Check your spam folder if you do not see it. If you already have an account, log in instead.`);
+        setMessage(`We sent a link to ${mail}. Open it to confirm your email and start playing. Check your spam folder if you do not see it.`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setBusy(false);
     }
+  }
+
+  /** The email is taken: switch to the login form with the email still filled in. */
+  function alreadyHasAccount() {
+    setMode("login");
+    setPassword("");
+    setConfirm("");
+    setWaitingFor(null);
+    setError("This email already has an account. Log in instead, or use Forgot password.");
   }
 
   /** Sends the confirmation email again. */
