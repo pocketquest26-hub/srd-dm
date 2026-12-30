@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditLootItemsRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditLootItemsRecorded, auditFoeCounts, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -1405,6 +1405,7 @@ export async function POST(request: Request) {
           };
           const problems = [
             ...auditAttacks(shown, ac, foeCheck),
+            ...auditFoeCounts(shown, reportCall.input as { fight_foes?: unknown; fight_foe_status?: unknown }, campaign.notes.fightFoes ?? []),
             ...auditRollOrder(shown),
             ...auditRollTalk(shown),
             ...auditLootRecorded(shown, reportCall.input),

@@ -369,3 +369,76 @@ export function auditSpellSlotSpent(text: string, report: unknown, spells: { nam
     `The narration shows ${[...found].join(", ")} being cast, but no spell slot was reported spent. Call report_turn again with the SAME rolls and add character_changes.spell_slots_used (one entry per slot, the slot level and count 1). If it truly cost no slot (a ritual, a scroll, a free cast), say so in the story instead.`,
   ];
 }
+
+const NUMBER_WORDS: Record<string, number> = {
+  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12,
+};
+
+function forms(base: string): string {
+  const alt = [base, base + "s"];
+  if (base.endsWith("f")) alt.push(base.slice(0, -1) + "ves");
+  if (base.endsWith("fe")) alt.push(base.slice(0, -2) + "ves");
+  if (base.endsWith("y")) alt.push(base.slice(0, -1) + "ies");
+  if (base.endsWith("man")) alt.push(base.slice(0, -3) + "men");
+  return `(?:${alt.join("|")})`;
+}
+
+function singular(name: string): string {
+  return name.toLowerCase().replace(/\s*\(.*?\)\s*/g, " ").trim().replace(/ies$/, "y").replace(/ves$/, "f").replace(/s$/, "");
+}
+
+/**
+ * Keeps the story's headcount and the game's fight ledger telling the same story: a kind already on the ledger must not be
+ * registered again unless the narration brings new ones in; a fresh group must match the number the narration gives; and
+ * "the last wolf" must really be the last one standing.
+ */
+export function auditFoeCounts(
+  shown: string,
+  report: { fight_foes?: unknown; fight_foe_status?: unknown },
+  ledger: { name: string; count: number; down?: number; away?: number }[],
+): string[] {
+  const problems: string[] = [];
+  const prose = shown.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
+  const arrival = /\b(arriv|join|appear|emerg|more|another|reinforc|burst|pour|stream|rush|charg|come|comes|coming|drop|spill|round the|behind)/i;
+  const registered = Array.isArray(report.fight_foes) ? (report.fight_foes as Record<string, unknown>[]) : [];
+
+  for (const f of registered) {
+    const name = typeof f?.name === "string" ? f.name : "";
+    const count = typeof f?.count === "number" ? f.count : 1;
+    if (!name) continue;
+    const base = singular(name);
+    if (base.length < 3) continue;
+    const have = ledger.find((l) => singular(l.name) === base);
+    const left = have ? have.count - (have.down ?? 0) - (have.away ?? 0) : 0;
+    if (have && left > 0 && !arrival.test(prose)) {
+      problems.push(`fight_foes lists ${count} more ${name}, but ${left} ${name} are already on the ledger and the narration brings in no new ones. Report each foe only once: list only NEW arrivals (and narrate their arrival), or leave fight_foes alone for the ones already counted.`);
+      continue;
+    }
+    if (!have) {
+      const m = new RegExp(`\\b(\\d+|${Object.keys(NUMBER_WORDS).join("|")})\\s+(?:[a-z-]+\\s+){0,2}${forms(base)}\\b`, "i").exec(prose);
+      if (m) {
+        const said = /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[m[1].toLowerCase()];
+        if (said && said !== count) problems.push(`The narration says ${said} ${name}, but fight_foes registers ${count}. The number shown to the player and the number on the ledger must match.`);
+      }
+    }
+  }
+
+  // "the last wolf" while the ledger says otherwise.
+  const dead: Record<string, number> = {};
+  if (Array.isArray(report.fight_foe_status)) {
+    for (const s of report.fight_foe_status as Record<string, unknown>[]) {
+      const n = typeof s?.name === "string" ? singular(s.name) : "";
+      const c = typeof s?.count === "number" ? s.count : 1;
+      if (n) dead[n] = (dead[n] ?? 0) + c;
+    }
+  }
+  for (const l of ledger) {
+    const base = singular(l.name);
+    if (base.length < 3) continue;
+    const remaining = l.count - (l.down ?? 0) - (l.away ?? 0) - (dead[base] ?? 0);
+    const last = new RegExp(`\\b(?:the )?(?:last|final|lone|only remaining|sole)\\s+(?:[a-z-]+\\s+)?${forms(base)}\\b`, "i").test(prose);
+    if (last && remaining > 1) problems.push(`The narration calls one ${l.name} "the last", but the ledger shows ${remaining} still standing after this turn. Make the story and the ledger agree: if the story truly has fewer, correct the ledger (fight_foes_remove or fight_foe_status); otherwise do not call it the last.`);
+    if (last && remaining <= 0) problems.push(`The narration has a surviving "last ${l.name}", but every ${l.name} on the ledger is dead, fled or captured after this turn. Do not bring dead foes back; if one truly escaped, report it in fight_foe_status as fled.`);
+  }
+  return problems;
+}
