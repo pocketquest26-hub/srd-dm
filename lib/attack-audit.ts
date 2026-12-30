@@ -442,3 +442,19 @@ export function auditFoeCounts(
   }
   return problems;
 }
+
+/** A Barbarian who starts a Rage must get the "Raging" condition, because the damage resistance depends on it. */
+export function auditRageRecorded(
+  playerText: string,
+  report: { character_changes?: unknown },
+  sheetConditions: string[],
+): string[] {
+  if (!/\b(?:use|using|enter|entering|start|activate|go into|fly into|am raging|i rage|and rage|rage and)\b[^.]{0,30}\brage\b|\bi rage\b|\brage and\b/i.test(playerText)) return [];
+  if (sheetConditions.some((c) => /rag(e|ing)/i.test(c))) return [];
+  const cc = (report.character_changes ?? {}) as { conditions_added?: unknown };
+  const added = Array.isArray(cc.conditions_added) ? (cc.conditions_added as unknown[]).map(String) : [];
+  if (added.some((c) => /rag(e|ing)/i.test(c))) return [];
+  return [
+    'The player entered a Rage, but character_changes.conditions_added does not include "Raging". Add "Raging" now: the sheet needs it so every Bludgeoning, Piercing and Slashing hit is halved by the Rage\'s resistance.',
+  ];
+}

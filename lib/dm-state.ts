@@ -314,6 +314,7 @@ function applyCharacterChanges(sheet: PlaySheet, changes: unknown): PlaySheet {
       else if (r.recharge === "short-pb") used[r.id] = Math.max(0, r.used - (next.level >= 10 ? 2 : 1));
     }
     next.resourceUsed = used;
+    next.conditions = clearRestNotes(next.conditions ?? [], long);
 
     // Warlock Pact Magic slots come back on a Short Rest (only when Warlock is the character's only spell class).
     const onlyWarlock = getClassLevels(next).every((c) => c.classId === "warlock");
@@ -398,6 +399,17 @@ function refitCompanion(sheet: PlaySheet, oldEquipment: EquipmentItem[]): PlaySh
  * Rebuilds a companion as another class at the same level: new class features, skills, hit points and scores,
  * while name, looks, story, experience, gear (kept as it is, with armor class and attacks re-worked), coins and conditions stay.
  */
+/** After a rest: drops the "Spent (...)" notes the rest gives back, and the Rage, which a rest always ends. */
+export function clearRestNotes(conditions: string[], long: boolean): string[] {
+  return conditions.filter((c) => {
+    const t = c.trim();
+    if (/^spent \(short rest\)/i.test(t)) return false;
+    if (long && /^spent \(long rest\)/i.test(t)) return false;
+    if (/^raging$/i.test(t)) return false;
+    return true;
+  });
+}
+
 export function reclassCompanion(c: Companion, classId: ClassId): Companion | null {
   const old = c.sheet;
   if (!isSpeciesId(old.speciesId)) return null;
@@ -896,7 +908,7 @@ export function applyTurn(
       notes.companions = notes.companions.map((c) => {
         if (!c.inParty) return c;
         let sheet = c.sheet;
-        if (rest) sheet = { ...sheet, resourceUsed: usedAfterRest(sheet, rest) };
+        if (rest) sheet = { ...sheet, resourceUsed: usedAfterRest(sheet, rest), conditions: clearRestNotes(sheet.conditions ?? [], rest === "long") };
         if (rest === "long") sheet = { ...sheet, hitPoints: { ...sheet.hitPoints, current: sheet.hitPoints.max, temporary: 0 } };
         for (const u of spent) {
           if (text(u.character, 60).toLowerCase() !== sheet.name.toLowerCase()) continue;
