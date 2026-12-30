@@ -24,7 +24,11 @@ interface Tok {
   hasAbility: boolean;
 }
 
-export function auditAttacks(text: string, playerAc: number | null): string[] {
+export function auditAttacks(
+  text: string,
+  playerAc: number | null,
+  foe?: { ac: number | null; attackNames: string[] },
+): string[] {
   const problems: string[] = [];
   const toks: { raw: string; at: number; end: number }[] = [];
   for (const m of text.matchAll(TOKEN)) toks.push({ raw: m[1], at: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
@@ -67,6 +71,20 @@ export function auditAttacks(text: string, playerAc: number | null): string[] {
       problems.push(`"${a.label}" totals ${a.total}, which beats almost any Armor Class (the highest ordinary one is 20), but the narration shows no damage. Narrate it as a hit with a damage roll.`);
     } else if (!a.hasAbility && a.total === null && a.die !== 1 && a.die !== 20) {
       problems.push(`"${a.label}" is shown as a bare d20 with no attack bonus, so it cannot be compared with Armor Class. Show the attacker's real attack bonus as a number (for example 8/20+4=12), compare the total to the target's Armor Class${playerAc !== null ? ` (the player's is ${playerAc})` : ""}, and only roll damage and narrate a hit if the total is at or above it.`);
+    } else if (
+      foe &&
+      foe.ac !== null &&
+      a.total !== null &&
+      a.die !== 1 &&
+      a.die !== 20 &&
+      foe.attackNames.some((n) => n.length > 2 && a.label.toLowerCase().includes(n))
+    ) {
+      const shouldHit = a.total >= foe.ac;
+      if (shouldHit && !dealt) {
+        problems.push(`"${a.label}" totals ${a.total} against the foe's recorded Armor Class ${foe.ac} (see FOES IN THIS FIGHT), so it HITS and needs a damage roll. Do not narrate a miss unless the story has changed its Armor Class (cover, a raised shield) and you say so.`);
+      } else if (!shouldHit && dealt) {
+        problems.push(`"${a.label}" totals ${a.total} against the foe's recorded Armor Class ${foe.ac} (see FOES IN THIS FIGHT), so it MISSES; remove the damage.`);
+      }
     } else if (playerAc !== null && !a.hasAbility && a.total !== null && a.die !== 1 && a.die !== 20) {
       const shouldHit = a.total >= playerAc;
       if (shouldHit && !dealt) {
@@ -154,7 +172,7 @@ export function auditInitiativeRolled(shown: string, roundOrder: unknown, recent
   const twoTurnsOfAttacks = attack.test(shown) && recentDm.length > 0 && attack.test(recentDm[recentDm.length - 1]);
   if (!filled && !twoTurnsOfAttacks) return [];
   return [
-    "A fight is under way but no Initiative was rolled. Roll Initiative now with the roll_dice tool for the player, for each party ally and for each enemy or enemy group (a d20 plus Dexterity modifier and any Initiative bonus), show each as an Initiative roll, tell the player the order in the narration (for example: Order: you 17, Mara 14, guards 11), fill round_order with everyone highest first, and then narrate this round in that order with nobody skipped. Every living enemy takes its turn.",
+    "A fight is under way but no Initiative was rolled. Roll Initiative now with the roll_dice tool for the player, for each party ally and for each enemy creature (a d20 plus Dexterity modifier and any Initiative bonus), show each as an Initiative roll, tell the player the order in the narration (for example: Order: you 17, Mara 14, guards 11), fill round_order with everyone highest first, and then narrate this round in that order with nobody skipped. Every living enemy takes its turn.",
   ];
 }
 

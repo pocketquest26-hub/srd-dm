@@ -1396,8 +1396,15 @@ export async function POST(request: Request) {
         if (auditPasses < 2 && typeof reported.narration === "string") {
           const ac = typeof campaign.character_sheet.armorClass === "number" ? campaign.character_sheet.armorClass : null;
           const shown = insertRolls(reported.narration, rolls, pool, initBonusMap).text;
+          // The foes still standing in a recorded fight: if they share one Armor Class, the player's attacks are checked against it.
+          const livingFoes = (campaign.notes.fightFoes ?? []).filter((f) => (f.count ?? 1) - (f.down ?? 0) > 0);
+          const foeAcs = [...new Set(livingFoes.map((f) => f.ac))];
+          const foeCheck = {
+            ac: foeAcs.length === 1 && typeof foeAcs[0] === "number" ? (foeAcs[0] as number) : null,
+            attackNames: ((campaign.character_sheet as { attacks?: { name: string }[] }).attacks ?? []).map((a) => a.name.toLowerCase()),
+          };
           const problems = [
-            ...auditAttacks(shown, ac),
+            ...auditAttacks(shown, ac, foeCheck),
             ...auditRollOrder(shown),
             ...auditRollTalk(shown),
             ...auditLootRecorded(shown, reportCall.input),
