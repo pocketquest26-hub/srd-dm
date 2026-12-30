@@ -1040,6 +1040,11 @@ export async function POST(request: Request) {
   const redoReason = typeof input.reason === "string" ? input.reason.trim() : "";
   if (redo && redoReason.length < 8) return fail("Tell the Dungeon Master what was wrong with that turn.", 400);
   let playerText = typeof input.message === "string" ? input.message.trim() : "";
+  // Resources the player just spent with the sheet's Use button: the DM is told once, but the note is not shown in the chat.
+  const spentUses = Array.isArray(input.spentUses)
+    ? input.spentUses.filter((n): n is string => typeof n === "string").map((n) => n.replace(/[^\w' ()-]/g, "").slice(0, 60)).filter(Boolean).slice(0, 5)
+    : [];
+  const spentNote = spentUses.length > 0 ? ` (The player's sheet already shows ${spentUses.join(", ")} as spent, so do not spend it again.)` : "";
   if (!campaignId || (!playerText && !redo)) return fail("Missing campaign or message.", 400);
   const maxLength = /^\s*ooc\s*:/i.test(playerText) ? MAX_OOC_MESSAGE_LENGTH : MAX_MESSAGE_LENGTH;
   if (playerText.length > maxLength) {
@@ -1194,7 +1199,7 @@ export async function POST(request: Request) {
     {
       role: "user",
       content: [
-        { type: "text", text: playerText + redoNote },
+        { type: "text", text: playerText + spentNote + redoNote },
         { type: "text", text: buildStateText(campaign, playerText) },
         { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}\n${woundSeedText()}` : "") },
       ],

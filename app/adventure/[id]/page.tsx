@@ -131,6 +131,7 @@ export default function AdventurePage() {
   const [showMi, setShowMi] = useState(true);
   const [showClassChoice, setShowClassChoice] = useState(true);
   const [showMastery, setShowMastery] = useState(false);
+  const spentUsesRef = useRef<string[]>([]);
   const masteryAsked = useRef<string | null>(null);
   const [input, setInput] = useState("");
   const mirrorRef = useRef<HTMLDivElement | null>(null);
@@ -395,6 +396,9 @@ export default function AdventurePage() {
     setSending(true);
     setSendError(null);
     setInput("");
+    // Only tell the DM about resources still named in the message the player is sending.
+    const spentUses = spentUsesRef.current.filter((n) => text.toLowerCase().includes(n.toLowerCase()));
+    spentUsesRef.current = [];
     const optimistic: CampaignMessage = {
       id: `local-${Date.now()}`,
       campaign_id: id,
@@ -414,7 +418,7 @@ export default function AdventurePage() {
       const response = await fetch("/api/dm", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ campaignId: id, message: text }),
+        body: JSON.stringify({ campaignId: id, message: text, spentUses }),
       });
       // A reply that takes too long can come back as a plain error page instead of data. Treat that as "ran too long".
       const data = await response.json().catch(() => ({ error: "There was an error with the DM's narration. Check that you are only giving a prompt for one turn and possibly shorten your prompt." }));
@@ -986,7 +990,8 @@ export default function AdventurePage() {
             setTab("adventure");
           }}
           onUseResourceText={(name) => {
-            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I use ${name}. (My sheet already shows it spent, so do not spend it again.)`);
+            setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I use ${name}.`);
+            spentUsesRef.current = [...spentUsesRef.current.filter((n) => n !== name), name];
             setShowSheet(false);
             setTab("adventure");
           }}
