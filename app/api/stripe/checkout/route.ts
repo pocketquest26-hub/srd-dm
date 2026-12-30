@@ -33,6 +33,9 @@ export async function POST(request: Request) {
     return fail("You already have a monthly plan. Use Manage subscription to change or cancel it.", 409);
   }
 
+  // Players with free Dragon Access never pay for it.
+  if (dragonAlone && status?.dragon_active) return fail("You already have Dragon Access.", 409);
+
   const origin = request.headers.get("origin") ?? new URL(request.url).origin;
   const meta: Record<string, string> = { user_id: who.user.id };
   const params: Record<string, unknown> = {
@@ -55,7 +58,7 @@ export async function POST(request: Request) {
       params.saved_payment_method_options = { payment_method_save: "enabled", allow_redisplay_filters: ["always", "limited"] };
     } else {
       const items = [{ price: await priceIdFor(plan ? plan.key : DRAGON_ALONE.key), quantity: 1 }];
-      const withDragon = dragonAlone || Boolean(body.addDragon);
+      const withDragon = dragonAlone || (Boolean(body.addDragon) && !status?.dragon_active);
       if (plan && withDragon) items.push({ price: await priceIdFor(DRAGON_ADDON.key), quantity: 1 });
       meta.tokens = String(plan ? plan.tokens : 0);
       meta.dragon = withDragon ? "1" : "0";

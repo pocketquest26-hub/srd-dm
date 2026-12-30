@@ -288,43 +288,46 @@ export default function TokensPanel() {
         </section>
       )}
 
-      <section className={card}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-amber-100">{subscribed ? "Your subscription" : "Dragon Access plus tokens"}</h2>
-          {off && <Soon />}
-        </div>
-        {subscribed ? (
-          <>
-            <p className="mt-2 text-sm text-neutral-400">You have a monthly plan. Cancel or change it any time before your renewal day.</p>
-            <button type="button" disabled={busy} onClick={manage} className={`${buy} mt-3 w-full`}>
-              Manage subscription
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="mt-2 text-sm text-neutral-400">A monthly token plan with Dragon Access included. It renews on the same day each month. Cancel before your renewal day to avoid the next charge.</p>
-            <div className="mt-3 space-y-2">
-              {PLANS.map((p) => {
-                const v = planSaving(p, true);
-                return (
-                  <div key={p.key} className="flex items-center justify-between gap-3 rounded-xl border border-neutral-700 px-3 py-3 text-sm">
-                    <span className="min-w-0">
-                      <span className="block font-semibold text-neutral-100">{p.tokens.toLocaleString("en-US")} tokens a month + {DRAGON_ADDON.price} Dragon Access</span>
-                      <span className="block text-amber-100">{dollars(v.price)}/mo total</span>
-                      <span className="block text-xs text-emerald-300">
-                        Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens.toLocaleString("en-US")} tokens and Dragon Access alone
+      {/* Players with free Dragon Access are not offered plans that charge for it. */}
+      {(subscribed || !info?.dragonActive) && (
+        <section className={card}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-amber-100">{subscribed ? "Your subscription" : "Dragon Access plus tokens"}</h2>
+            {off && <Soon />}
+          </div>
+          {subscribed ? (
+            <>
+              <p className="mt-2 text-sm text-neutral-400">You have a monthly plan. Cancel or change it any time before your renewal day.</p>
+              <button type="button" disabled={busy} onClick={manage} className={`${buy} mt-3 w-full`}>
+                Manage subscription
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-neutral-400">A monthly token plan with Dragon Access included. It renews on the same day each month. Cancel before your renewal day to avoid the next charge.</p>
+              <div className="mt-3 space-y-2">
+                {PLANS.map((p) => {
+                  const v = planSaving(p, true);
+                  return (
+                    <div key={p.key} className="flex items-center justify-between gap-3 rounded-xl border border-neutral-700 px-3 py-3 text-sm">
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-neutral-100">{p.tokens.toLocaleString("en-US")} tokens a month + {DRAGON_ADDON.price} Dragon Access</span>
+                        <span className="block text-amber-100">{dollars(v.price)}/mo total</span>
+                        <span className="block text-xs text-emerald-300">
+                          Saves {dollars(v.saved)} ({v.percent}%) a month vs buying {p.tokens.toLocaleString("en-US")} tokens and Dragon Access alone
+                        </span>
                       </span>
-                    </span>
-                    <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key, true)} className={`${buy} shrink-0`}>
-                      Subscribe
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </section>
+                      <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(p.key, true)} className={`${buy} shrink-0`}>
+                        Subscribe
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {!subscribed && (
         <section className={card}>
