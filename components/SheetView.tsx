@@ -1,3 +1,4 @@
+import { rageSheetText } from "@/lib/class-feature-text";
 import type { ReactNode } from "react";
 import SheetSpellList from "@/components/SheetSpellList";
 import {
@@ -237,7 +238,13 @@ export default function SheetView({
       </Panel>
 
       <Panel title="Class features">
-        <FeatureList items={sheet.classFeatures} />
+        <FeatureList
+          items={sheet.classFeatures.map((f) =>
+            f.name === "Rage" && f.source === "Barbarian" && !sheet.dragon
+              ? { ...f, description: rageSheetText(sheet.classLevels?.find((c) => c.classId === "barbarian")?.level ?? sheet.level) }
+              : f,
+          )}
+        />
       </Panel>
 
       {!sheet.dragon && (

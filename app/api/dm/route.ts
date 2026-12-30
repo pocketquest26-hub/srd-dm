@@ -5,7 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
-import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditLootItemsRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
+import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditLootItemsRecorded, auditFoeCounts, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
@@ -1047,6 +1047,11 @@ export async function POST(request: Request) {
   const redoReason = typeof input.reason === "string" ? input.reason.trim() : "";
   if (redo && redoReason.length < 8) return fail("Tell the Dungeon Master what was wrong with that turn.", 400);
   let playerText = typeof input.message === "string" ? input.message.trim() : "";
+  // Resources the player just spent with the sheet's Use button: the DM is told once, but the note is not shown in the chat.
+  const spentUses = Array.isArray(input.spentUses)
+    ? input.spentUses.filter((n): n is string => typeof n === "string").map((n) => n.replace(/[^\w' ()-]/g, "").slice(0, 60)).filter(Boolean).slice(0, 5)
+    : [];
+  const spentNote = spentUses.length > 0 ? ` (The player's sheet already shows ${spentUses.join(", ")} as spent, so do not spend it again.)` : "";
   if (!campaignId || (!playerText && !redo)) return fail("Missing campaign or message.", 400);
   const maxLength = /^\s*ooc\s*:/i.test(playerText) ? MAX_OOC_MESSAGE_LENGTH : MAX_MESSAGE_LENGTH;
   if (playerText.length > maxLength) {
@@ -1220,7 +1225,7 @@ export async function POST(request: Request) {
     {
       role: "user",
       content: [
-        { type: "text", text: playerText + redoNote },
+        { type: "text", text: playerText + spentNote + redoNote },
         { type: "text", text: buildStateText(campaign, playerText) },
         { type: "text", text: poolText(pool) + (inFight ? `\n${flourishSeedText()}\n${woundSeedText()}` : "") },
       ],
@@ -1417,8 +1422,16 @@ export async function POST(request: Request) {
         if (auditPasses < 2 && typeof reported.narration === "string") {
           const ac = typeof campaign.character_sheet.armorClass === "number" ? campaign.character_sheet.armorClass : null;
           const shown = insertRolls(reported.narration, rolls, pool, initBonusMap).text;
+          // The foes still standing in a recorded fight: if they share one Armor Class, the player's attacks are checked against it.
+          const livingFoes = (campaign.notes.fightFoes ?? []).filter((f) => (f.count ?? 1) - (f.down ?? 0) > 0);
+          const foeAcs = [...new Set(livingFoes.map((f) => f.ac))];
+          const foeCheck = {
+            ac: foeAcs.length === 1 && typeof foeAcs[0] === "number" ? (foeAcs[0] as number) : null,
+            attackNames: ((campaign.character_sheet as { attacks?: { name: string }[] }).attacks ?? []).map((a) => a.name.toLowerCase()),
+          };
           const problems = [
-            ...auditAttacks(shown, ac),
+            ...auditAttacks(shown, ac, foeCheck),
+            ...auditFoeCounts(shown, reportCall.input as { fight_foes?: unknown; fight_foe_status?: unknown }, campaign.notes.fightFoes ?? []),
             ...auditRollOrder(shown),
             ...auditRollTalk(shown),
             ...auditLootRecorded(shown, reportCall.input),
