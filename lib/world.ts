@@ -10,7 +10,7 @@
 
 import type { Place, Property, World } from "@/lib/campaign";
 
-const MAX_PLACES = 20;
+const MAX_PLACES = 60;
 const MAX_PROPERTIES = 8;
 
 type Rec = Record<string, unknown>;
@@ -118,9 +118,13 @@ export function applyWorld(previous: World | undefined, change: unknown): World 
 
   // Newly found or founded places (a village the party founds, a ruin they hear about)
   for (const r of asList(change.add_places)) {
-    if (!isRec(r) || world.places.length >= MAX_PLACES) continue;
+    if (!isRec(r)) continue;
+    if (world.places.length >= MAX_PLACES && !world.places.some((x) => x.id === placeId(r.id))) continue;
     const p = readPlace(r);
-    if (p && !world.places.some((x) => x.id === p.id)) world.places.push(p);
+    if (!p) continue;
+    const have = world.places.find((x) => x.id === p.id);
+    if (have) have.known = true; // already in the plan: the story has now named it to the player
+    else world.places.push({ ...p, known: true });
   }
   tidyLinks(world.places);
 

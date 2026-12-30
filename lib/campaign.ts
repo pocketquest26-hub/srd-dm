@@ -165,6 +165,8 @@ export interface Place {
   /** Roads and trails to other places, with travel time in days. */
   links: { to: string; days: number }[];
   visited?: boolean;
+  /** The story has named this place to the player, so it shows in their Places notes even before they visit. */
+  known?: boolean;
   /** What has changed since the plan. */
   state?: string;
   /** What has happened here that must stay true: fights, deaths, damage. Kept by the game. */

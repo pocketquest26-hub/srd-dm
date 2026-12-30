@@ -946,7 +946,7 @@ export default function AdventurePage() {
               title="Places"
               empty="No places recorded yet."
               entries={(campaign.notes.world?.places ?? [])
-                .filter((p) => p.visited || p.id === campaign.notes.world?.current)
+                .filter((p) => p.visited || p.known || p.id === campaign.notes.world?.current)
                 .map((p) => ({ title: p.name, details: [p.note, p.state, recordText(p) ? `Record: ${recordText(p)}.` : ""].filter(Boolean).join(" ") }))}
             />
           )}
