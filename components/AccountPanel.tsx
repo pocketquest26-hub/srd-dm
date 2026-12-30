@@ -22,6 +22,8 @@ export default function AccountPanel() {
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** The address a confirmation email went to, so the player can ask for another one. */
+  const [waitingFor, setWaitingFor] = useState<{ email: string; type: "signup" | "email_change" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteText, setDeleteText] = useState("");
@@ -92,10 +94,13 @@ export default function AccountPanel() {
     try {
       const supabase = createClient();
       const mail = formEmail.trim();
-      if (!mail || password.length < 8) {
+      // A guest picks a password after confirming their email, so it is not asked for here.
+      const savingGuest = mode === "create" && status === "guest";
+      if (!mail) throw new Error("Enter your email.");
+      if (!savingGuest && password.length < 8) {
         throw new Error("Enter your email and a password of at least 8 characters.");
       }
-      if (mode === "create" && password !== confirm) {
+      if (mode === "create" && !savingGuest && password !== confirm) {
         throw new Error("The two passwords do not match.");
       }
       if (mode === "create" && !agreed) {
@@ -105,37 +110,54 @@ export default function AccountPanel() {
 
       if (mode === "login") {
         const { error: e } = await supabase.auth.signInWithPassword({ email: mail, password });
-        if (e) throw e;
+        if (e) {
+          if (e.code === "email_not_confirmed") {
+            setWaitingFor({ email: mail, type: "signup" });
+            throw new Error("Please confirm your email first. Open the link we sent you, or ask for a new email.");
+          }
+          throw e;
+        }
         window.location.href = "/";
         return;
       }
 
-      if (status === "guest") {
+      if (savingGuest) {
         // Turn this browser's guest account into a real account. Your characters stay with it.
-        const { error: e } = await supabase.auth.updateUser({ email: mail, password, data: terms });
+        const { error: e } = await supabase.auth.updateUser({ email: mail, data: terms }, { emailRedirectTo: `${window.location.origin}/reset?new=1` });
         if (e) throw e;
         const { data } = await supabase.auth.getUser();
         if (data.user && !data.user.is_anonymous) {
-          await refresh();
-          setOpen(false);
-          setMessage("Your account is saved.");
-        } else {
-          setMessage(`We sent a confirmation link to ${mail}. Open it to finish saving your account.`);
+          window.location.href = "/reset?new=1";
+          return;
         }
+        setWaitingFor({ email: mail, type: "email_change" });
+        setMessage(`We sent a link to ${mail}. Open it to confirm your email and choose a password. Check your spam folder if you do not see it.`);
       } else {
-        const { data, error: e } = await supabase.auth.signUp({ email: mail, password, options: { data: terms } });
+        const { data, error: e } = await supabase.auth.signUp({ email: mail, password, options: { data: terms, emailRedirectTo: `${window.location.origin}/` } });
         if (e) throw e;
         if (data.session) {
           window.location.href = "/";
           return;
         }
-        setMessage(`We sent a confirmation link to ${mail}. Open it, then log in here.`);
+        setWaitingFor({ email: mail, type: "signup" });
+        setMessage(`We sent a link to ${mail}. Open it to confirm your email and start playing. Check your spam folder if you do not see it. If you already have an account, log in instead.`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Sends the confirmation email again. */
+  async function resend() {
+    if (!waitingFor) return;
+    setBusy(true);
+    setError(null);
+    const { error: e } = await createClient().auth.resend({ type: waitingFor.type, email: waitingFor.email });
+    if (e) setError(e.status === 429 ? "Please wait a minute before asking for another email." : e.message);
+    else setMessage(`We sent another email to ${waitingFor.email}. Use the newest one.`);
+    setBusy(false);
   }
 
   async function forgot() {
@@ -272,7 +294,7 @@ export default function AccountPanel() {
           </h2>
           {mode === "create" && status === "guest" && (
             <p className="mb-3 text-xs text-neutral-400">
-              Add an email and password so you can get back to your characters from any device.
+              Add your email so you can get back to your characters from any device. We will send you a link to confirm it, then you choose a password.
             </p>
           )}
           {mode === "login" && status === "guest" && (
@@ -290,6 +312,7 @@ export default function AccountPanel() {
               onChange={(e) => setFormEmail(e.target.value)}
               className={field}
             />
+            {!(mode === "create" && status === "guest") && (
             <input
               type={showPw ? "text" : "password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
@@ -298,7 +321,8 @@ export default function AccountPanel() {
               onChange={(e) => setPassword(e.target.value)}
               className={field}
             />
-            {mode === "create" && (
+            )}
+            {mode === "create" && status !== "guest" && (
               <input
                 type={showPw ? "text" : "password"}
                 autoComplete="new-password"
@@ -309,10 +333,12 @@ export default function AccountPanel() {
               />
             )}
           </div>
-          <label className="mt-2 flex items-center gap-2 text-xs text-neutral-300">
-            <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />
-            Show password while I type
-          </label>
+          {!(mode === "create" && status === "guest") && (
+            <label className="mt-2 flex items-center gap-2 text-xs text-neutral-300">
+              <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />
+              Show password while I type
+            </label>
+          )}
           {mode === "create" && (
             <label className="mt-2 flex items-start gap-2 text-xs text-neutral-300">
               <input
@@ -339,6 +365,11 @@ export default function AccountPanel() {
           >
             {busy ? "Please wait..." : mode === "login" ? "Log in" : "Save"}
           </button>
+          {waitingFor && (
+            <button type="button" onClick={resend} disabled={busy} className="mt-3 w-full text-center text-xs text-amber-300 underline disabled:opacity-40">
+              Send the confirmation email again
+            </button>
+          )}
           <div className="mt-3 flex justify-between text-xs text-neutral-400">
             {mode === "login" ? (
               <>

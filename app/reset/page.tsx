@@ -1,10 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 export default function ResetPage() {
+  /** True when a guest is choosing their first password after confirming their email. */
+  const [first, setFirst] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("new") === "1") void Promise.resolve().then(() => setFirst(true));
+  }, []);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -31,10 +36,10 @@ export default function ResetPage() {
 
   return (
     <main className="mx-auto max-w-sm px-4 py-10 text-neutral-100">
-      <h1 className="mb-4 text-xl font-bold text-amber-100">Choose a new password</h1>
+      <h1 className="mb-4 text-xl font-bold text-amber-100">{first ? "Choose a password" : "Choose a new password"}</h1>
       {done ? (
         <div>
-          <p className="mb-4 text-sm text-emerald-200">Your password has been changed.</p>
+          <p className="mb-4 text-sm text-emerald-200">{first ? "Your account is saved. You can log in with this email and password on any device." : "Your password has been changed."}</p>
           <Link href="/" className="text-amber-300 underline">
             Back to PocketQuest
           </Link>
@@ -71,7 +76,7 @@ export default function ResetPage() {
             {busy ? "Saving..." : "Save password"}
           </button>
           <p className="text-xs text-neutral-500">
-            Open this page from the link in your reset email, on the same browser where you asked for it.
+            {first ? "Your email is confirmed. This is the last step to save your account." : "Open this page from the link in your reset email."}
           </p>
         </div>
       )}
