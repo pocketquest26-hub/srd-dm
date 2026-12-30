@@ -163,3 +163,20 @@ export function classFeatureText(classId: string, name: string): string | null {
   const note = /\((.*)\)\s*$/.exec(name)?.[1];
   return note ? `${hit} (${note}.)` : hit;
 }
+
+/** The full Rage text for a Barbarian sheet, with the numbers for their level worked in. Shown on the character sheet. */
+export function rageSheetText(barbarianLevel: number): string {
+  const lv = Math.max(1, Math.trunc(barbarianLevel));
+  const uses = lv >= 17 ? 6 : lv >= 12 ? 5 : lv >= 6 ? 4 : lv >= 3 ? 3 : 2;
+  const dmg = lv >= 16 ? 4 : lv >= 9 ? 3 : 2;
+  return (
+    `Use a Bonus Action to enter a Rage. You cannot do this while wearing Heavy armor. You have ${uses} Rage uses; ` +
+    `you regain one on a Short Rest and all of them on a Long Rest. ` +
+    `While raging: (1) you have resistance to Bludgeoning, Piercing and Slashing damage; ` +
+    `(2) you add +${dmg} (your Rage Damage) to the damage of Strength-based attacks, weapon or unarmed; ` +
+    `(3) you have Advantage on Strength checks and Strength saving throws; ` +
+    `(4) you cannot cast spells or keep Concentration on one (a spell already running ends when you Rage). ` +
+    `The Rage lasts until the end of your next turn. It keeps going each turn that you make an attack roll against an enemy, force an enemy to make a saving throw, or spend a Bonus Action to extend it. It lasts at most 10 minutes. ` +
+    `It ends early if you are Incapacitated or put on Heavy armor. You can end it yourself for free.`
+  );
+}
