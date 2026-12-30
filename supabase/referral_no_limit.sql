@@ -1,0 +1,3 @@
+-- Removes the 10-friend limit on share rewards (applied to the live database 2026-12-27).
+-- Same function as in times5.sql, without the "sponsor_full" check.
+-- (Full function text is in the Supabase migration "referral_no_friend_limit".)

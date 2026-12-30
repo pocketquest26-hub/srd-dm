@@ -55,6 +55,7 @@ const sections: { title: string; body: string[] }[] = [
     title: "7. Your choices and deleting your account",
     body: [
       "You can delete your account yourself at any time: sign in, then use the \"Delete your account\" link on the home page. This permanently removes your login, characters, campaigns, and game history. It cannot be undone.",
+      "To stop people from collecting free sign-up or share rewards over and over, we keep a scrambled (hashed) record of email addresses that have ever signed up. It cannot be turned back into your email address, and it stays after an account is deleted. It is used only to check for repeat sign-ups.",
       "You can also ask us about the information we hold about you, or ask for a correction or deletion, by emailing support.pocketquestrpg@gmail.com. Depending on where you live, you may have extra rights over your personal information, and we will respect them where the law applies.",
       "You can clear your browser's storage at any time, but you will be signed out.",
     ],

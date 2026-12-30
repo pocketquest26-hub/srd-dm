@@ -3,7 +3,7 @@
 import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { PLACEHOLDER_TOKENS } from "@/lib/tokens";
+import { LOW_TOKENS, PLACEHOLDER_TOKENS, type TokenInfo } from "@/lib/tokens";
 import { categoryOf } from "@/lib/item-info";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -82,6 +82,9 @@ function DmBubble({ message, showCost }: { message: CampaignMessage; showCost: b
       <div className="whitespace-pre-wrap rounded-2xl bg-neutral-800 p-4 text-sm leading-relaxed">
         {extra ? `${extra}\n\n` : ""}
         {renderNarration(showCost ? message.content : stripCostLine(message.content))}
+        {!showCost && message.content.endsWith("Mistake fixed: no token used") && (
+          <p className="mt-2 text-xs text-emerald-300">Mistake fixed: no tokens used for this turn.</p>
+        )}
       </div>
     </div>
   );
@@ -99,6 +102,26 @@ export default function AdventurePage() {
   const [sendError, setSendError] = useState<string | null>(null);
   // The turn counter and cost line are shown only on the game owner's own account.
   const [isOwner, setIsOwner] = useState(false);
+  const [tokenInfo, setTokenInfo] = useState<TokenInfo | null>(null);
+
+  // The token balance shown above the Send button (only real when tokens are switched on).
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data } = await createClient().auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) return;
+        const res = await fetch("/api/tokens", { headers: { Authorization: `Bearer ${token}` } });
+        if (res.ok && !cancelled) setTokenInfo((await res.json()) as TokenInfo);
+      } catch {
+        /* the placeholder chip stays */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -424,6 +447,7 @@ export default function AdventurePage() {
       const data = await response.json().catch(() => ({ error: "There was an error with the DM's narration. Check that you are only giving a prompt for one turn and possibly shorten your prompt." }));
       if (!response.ok) throw new Error(data.error ?? "The Dungeon Master could not respond.");
 
+      if (typeof data.tokens === "number") setTokenInfo((t) => (t ? { ...t, balance: data.tokens } : t));
       setMessages((m) => [...m.filter((x) => x.id !== optimistic.id), ...(data.messages as CampaignMessage[])]);
       const updated = data.campaign as Campaign;
       setCampaign(updated);
@@ -734,12 +758,16 @@ export default function AdventurePage() {
                 <div className="flex shrink-0 flex-col items-stretch gap-1.5 self-stretch">
                   <Link
                     href="/tokens"
-                    className="rounded-xl border border-neutral-700 bg-neutral-900 px-2 py-1 text-center text-xs font-semibold leading-tight text-amber-200"
-                    aria-label={`You have ${PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
+                    className={`rounded-xl border px-2 py-1 text-center text-xs font-semibold leading-tight ${
+                      tokenInfo?.enforced && !tokenInfo.isOwner && tokenInfo.balance < LOW_TOKENS
+                        ? "animate-pulse border-red-500 bg-red-500/15 text-red-300"
+                        : "border-neutral-700 bg-neutral-900 text-amber-200"
+                    }`}
+                    aria-label={`You have ${tokenInfo?.enforced ? tokenInfo.balance : PLACEHOLDER_TOKENS} tokens. Tap to get more.`}
                   >
                     Tokens:
                     <br />
-                    {PLACEHOLDER_TOKENS}
+                    {tokenInfo?.enforced ? (tokenInfo.isOwner ? "Free play" : tokenInfo.balance.toLocaleString("en-US")) : PLACEHOLDER_TOKENS}
                   </Link>
                   <button
                     type="button"
