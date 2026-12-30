@@ -158,6 +158,8 @@ export default function TokensPanel() {
   }
 
   const live = info?.enforced && info.payments;
+  /** Only true when the server says tokens are switched off, not while the page loads or for visitors who are not signed in. */
+  const off = Boolean(info && !live);
   const subscribed = info?.subscriptionStatus === "active";
   const showBonus = Boolean(live && info?.firstPackBonus);
   const canAddDragon = Boolean(live && subscribed && !info?.dragonActive);
@@ -170,7 +172,7 @@ export default function TokensPanel() {
       </Link>
       <h1 className="mb-1 mt-4 text-3xl font-bold text-amber-100">Tokens</h1>
       <p className="mb-5 text-sm leading-relaxed text-neutral-300">
-        {live
+        {!off
           ? "Tokens pay for the Dungeon Master's turns. Tokens never expire."
           : "Tokens pay for the Dungeon Master's turns. This page is a preview: none of the options below work yet, and the balance is a placeholder."}
       </p>
@@ -179,18 +181,21 @@ export default function TokensPanel() {
       {error && <p className="mb-4 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
       {signedOut && (
         <p className="mb-4 rounded-xl border border-neutral-700 bg-neutral-900 p-3 text-sm text-neutral-300">
-          Open your adventure first so you are signed in, then come back here.
+          <Link href="/" className="font-semibold text-amber-200 underline">
+            Log in or create an account on the home page
+          </Link>{" "}
+          to see your balance and buy tokens.
         </p>
       )}
 
       <section className={card}>
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">Your tokens</p>
-        <p className={`mt-1 text-3xl font-bold ${lowBalance ? "text-red-400" : "text-amber-100"}`}>{live && info ? info.balance : PLACEHOLDER_TOKENS}</p>
+        <p className={`mt-1 text-3xl font-bold ${lowBalance ? "text-red-400" : "text-amber-100"}`}>{info ? (live ? info.balance.toLocaleString("en-US") : PLACEHOLDER_TOKENS) : "–"}</p>
         {lowBalance && <p className="mt-1 text-sm font-semibold text-red-300">You are running low on tokens.</p>}
         {live && info?.isOwner && <p className="mt-1 text-xs text-neutral-400">Free play is on for your account.</p>}
         {live && subscribed && (
           <p className="mt-2 text-sm text-neutral-300">
-            Monthly plan active{info?.planTokens ? `: ${info.planTokens} tokens each month` : ""}.
+            Monthly plan active{info?.planTokens ? `: ${info.planTokens.toLocaleString("en-US")} tokens each month` : ""}.
             {info?.dragonActive ? " Dragon Access is on." : ""}
           </p>
         )}
@@ -266,7 +271,7 @@ export default function TokensPanel() {
         <section className={card}>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-amber-100">Dragon Access</h2>
-            {!live && <Soon />}
+            {off && <Soon />}
           </div>
           {live && info?.dragonActive ? (
             <p className="mt-2 text-sm text-neutral-300">Dragon Access is on. You can create and play dragon characters.</p>
@@ -275,7 +280,7 @@ export default function TokensPanel() {
               Create and play dragon characters. On its own, with no tokens: {DRAGON_ALONE.price} a month. It costs less when you add it to a token plan below.
             </p>
           )}
-          {!subscribed && (
+          {!subscribed && !info?.dragonActive && (
             <button type="button" disabled={!live || busy || info?.guest} onClick={() => checkout(DRAGON_ALONE.key)} className={`${buy} mt-3 w-full`}>
               Get Dragon Access only, {DRAGON_ALONE.price}/mo
             </button>
@@ -286,7 +291,7 @@ export default function TokensPanel() {
       <section className={card}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-amber-100">{subscribed ? "Your subscription" : "Dragon Access plus tokens"}</h2>
-          {!live && <Soon />}
+          {off && <Soon />}
         </div>
         {subscribed ? (
           <>
@@ -325,7 +330,7 @@ export default function TokensPanel() {
         <section className={card}>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-amber-100">Token subscriptions</h2>
-            {!live && <Soon />}
+            {off && <Soon />}
           </div>
           <p className="mt-2 text-sm text-neutral-400">Monthly plans give you tokens every month. It renews on the same day each month. Cancel before your renewal day to avoid the next charge.</p>
           <div className="mt-3 space-y-2">
@@ -353,7 +358,7 @@ export default function TokensPanel() {
       <section className={card}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-amber-100">Buy tokens</h2>
-          {!live && <Soon />}
+          {off && <Soon />}
         </div>
         <p className="mt-2 text-sm text-neutral-400">One-time token packs. No subscription needed.{showBonus ? ` Your first pack comes with ${FIRST_PURCHASE_BONUS_PERCENT}% bonus tokens.` : ""}</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
