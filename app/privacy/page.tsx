@@ -34,6 +34,7 @@ const sections: { title: string; body: string[] }[] = [
       "Supabase: our database and login provider. It stores your account, characters, campaigns, messages, and portrait images.",
       "Vercel: our website host. It receives your IP address and technical request information.",
       "Anthropic: the AI service that writes the story. The text of your game (your character, your messages, and recent story) is sent to it for each turn. We do not intentionally send your email address or password.",
+      "Resend: sends our account emails, such as confirming your email address or resetting your password. It receives your email address and the message.",
       "An image service: when you ask for a character portrait, a text description of your character is sent to an image generation service, and the picture comes back and is stored for you.",
       "A payment provider (when payments launch): handles cards and billing under its own policy.",
       "We may also share information if the law requires it, to protect people or the service, or if PocketQuest is sold or transferred to someone else. Each provider handles information under its own terms and privacy policy.",
