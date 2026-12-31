@@ -56,7 +56,7 @@ export default function GuestSavePrompt({ onContinue }: { onContinue: () => void
           <>
             <h2 className="mb-2 text-lg font-bold text-amber-100">Check your email</h2>
             <p className="mb-4">
-              We sent a link to {sentTo}. Open it to confirm your email and choose a password. That makes your character safe and adds your extra tokens. Check your spam folder if you do not see it.
+              We sent a link to {sentTo}. Open it to confirm your email and choose a password. That makes your character safe and adds your 400 extra tokens (if this email has never been used on PocketQuest before). Check your spam folder if you do not see it.
             </p>
             <button type="button" onClick={onContinue} className="w-full rounded-xl bg-amber-400 p-3 font-bold text-neutral-950">
               Begin my adventure
@@ -68,7 +68,7 @@ export default function GuestSavePrompt({ onContinue }: { onContinue: () => void
             <p className="mb-3">
               Right now your character is saved only in this browser. If you close the browser or clear its data, you may lose your character and your story.
             </p>
-            <p className="mb-3">Make a free account with your email to keep them safe from accidental loss, and get extra tokens.</p>
+            <p className="mb-3">Make a free account with your email to keep them safe from accidental loss, and get 400 extra tokens (one time, for an email that has never been used on PocketQuest before).</p>
             <input
               type="email"
               autoComplete="email"
