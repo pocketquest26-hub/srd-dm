@@ -18,6 +18,7 @@ import {
   type ImportInput,
 } from "@/lib/hero-import";
 import { createClient } from "@/lib/supabase/client";
+import GuestSavePrompt from "@/components/GuestSavePrompt";
 import {
   ABILITY_KEYS,
   ABILITY_NAMES,
@@ -63,6 +64,7 @@ export default function HeroImport() {
   const [kept, setKept] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [guestNext, setGuestNext] = useState<string | null>(null);
   const [situationId, setSituationId] = useState("random");
   const [difficulty, setDifficulty] = useState(0);
 
@@ -133,7 +135,8 @@ export default function HeroImport() {
         last_narration: scene.lastNarration,
       });
       if (campaignError) throw new Error(campaignError.message);
-      router.push(`/adventure/${campaignId}`);
+      if (user.is_anonymous || !user.email) setGuestNext(campaignId);
+      else router.push(`/adventure/${campaignId}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong while saving.");
       setSaving(false);
@@ -144,6 +147,7 @@ export default function HeroImport() {
   if (stage === "review") {
     return (
       <div className="mx-auto max-w-xl px-4 pb-32 pt-6">
+        {guestNext && <GuestSavePrompt onContinue={() => router.push(`/adventure/${guestNext}`)} />}
         <h1 className="text-lg font-bold text-amber-100">Check your hero</h1>
         <p className="mt-1 text-sm text-neutral-300">
           The game looked over what you typed. Anything that does not add up is listed here. Use the fix, or keep your number as it is. Both are fine.

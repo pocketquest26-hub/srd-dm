@@ -8,6 +8,7 @@ import DifficultyPicker from "@/components/DifficultyPicker";
 import { generateDragonThreat } from "@/lib/threat-generator";
 import { buildOpeningScene, EMPTY_NOTES } from "@/lib/campaign";
 import { createClient } from "@/lib/supabase/client";
+import GuestSavePrompt from "@/components/GuestSavePrompt";
 import { buildDragonSheet, COLORS, DRAGON_COLORS, type DragonColor } from "@/lib/dragon";
 import { ALIGNMENTS, ALIGNMENT_UNDECIDED } from "@/lib/character-builder";
 import {
@@ -45,6 +46,7 @@ export default function DragonWizard() {
   const [situationId, setSituationId] = useState("auto");
   const [difficulty, setDifficulty] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [guestNext, setGuestNext] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const sheet = useMemo(
@@ -115,7 +117,8 @@ export default function DragonWizard() {
         last_narration: scene.lastNarration,
       });
       if (campaignError) throw new Error(campaignError.message);
-      router.push(`/adventure/${campaignId}`);
+      if (user.is_anonymous || !user.email) setGuestNext(campaignId);
+      else router.push(`/adventure/${campaignId}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong while saving.");
       setSaving(false);
@@ -124,6 +127,7 @@ export default function DragonWizard() {
 
   return (
     <div className="mx-auto max-w-xl px-4 pb-32 pt-6">
+      {guestNext && <GuestSavePrompt onContinue={() => router.push(`/adventure/${guestNext}`)} />}
       <header className="mb-4">
         <h1 className="text-lg font-bold text-amber-100">Create your dragon</h1>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutral-800">

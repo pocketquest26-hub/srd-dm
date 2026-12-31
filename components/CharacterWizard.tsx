@@ -16,6 +16,7 @@ import { buildOpeningScene, EMPTY_NOTES, situationFor } from "@/lib/campaign";
 import SituationPicker from "@/components/SituationPicker";
 import DifficultyPicker from "@/components/DifficultyPicker";
 import { createClient } from "@/lib/supabase/client";
+import GuestSavePrompt from "@/components/GuestSavePrompt";
 import {
   ABILITY_KEYS,
   ABILITY_NAMES,
@@ -1423,6 +1424,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
   const [characterId, setCharacterId] = useState<string | null>(null);
   const [situationId, setSituationId] = useState<string>("random");
   const [difficulty, setDifficulty] = useState(0);
+  const [guestPrompt, setGuestPrompt] = useState(false);
   const router = useRouter();
 
   const withInitiate = miNeeds(state).length > 0;
@@ -1487,7 +1489,8 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
 
       // 3. Go to the adventure
       setSavedId(campaignId);
-      router.push(`/adventure/${campaignId}`);
+      if (user.is_anonymous || !user.email) setGuestPrompt(true);
+      else router.push(`/adventure/${campaignId}`);
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : "Something went wrong while saving.");
     } finally {
@@ -1554,7 +1557,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
               )}
               <button
                 type="button"
-                disabled={saving || !sheet}
+                disabled={saving || !sheet || Boolean(savedId)}
                 onClick={save}
                 className="w-full rounded-xl bg-amber-400 p-4 text-lg font-bold text-neutral-950 disabled:opacity-50"
               >
@@ -1564,6 +1567,8 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
           )}
         </div>
       )}
+
+      {guestPrompt && savedId && <GuestSavePrompt onContinue={() => router.push(`/adventure/${savedId}`)} />}
 
       <p className="mt-10 text-[10px] leading-relaxed text-neutral-600">{ATTRIBUTION}</p>
 
