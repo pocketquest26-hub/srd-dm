@@ -144,7 +144,7 @@ export default function TokensPanel() {
   async function share() {
     if (!info?.referralCode) return;
     const url = `${window.location.origin}/?ref=${info.referralCode}`;
-    const text = `Try PocketQuest, a solo D&D adventure with an AI Dungeon Master. Join through my link and we both get ${REFERRAL_TOKENS} free tokens.`;
+    const text = `Try PocketQuest, a solo 5E-compatible fantasy RPG with an AI Dungeon Master. Join through my link and we both get ${REFERRAL_TOKENS} free tokens.`;
     try {
       if (navigator.share) {
         await navigator.share({ title: "PocketQuest", text, url });
