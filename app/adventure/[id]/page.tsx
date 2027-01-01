@@ -6,6 +6,7 @@ import Link from "next/link";
 import { LOW_TOKENS, PLACEHOLDER_TOKENS, type TokenInfo } from "@/lib/tokens";
 import { categoryOf } from "@/lib/item-info";
 import { useParams } from "next/navigation";
+import GuestSavePrompt, { guestPromptSeen } from "@/components/GuestSavePrompt";
 import { createClient } from "@/lib/supabase/client";
 import { stripCostLine } from "@/lib/cost";
 import LevelUpModal from "@/components/LevelUpModal";
@@ -103,6 +104,8 @@ export default function AdventurePage() {
   // The turn counter and cost line are shown only on the game owner's own account.
   const [isOwner, setIsOwner] = useState(false);
   const [tokenInfo, setTokenInfo] = useState<TokenInfo | null>(null);
+  /** A guest came back to a character that lives only in this browser: offer to save it. */
+  const [guestPrompt, setGuestPrompt] = useState(false);
 
   // The token balance shown above the Send button (only real when tokens are switched on).
   useEffect(() => {
@@ -112,6 +115,8 @@ export default function AdventurePage() {
         const { data } = await createClient().auth.getSession();
         const token = data.session?.access_token;
         if (!token) return;
+        const who = data.session?.user;
+        if (!cancelled && who && (who.is_anonymous || !who.email) && !guestPromptSeen()) setGuestPrompt(true);
         const res = await fetch("/api/tokens", { headers: { Authorization: `Bearer ${token}` } });
         if (res.ok && !cancelled) setTokenInfo((await res.json()) as TokenInfo);
       } catch {
@@ -1002,6 +1007,8 @@ export default function AdventurePage() {
           onKeepOld={() => chooseLook(false)}
         />
       )}
+
+      {guestPrompt && <GuestSavePrompt returning onContinue={() => setGuestPrompt(false)} />}
 
       {showSheet && (
         <SheetModal

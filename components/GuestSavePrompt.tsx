@@ -1,14 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { TERMS_VERSION } from "@/lib/terms";
 
+const SEEN_KEY = "pq-guest-save-seen";
+
+/** True if this visit has already shown the pop-up, so a guest who just made a character is not asked twice in a row. */
+export function guestPromptSeen(): boolean {
+  try {
+    return window.sessionStorage.getItem(SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Shown right after a guest (a browser-only account with no email) starts their story.
+ * Shown right after a guest (a browser-only account with no email) starts their story, and once per visit when they come back to it.
  * Warns that the character only lives in this browser and offers to save it with an email.
  */
-export default function GuestSavePrompt({ onContinue }: { onContinue: () => void }) {
+export default function GuestSavePrompt({ onContinue, returning = false }: { onContinue: () => void; returning?: boolean }) {
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(SEEN_KEY, "1");
+    } catch {
+      /* it may simply show again */
+    }
+  }, []);
   const [email, setEmail] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,14 +77,14 @@ export default function GuestSavePrompt({ onContinue }: { onContinue: () => void
               We sent a link to {sentTo}. Open it to confirm your email and choose a password. That makes your character safe and adds your 400 extra tokens (if this email has never been used on PocketQuest before). Check your spam folder if you do not see it.
             </p>
             <button type="button" onClick={onContinue} className="w-full rounded-xl bg-amber-400 p-3 font-bold text-neutral-950">
-              Begin my adventure
+              {returning ? "Continue my adventure" : "Begin my adventure"}
             </button>
           </>
         ) : (
           <>
             <h2 className="mb-2 text-lg font-bold text-amber-100">Your character is not safe yet</h2>
             <p className="mb-3">
-              Right now your character is saved only in this browser. If you close the browser or clear its data, you may lose your character and your story.
+              Right now your character is saved only in this browser. If you clear its data or switch to another browser or device, you may lose your character and your story.
             </p>
             <p className="mb-3">Make a free account with your email to keep them safe from accidental loss, and get 400 extra tokens (one time, for an email that has never been used on PocketQuest before).</p>
             <input
@@ -92,7 +110,7 @@ export default function GuestSavePrompt({ onContinue }: { onContinue: () => void
               {busy ? "Sending..." : "Save my character"}
             </button>
             <button type="button" disabled={busy} onClick={onContinue} className="w-full rounded-xl border border-neutral-600 p-3 text-neutral-300">
-              Not now, begin my adventure
+              {returning ? "Not now, continue my adventure" : "Not now, begin my adventure"}
             </button>
           </>
         )}
