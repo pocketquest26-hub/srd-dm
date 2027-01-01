@@ -450,7 +450,15 @@ export default function AdventurePage() {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ campaignId: id, message: text, spentUses }),
+      }).catch(() => {
+        // The connection dropped, but the server may still finish and save this turn. Do not put the text back to be sent again.
+        throw new Error("The connection dropped while the DM was writing. The DM may still finish: wait about a minute, then reload this page to see the reply before you send anything again.");
       });
+      // Another turn for this adventure was saved first (a repeat send): this reply was thrown away, so show the saved story.
+      if (response.status === 409) {
+        window.location.reload();
+        return;
+      }
       // A reply that takes too long can come back as a plain error page instead of data. Treat that as "ran too long".
       const data = await response.json().catch(() => ({ error: "There was an error with the DM's narration. Check that you are only giving a prompt for one turn and possibly shorten your prompt." }));
       if (!response.ok) throw new Error(data.error ?? "The Dungeon Master could not respond.");
@@ -463,7 +471,8 @@ export default function AdventurePage() {
       if ((updated.character_sheet.spellPrep?.length ?? 0) > 0) setShowPrep(true);
     } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
-      setInput(text);
+      // After a dropped connection the turn may still be saved, so the text is not put back (that made a second copy).
+      if (!(e instanceof Error && e.message.startsWith("The connection dropped"))) setInput(text);
       setSendError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setSending(false);
