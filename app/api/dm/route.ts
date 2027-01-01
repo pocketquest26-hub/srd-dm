@@ -308,7 +308,7 @@ const TOOLS: Anthropic.Tool[] = [
                   background: { type: "string", enum: ["acolyte", "criminal", "sage", "soldier"] },
                   gender: { type: "string", enum: ["Male", "Female"] },
                   level: { type: "integer", description: "Defaults to 1. Villagers, rescued captives or slaves, farmers, servants and other ordinary folk are level 1. Only battle-hardened veterans, soldiers, caravan guards, sellswords hired in taverns or recruited through a quest may be higher, and never above 5 (level 2 to 3 for seasoned fighters, 4 to 5 only for clear veterans or elites)." },
-                  temperament: { type: "string", description: "A few words on personality and outlook, used later to guide how they grow." },
+                  temperament: { type: "string", description: "A few words on general demeanor and attitude only (for example friendly, wary, blunt, loyal). No habits, tics or things they talk about or do while working (no humming, no talking about relatives or animals)." },
                   backstory: { type: "string" },
                   appearance: { type: "string" },
                   gear_taken: { type: "boolean", description: "TRUE when the recruit was a captive, prisoner, slave, or was otherwise stripped of their belongings. They then join with no weapons, armor, shield, kit or coin." },
