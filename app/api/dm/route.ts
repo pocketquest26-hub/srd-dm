@@ -1121,6 +1121,8 @@ export async function POST(request: Request) {
     .order("seq", { ascending: false })
     .limit((redo ? HISTORY_LIMIT + 2 : HISTORY_LIMIT) + 4);
   const fetched = ((recentRows ?? []) as (CampaignMessage & { seq: number })[]).reverse();
+  // The newest saved message when this turn began. If a newer one exists when this turn finishes, another turn was saved meanwhile (a double send).
+  const startSeq = fetched.length > 0 ? fetched[fetched.length - 1].seq : 0;
   let recent: (CampaignMessage & { seq: number })[];
   if (campaign.notes.recap && fetched.length > 0) {
     // The DM keeps its own recap of older events, so only a short, steady window of recent messages is sent.
@@ -1638,6 +1640,21 @@ export async function POST(request: Request) {
   turn.notes.undo = makeSnapshot(stateBeforeTurn, playerText, turn.sheet, turn.notes);
   delete (turn.notes as unknown as Record<string, unknown>).pendingCostCents;
   turnCostCents += pendingCostBefore;
+
+  // Two turns for the same adventure can run at once (a double tap on Send). Both start from the same sheet, so the one that
+  // finishes second would silently wipe the first one's changes (items bought, coins, HP). Refuse the late one instead.
+  {
+    const { data: newestRow } = await supabase
+      .from("campaign_messages")
+      .select("seq")
+      .eq("campaign_id", campaignId)
+      .order("seq", { ascending: false })
+      .limit(1);
+    const newestSeq = (newestRow?.[0] as { seq: number } | undefined)?.seq ?? 0;
+    if (newestSeq > startSeq) {
+      return fail("Another message in this adventure was saved while the DM was writing this one, so this reply was thrown away to keep your sheet correct. Read the latest reply, then send again if you still need to.", 409);
+    }
+  }
 
   const now = new Date().toISOString();
   const { data: updatedRow, error: updateError } = await supabase

@@ -243,7 +243,12 @@ export function auditPurchaseRecorded(text: string, report: unknown): string[] {
   const prose = text.replace(/\u27e6[^\u27e7]*\u27e7/g, " ");
   const paid = /\b(?:count|counts|counted|pay|pays|paid|hand|hands|handed|push|pushes|pushed|slide|slides|slid|drop|drops|dropped|toss|tosses|tossed|lay|lays|laid|set|sets|place|places|placed)\b[^.\n]{0,50}\b(?:coins?|gold|silver|copper|gp|sp|cp|purse|sack of coins)\b/i;
   const handed = /\b(?:sweeps?|swept|slides?|slid|hands?|handed|passes|passed|pushes|pushed|gives?|gave|sets?|places?|placed|tosses|tossed|wraps?|wrapped|bundles?|bundled)\b[^.\n]{0,70}\b(?:toward|towards|across to|over to|to|into) (?:you|your (?:pack|claws|talons|harness))\b|\byou (?:take|collect|pick up|accept|stow|tuck|pack) (?:them|it|the|your|both|each)\b/i;
-  if (!paid.test(prose) || !handed.test(prose)) return [];
+  // A plain purchase: "you buy ..." or "you pay 15 gp for the axes", even when the story never says the goods were handed over.
+  const services = /\b(?:passage|crossing|toll|fare|ride|room|bed|night|stay|meal|drink|ale|round|stabling|lodging|information|news|rumou?rs?|tip|bribe|silence|word|advertis\w*|service|work|labou?r|help|healing|treatment|repairs?|lesson|training|song|performance|fee|fine|tax|tribute|ransom|wages?|pay)\b/i;
+  const payFor = /\b(?:pay|pays|paid)\b[^.\n]{0,50}\b\d+\s*(?:gp|sp|cp|pp|gold|silver|copper)\b[^.\n]{0,40}\bfor\b([^.\n]{0,60})/gi;
+  let boughtGoods = /\b(?:you|they|we)\s+(?:buy|bought|purchase|purchased)\b/i.test(prose);
+  for (const m of prose.matchAll(payFor)) if (!services.test(m[1])) boughtGoods = true;
+  if (!(paid.test(prose) && handed.test(prose)) && !boughtGoods) return [];
   const r = report && typeof report === "object" ? (report as Record<string, unknown>) : {};
   const cc = r.character_changes && typeof r.character_changes === "object" ? (r.character_changes as Record<string, unknown>) : {};
   const pc = r.party_changes && typeof r.party_changes === "object" ? (r.party_changes as Record<string, unknown>) : {};

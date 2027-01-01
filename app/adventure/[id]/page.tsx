@@ -184,6 +184,7 @@ export default function AdventurePage() {
     }
   }, [campaign, showLevelUp, levelingCompanion]);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false); // set at once, so a fast double tap on Send cannot start two turns
   const [redoOpen, setRedoOpen] = useState(false);
   const [redoReason, setRedoReason] = useState("");
   const [redoError, setRedoError] = useState<string | null>(null);
@@ -420,8 +421,9 @@ export default function AdventurePage() {
 
   async function send() {
     const text = input.trim();
-    if (!text || sending || openingLoading || !campaign) return;
+    if (!text || sending || sendingRef.current || openingLoading || !campaign) return;
 
+    sendingRef.current = true;
     setSending(true);
     setSendError(null);
     setInput("");
@@ -465,6 +467,7 @@ export default function AdventurePage() {
       setSendError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setSending(false);
+      sendingRef.current = false;
     }
   }
 
@@ -498,6 +501,7 @@ export default function AdventurePage() {
       setRedoError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setSending(false);
+      sendingRef.current = false;
     }
   }
 
