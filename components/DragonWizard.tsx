@@ -22,6 +22,7 @@ import {
   surpriseOrigin,
   type OriginChoice,
 } from "@/lib/dragon-origins";
+import { errText } from "@/lib/error-text";
 
 const ATTRIBUTION =
   'This work includes material taken from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
@@ -120,7 +121,7 @@ export default function DragonWizard() {
       if (user.is_anonymous || !user.email) setGuestNext(campaignId);
       else router.push(`/adventure/${campaignId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong while saving.");
+      setError(errText(e, "Something went wrong while saving."));
       setSaving(false);
     }
   }

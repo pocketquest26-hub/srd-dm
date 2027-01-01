@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Campaign, CampaignMessage, PlaySheet } from "@/lib/campaign";
 import { HYBRID_CATEGORY_LABELS, type HybridCategory } from "@/lib/hybrid-traits";
 import { addGrowthTrait, growthChoiceProblem, growthOptions, traitPoints, type GrowthOption } from "@/lib/hybrid-growth";
+import { errText } from "@/lib/error-text";
 
 interface Props {
   campaign: Campaign;
@@ -49,7 +50,7 @@ export default function HybridTraitModal({ campaign, onClose, onDone }: Props) {
         .single();
       onDone({ campaign: updated as Campaign, message: (message as CampaignMessage | null) ?? null });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
       setSaving(false);
     }
   }

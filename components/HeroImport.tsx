@@ -34,6 +34,7 @@ import {
   type ClassId,
   type SpeciesId,
 } from "@/lib/srd-data";
+import { errText } from "@/lib/error-text";
 
 const field = "w-full rounded-lg border border-neutral-600 bg-neutral-950 px-3 py-2 text-base text-neutral-100";
 const small = "w-full rounded-lg border border-neutral-600 bg-neutral-950 px-2 py-1.5 text-sm text-neutral-100";
@@ -138,7 +139,7 @@ export default function HeroImport() {
       if (user.is_anonymous || !user.email) setGuestNext(campaignId);
       else router.push(`/adventure/${campaignId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong while saving.");
+      setError(errText(e, "Something went wrong while saving."));
       setSaving(false);
     }
   }

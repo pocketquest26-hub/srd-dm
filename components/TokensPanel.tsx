@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import CheckoutBox, { canEmbedCheckout } from "@/components/CheckoutBox";
 import { createClient } from "@/lib/supabase/client";
 import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, firstPackBonusFor, DRAGON_TRIAL_DAYS, trialLeft, trialRunning, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { errText } from "@/lib/error-text";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -88,7 +89,7 @@ export default function TokensPanel() {
       if (!res.ok || !data.url) throw new Error(data.error ?? "Could not start checkout.");
       window.location.href = data.url;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start checkout.");
+      setError(errText(e, "Could not start checkout."));
       setBusy(false);
     }
   }
@@ -103,7 +104,7 @@ export default function TokensPanel() {
       if (data.info) setInfo(data.info);
       setMessage(`Your ${DRAGON_TRIAL_DAYS}-day dragon trial has started! No card needed, and it ends by itself.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start your free trial.");
+      setError(errText(e, "Could not start your free trial."));
     } finally {
       window.scrollTo({ top: 0, behavior: "smooth" });
       setBusy(false);
@@ -127,7 +128,7 @@ export default function TokensPanel() {
       }
     } catch (e) {
       setQuote(null);
-      setError(e instanceof Error ? e.message : "Could not add Dragon Access.");
+      setError(errText(e, "Could not add Dragon Access."));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setBusy(false);
@@ -153,7 +154,7 @@ export default function TokensPanel() {
       if (!res.ok || !data.url) throw new Error(data.error ?? "Could not open the subscription page.");
       window.location.href = data.url;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not open the subscription page.");
+      setError(errText(e, "Could not open the subscription page."));
       setBusy(false);
     }
   }

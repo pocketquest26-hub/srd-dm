@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Campaign } from "@/lib/campaign";
 import { HAGGLE_DC, cpText, saleLines } from "@/lib/trade";
+import { errText } from "@/lib/error-text";
 
 /** The sell window: what is marked to sell, at what price, and a haggle roll for a better one. */
 export default function TradeModal({
@@ -55,7 +56,7 @@ export default function TradeModal({
         text: j.outcome ? `${(j.who ?? []).join(" and ")} rolled ${j.outcome.die} + ${j.outcome.bonus} = ${j.outcome.total}. ${j.outcome.text}` : "Sold at the standard price.",
       });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "The sale failed.");
+      setErr(errText(e, "The sale failed."));
     } finally {
       setBusy(false);
     }

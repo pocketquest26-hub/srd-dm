@@ -8,6 +8,7 @@ import { COMPANION_ROLES } from "@/lib/companion-roles";
 import { CLASSES } from "@/lib/srd-data";
 import { customSubclassesFor } from "@/lib/custom-subclasses";
 import { subclassFeatureList } from "@/lib/srd-subclasses";
+import { errText } from "@/lib/error-text";
 
 interface Recommendation {
   subclass: string;
@@ -71,7 +72,7 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
       const data = await post({ companionId, ...(role ? { role } : {}), ...(prefs ? { prefs } : {}) });
       onDone({ campaign: data.campaign as Campaign, message: (data.message as CampaignMessage | null) ?? null });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
     } finally {
       setBusy(null);
     }
@@ -111,7 +112,7 @@ export default function CompanionLevelUps({ campaign, onClose, onChoose, onDone 
       }
     } catch (e) {
       setFlow({ id: c.id, stage: "role", role, answers: [] });
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
     }
   }
 

@@ -21,6 +21,7 @@ import {
   perkPointsLeft,
   removePerk,
 } from "@/lib/dragon";
+import { errText } from "@/lib/error-text";
 
 interface Props {
   campaign: Campaign;
@@ -92,7 +93,7 @@ export default function DragonGrowthModal({ campaign, onClose, onDone }: Props) 
       }
       onDone({ campaign: updated as Campaign, message });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
       setSaving(false);
     }
   }

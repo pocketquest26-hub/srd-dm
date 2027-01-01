@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Campaign, CampaignMessage } from "@/lib/campaign";
 import { CLASSES, type ClassId } from "@/lib/srd-data";
+import { errText } from "@/lib/error-text";
 
 interface Props {
   campaign: Campaign;
@@ -37,7 +38,7 @@ export default function CompanionClassChoice({ campaign, onClose, onDone }: Prop
       if (!response.ok || !data.campaign) throw new Error(data.error ?? "Could not save the class.");
       onDone({ campaign: data.campaign, message: data.message ?? null });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
     } finally {
       setBusy(null);
     }

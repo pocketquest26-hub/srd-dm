@@ -33,6 +33,7 @@ import { partyLoad } from "@/lib/encumbrance";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
 import { formatClock, getClock } from "@/lib/world-clock";
+import { errText, CONNECTION_DROPPED } from "@/lib/error-text";
 
 type Tab = "adventure" | "spellbook" | "notes";
 
@@ -240,7 +241,7 @@ export default function AdventurePage() {
         setMessages(((messageData ?? []) as CampaignMessage[]).slice().reverse());
         if ((messageData ?? []).length < 300) setNoMoreOlder(true);
       } catch (e) {
-        if (!cancelled) setLoadError(e instanceof Error ? e.message : "Could not load this adventure.");
+        if (!cancelled) setLoadError(errText(e, "Could not load this adventure."));
       }
     }
     load();
@@ -452,7 +453,7 @@ export default function AdventurePage() {
         body: JSON.stringify({ campaignId: id, message: text, spentUses }),
       }).catch(() => {
         // The connection dropped, but the server may still finish and save this turn. Do not put the text back to be sent again.
-        throw new Error("The connection dropped while the DM was writing. The DM may still finish: wait about a minute, then reload this page to see the reply before you send anything again.");
+        throw new Error(CONNECTION_DROPPED);
       });
       // Another turn for this adventure was saved first (a repeat send): this reply was thrown away, so show the saved story.
       if (response.status === 409) {
@@ -472,8 +473,8 @@ export default function AdventurePage() {
     } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
       // After a dropped connection the turn may still be saved, so the text is not put back (that made a second copy).
-      if (!(e instanceof Error && e.message.startsWith("The connection dropped"))) setInput(text);
-      setSendError(e instanceof Error ? e.message : "Something went wrong.");
+      if (!(e instanceof Error && e.message === CONNECTION_DROPPED)) setInput(text);
+      setSendError(errText(e, "Something went wrong."));
     } finally {
       setSending(false);
       sendingRef.current = false;
@@ -507,7 +508,7 @@ export default function AdventurePage() {
       setRedoOpen(false);
       setRedoReason("");
     } catch (e) {
-      setRedoError(e instanceof Error ? e.message : "Something went wrong.");
+      setRedoError(errText(e, "Something went wrong."));
     } finally {
       setSending(false);
       sendingRef.current = false;

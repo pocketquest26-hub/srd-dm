@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { errText } from "@/lib/error-text";
 
 export default function ResetPage() {
   /** True when a guest is choosing their first password after confirming their email. */
@@ -28,7 +29,7 @@ export default function ResetPage() {
       if (e) throw e;
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
     } finally {
       setBusy(false);
     }

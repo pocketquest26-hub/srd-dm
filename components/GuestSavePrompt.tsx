@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { TERMS_VERSION } from "@/lib/terms";
+import { errText } from "@/lib/error-text";
 
 const SEEN_KEY = "pq-guest-save-seen";
 
@@ -61,7 +62,7 @@ export default function GuestSavePrompt({ onContinue, returning = false }: { onC
       }
       setSentTo(mail);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
     } finally {
       setBusy(false);
     }

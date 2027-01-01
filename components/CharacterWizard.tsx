@@ -73,6 +73,7 @@ import {
   type StepId,
   type WizardState,
 } from "@/lib/character-builder";
+import { errText } from "@/lib/error-text";
 
 /* ------------------------------------------------------------------ */
 /* Small UI pieces                                                     */
@@ -1492,7 +1493,7 @@ export default function CharacterWizard({ initialKind = "classic" }: { initialKi
       if (user.is_anonymous || !user.email) setGuestPrompt(true);
       else router.push(`/adventure/${campaignId}`);
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Something went wrong while saving.");
+      setSaveError(errText(e, "Something went wrong while saving."));
     } finally {
       setSaving(false);
     }

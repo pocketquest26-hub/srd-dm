@@ -37,6 +37,7 @@ import {
   planLevelUp,
   type LevelUpChoice,
 } from "@/lib/leveling";
+import { errText } from "@/lib/error-text";
 
 interface Props {
   campaign: Campaign;
@@ -366,7 +367,7 @@ export default function LevelUpModal({ campaign, onClose, onDone, companionId }:
 
       onDone({ campaign: updated as Campaign, message: (message as CampaignMessage | null) ?? null });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
       setSaving(false);
     }
   }

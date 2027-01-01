@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { TERMS_VERSION } from "@/lib/terms";
+import { errText } from "@/lib/error-text";
 
 type Status = "loading" | "none" | "guest" | "member";
 type Mode = "login" | "create";
@@ -51,7 +52,7 @@ export default function AccountPanel() {
       await supabase.auth.signOut();
       window.location.href = "/?deleted=1";
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete the account.");
+      setError(errText(e, "Could not delete the account."));
       setBusy(false);
     }
   }
@@ -152,7 +153,7 @@ export default function AccountPanel() {
         setMessage(`We sent a link to ${mail}. Open it to confirm your email and start playing. Check your spam folder if you do not see it.`);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(errText(e, "Something went wrong."));
     } finally {
       setBusy(false);
     }
