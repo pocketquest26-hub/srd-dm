@@ -25,6 +25,8 @@ interface RawStatus {
   balance: number;
   is_owner: boolean;
   dragon_active: boolean;
+  dragon_trial_until?: string | null;
+  dragon_trial_available?: boolean;
   plan_tokens: number | null;
   subscription_status: string | null;
   customer_id: string | null;
@@ -47,6 +49,8 @@ export async function toInfo(raw: RawStatus | null, user: User): Promise<TokenIn
     balance: raw?.balance ?? 0,
     isOwner: raw?.is_owner ?? false,
     dragonActive: raw?.dragon_active ?? false,
+    dragonTrialUntil: raw?.dragon_trial_until ?? null,
+    dragonTrialAvailable: raw?.dragon_trial_available ?? false,
     planTokens: raw?.plan_tokens ?? null,
     subscriptionStatus: raw?.subscription_status ?? null,
     hasCustomer: Boolean(raw?.customer_id),

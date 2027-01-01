@@ -80,7 +80,12 @@ export interface TokenInfo {
   payments: boolean;
   balance: number;
   isOwner: boolean;
+  /** Dragon Access that is paid for, or given for good. A free trial is separate, see below. */
   dragonActive: boolean;
+  /** When the free Dragon Access trial ends or ended (null if it was never started). */
+  dragonTrialUntil: string | null;
+  /** True if this player can still start the free trial. */
+  dragonTrialAvailable: boolean;
   planTokens: number | null;
   subscriptionStatus: string | null;
   hasCustomer: boolean;
@@ -103,6 +108,27 @@ export const FIRST_PURCHASE_BONUS_PERCENT = 20;
 /** The bonus tokens a first pack of this size comes with. */
 export function firstPackBonusFor(tokens: number): number {
   return Math.floor((tokens * FIRST_PURCHASE_BONUS_PERCENT) / 100);
+}
+
+/** How long the free Dragon Access trial lasts (the database function holds the real number). */
+export const DRAGON_TRIAL_DAYS = 7;
+
+/** True while a free Dragon Access trial is running. */
+export function trialRunning(until: string | null | undefined): boolean {
+  return Boolean(until) && new Date(until as string).getTime() > Date.now();
+}
+
+/** Plain words for how much of the trial is left. */
+export function trialLeft(until: string): string {
+  const hours = Math.max(1, Math.ceil((new Date(until).getTime() - Date.now()) / 3_600_000));
+  if (hours < 24) return hours === 1 ? "1 hour" : `${hours} hours`;
+  const days = Math.ceil(hours / 24);
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+/** Can this player create and play dragons right now? */
+export function canPlayDragons(info: TokenInfo): boolean {
+  return info.dragonActive || trialRunning(info.dragonTrialUntil) || info.isOwner || !info.enforced;
 }
 
 export function tokensEnforced(): boolean {

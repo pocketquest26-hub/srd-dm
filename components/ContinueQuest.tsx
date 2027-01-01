@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { CLASSES, type ClassId } from "@/lib/srd-data";
-import type { TokenInfo } from "@/lib/tokens";
+import { canPlayDragons, type TokenInfo } from "@/lib/tokens";
 
 interface QuestSummary {
   id: string;
@@ -79,7 +79,7 @@ export default function ContinueQuest() {
           const res = await fetch("/api/tokens", { headers: { Authorization: `Bearer ${sessionData.session.access_token}` } });
           if (res.ok) {
             const info = (await res.json()) as TokenInfo;
-            if (!cancelled) setDragonOk(info.dragonActive || info.isOwner || !info.enforced);
+            if (!cancelled) setDragonOk(canPlayDragons(info));
           }
         } catch {
           /* leave it open */
@@ -134,7 +134,7 @@ export default function ContinueQuest() {
                   <div>
                     <div className="font-medium text-neutral-100">{q.title.split(":")[0]}</div>
                     {heroLine(q) && <div className="text-xs text-amber-200">{heroLine(q)}</div>}
-                    {q.dragon_color && dragonOk === false && <div className="text-xs font-semibold text-amber-300">Needs Dragon Access. Tap to subscribe.</div>}
+                    {q.dragon_color && dragonOk === false && <div className="text-xs font-semibold text-amber-300">Needs Dragon Access. Your dragon is safe. Tap to unlock.</div>}
                     <div className="text-xs text-neutral-500">
                       Last played {new Date(q.updated_at).toLocaleDateString()}
                     </div>

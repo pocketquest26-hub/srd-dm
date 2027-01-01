@@ -74,7 +74,7 @@ const sections: { title: string; body: string[] }[] = [
       "Your subscription tokens are added to your account on each renewal day, when the month's charge is made.",
       "You can cancel at any time before your next renewal day, and you will not be charged again. If you cancel on or after your renewal day, or you miss it, you will still be billed for that month, and your subscription simply ends and does not renew the next month. A month that has already been billed is generally not refunded, except as described in section 9.",
       "If a payment fails, we may pause or end your subscription. We may change subscription prices and token amounts with notice before your next renewal. Payments are handled by Stripe under its own terms (see section 9).",
-      "Dragon Access is a monthly subscription that lets you create and play dragon characters. It can be bought on its own or added to a monthly token plan. If your Dragon Access ends, you cannot open or play your dragon characters, but they stay saved on your account and become available again if you subscribe again. Deleting your account removes them for good.",
+      "Dragon Access is a monthly subscription that lets you create and play dragon characters. It can be bought on its own or added to a monthly token plan. New players may be offered one free 7-day trial of Dragon Access, which needs an account with a confirmed email but no payment card. The trial ends by itself and never turns into a paid subscription. Turns still use tokens during the trial. If your Dragon Access or trial ends, you cannot open or play your dragon characters, but they stay saved on your account and become available again if you subscribe again. Deleting your account removes them for good.",
     ],
   },
   {

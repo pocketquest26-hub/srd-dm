@@ -3,7 +3,7 @@
 import { grantCampaignGear } from "@/lib/class-gear";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { LOW_TOKENS, PLACEHOLDER_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { LOW_TOKENS, PLACEHOLDER_TOKENS, trialLeft, trialRunning, type TokenInfo } from "@/lib/tokens";
 import { categoryOf } from "@/lib/item-info";
 import { useParams } from "next/navigation";
 import GuestSavePrompt, { guestPromptSeen } from "@/components/GuestSavePrompt";
@@ -106,6 +106,7 @@ export default function AdventurePage() {
   const [tokenInfo, setTokenInfo] = useState<TokenInfo | null>(null);
   /** A guest came back to a character that lives only in this browser: offer to save it. */
   const [guestPrompt, setGuestPrompt] = useState(false);
+  const [trialHidden, setTrialHidden] = useState(false);
 
   // The token balance shown above the Send button (only real when tokens are switched on).
   useEffect(() => {
@@ -526,6 +527,10 @@ export default function AdventurePage() {
   const carriedLabel = `${Math.round(load.carried)}/${Math.round(load.capacity)} lb`;
   const nextXp = sheet.dragon ? null : xpForLevel(sheet.level + 1);
   const growthReady = sheet.dragon ? perkPointsLeft(sheet.dragon) > 0 || ageUpCheck(sheet.dragon).ok : false;
+
+  // In the last two days of a free dragon trial, a dragon player gets a reminder
+  const trialEnd = tokenInfo?.enforced && !tokenInfo.dragonActive && !tokenInfo.isOwner ? tokenInfo.dragonTrialUntil : null;
+  const trialSoon = sheet.dragon && trialEnd && trialRunning(trialEnd) && new Date(trialEnd).getTime() - Date.now() < 2 * 86_400_000 ? trialEnd : null;
 
   // Item names typed or tapped into the prompt show in their rarity color
   const itemColors = new Map<string, string>();
@@ -1006,6 +1011,22 @@ export default function AdventurePage() {
           onKeepNew={() => chooseLook(true)}
           onKeepOld={() => chooseLook(false)}
         />
+      )}
+
+      {trialSoon && !trialHidden && (
+        <div className="fixed inset-x-3 top-3 z-40 mx-auto max-w-md rounded-xl border border-amber-400 bg-neutral-900 p-3 text-sm text-neutral-200 shadow-lg" role="status">
+          <p>
+            <span className="font-bold text-amber-100">Your dragon trial ends in {trialLeft(trialSoon)}.</span> You will not be charged, and your dragon stays saved. Get Dragon Access to keep playing it.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Link href="/tokens" className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-neutral-950">
+              Keep my dragon
+            </Link>
+            <button type="button" onClick={() => setTrialHidden(true)} className="rounded-lg border border-neutral-600 px-3 py-1.5 text-xs font-semibold">
+              Later
+            </button>
+          </div>
+        </div>
       )}
 
       {guestPrompt && <GuestSavePrompt returning onContinue={() => setGuestPrompt(false)} />}

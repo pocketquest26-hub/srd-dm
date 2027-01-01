@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import CheckoutBox, { canEmbedCheckout } from "@/components/CheckoutBox";
 import { createClient } from "@/lib/supabase/client";
-import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, firstPackBonusFor, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
+import { DRAGON_ADDON, DRAGON_ALONE, PACKS, PLACEHOLDER_TOKENS, PLANS, LOW_TOKENS, dollars, planSaving, FIRST_PURCHASE_BONUS_PERCENT, firstPackBonusFor, DRAGON_TRIAL_DAYS, trialLeft, trialRunning, REFERRAL_TOKENS, type TokenInfo } from "@/lib/tokens";
 
 function Soon() {
   return <span className="shrink-0 rounded-full border border-neutral-600 px-2 py-0.5 text-xs text-neutral-400">Coming soon</span>;
@@ -93,6 +93,23 @@ export default function TokensPanel() {
     }
   }
 
+  async function startTrial() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await authed("/api/dragon-trial", { method: "POST" });
+      const data = (await res.json()) as { error?: string; info?: TokenInfo };
+      if (!res.ok) throw new Error(data.error ?? "Could not start your free trial.");
+      if (data.info) setInfo(data.info);
+      setMessage(`Your ${DRAGON_TRIAL_DAYS}-day dragon trial has started! No card needed, and it ends by itself.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start your free trial.");
+    } finally {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setBusy(false);
+    }
+  }
+
   async function addDragon(confirm: boolean) {
     setBusy(true);
     setError(null);
@@ -162,6 +179,9 @@ export default function TokensPanel() {
   const off = Boolean(info && !live);
   const subscribed = info?.subscriptionStatus === "active";
   const showBonus = Boolean(live && info?.firstPackBonus);
+  const onTrial = Boolean(live && !info?.dragonActive && trialRunning(info?.dragonTrialUntil));
+  const trialEnded = Boolean(live && info?.dragonTrialUntil && !info.dragonActive && !onTrial);
+  const offerTrial = Boolean(!off && !info?.dragonActive && (!info || info.guest || info.dragonTrialAvailable));
   const canAddDragon = Boolean(live && subscribed && !info?.dragonActive);
   const lowBalance = Boolean(info?.enforced && !info.isOwner && info.balance < LOW_TOKENS);
 
@@ -235,6 +255,44 @@ export default function TokensPanel() {
             Share PocketQuest
           </button>
         </section>
+      )}
+
+      {offerTrial && (
+        <section className="mb-5 rounded-xl border-2 border-emerald-400 bg-emerald-500/10 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-300">{DRAGON_TRIAL_DAYS}-day free trial, no card needed</p>
+          <h2 className="mt-1 text-xl font-bold text-amber-100">Play a dragon free for {DRAGON_TRIAL_DAYS} days</h2>
+          <p className="mt-2 text-sm text-neutral-300">
+            Create a dragon and play it for a week. Turns use tokens as usual. When the trial ends you are not charged, and your dragon stays saved for when you want it back. One trial per player.
+          </p>
+          {info && !info.guest ? (
+            <button type="button" disabled={busy} onClick={startTrial} className={`${buy} mt-3 w-full`}>
+              {busy ? "One moment..." : "Start my free trial"}
+            </button>
+          ) : (
+            <p className="mt-3 text-sm font-semibold text-amber-200">
+              <Link href="/" className="underline">
+                {info ? "Save your account on the home page" : "Create an account on the home page"}
+              </Link>{" "}
+              with an email to start your trial.
+            </p>
+          )}
+        </section>
+      )}
+
+      {onTrial && info?.dragonTrialUntil && (
+        <section className="mb-5 rounded-xl border-2 border-emerald-400 bg-emerald-500/10 p-4">
+          <h2 className="text-xl font-bold text-amber-100">Your dragon trial: {trialLeft(info.dragonTrialUntil)} left</h2>
+          <p className="mt-2 text-sm text-neutral-300">
+            It ends by itself on {new Date(info.dragonTrialUntil).toLocaleString("en-US", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}. You will not be charged. To keep playing your dragon after that, get Dragon Access below.
+          </p>
+          <Link href="/create?kind=dragon" className={`${buy} mt-3 block w-full text-center`}>
+            Create a dragon
+          </Link>
+        </section>
+      )}
+
+      {trialEnded && (
+        <p className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">Your free dragon trial has ended. Your dragon is safe and saved. Get Dragon Access to keep playing it.</p>
       )}
 
       {canAddDragon ? (

@@ -10,7 +10,7 @@ import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { chargeTokens, readStatus } from "@/lib/token-server";
-import { TOKENS_PER_TURN, tokensEnforced } from "@/lib/tokens";
+import { TOKENS_PER_TURN, tokensEnforced, trialRunning } from "@/lib/tokens";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { applyTurn } from "@/lib/dm-state";
@@ -1090,7 +1090,7 @@ export async function POST(request: Request) {
     const status = await readStatus(supabase);
     paysTokens = !status?.is_owner;
     if (status && !status.is_owner) {
-      if (campaign.character_sheet.dragon && !status.dragon_active) {
+      if (campaign.character_sheet.dragon && !status.dragon_active && !trialRunning(status.dragon_trial_until)) {
         return NextResponse.json(
           { error: "Dragon characters need Dragon Access. Your dragon is safe and stays saved. Get Dragon Access on the Tokens page to play it.", code: "dragon_locked" },
           { status: 402 },
