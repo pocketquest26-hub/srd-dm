@@ -29,6 +29,7 @@ import SheetModal from "@/components/SheetModal";
 import PortraitChoice from "@/components/PortraitChoice";
 import { portraitHash } from "@/lib/portrait";
 import Spellbook from "@/components/Spellbook";
+import Abilities from "@/components/Abilities";
 import { partyLoad } from "@/lib/encumbrance";
 import { canLevelUp, describeClassLevels, getClassLevels, xpForLevel } from "@/lib/leveling";
 import type { Campaign, CampaignMessage, NoteEntry } from "@/lib/campaign";
@@ -39,7 +40,7 @@ type Tab = "adventure" | "spellbook" | "notes";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "adventure", label: "Adventure" },
-  { id: "spellbook", label: "Spellbook" },
+  { id: "spellbook", label: "Spells/Abilities" },
   { id: "notes", label: "Notes" },
 ];
 
@@ -674,7 +675,7 @@ export default function AdventurePage() {
         </div>
         <div className="mt-0.5 text-xs text-amber-200/80">{formatClock(getClock(campaign.notes))}</div>
         <nav className="mt-2 flex gap-1">
-          {TABS.filter((t) => t.id !== "spellbook" || Boolean(campaign.character_sheet.spellcasting)).map((t) => (
+          {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -808,8 +809,15 @@ export default function AdventurePage() {
         </>
       )}
 
-      {tab === "spellbook" && campaign.character_sheet.spellcasting && (
+      {tab === "spellbook" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
+          <Abilities
+            campaign={campaign}
+            onUse={(name) => {
+              setInput((cur) => `${cur}${cur && !/\s$/.test(cur) ? " " : ""}I use ${name}.`);
+              setTab("adventure");
+            }}
+          />
           <Spellbook
             campaign={campaign}
             onPickSpell={(name) => {
