@@ -5,6 +5,7 @@
  * to respond (it can roll dice), saves the story and the updated campaign state.
  */
 
+import { skillCheckXp, auditSkillChecksReported } from "@/lib/check-xp";
 import { auditAttacks, auditPointOfView, auditRollOrder, auditRollTalk, auditRoundOrder, auditLootRecorded, auditLootItemsRecorded, auditFoeCounts, auditRageRecorded, auditInitiativeRolled, auditDuplicateDamage, auditCheckModifiers, auditXpRecorded, auditPurchaseRecorded, auditSaveOutcome, auditSpellSlotSpent } from "@/lib/attack-audit";
 import { callCostCents, costLine, stripCostLine, sumCostLines } from "@/lib/cost";
 import Anthropic from "@anthropic-ai/sdk";
@@ -158,6 +159,7 @@ const TOOLS: Anthropic.Tool[] = [
         mastery_marks: { type: "array", description: "Weapon mastery effects your characters or the foes just put on a creature THIS turn: one entry per hit (or miss for Graze) that left a lingering effect. Vex (an attacker's hit: its next attack against that creature has Advantage), Sap (the creature has Disadvantage on its next attack), Slow (its Speed is cut by 10), Topple (it was knocked Prone). The game remembers them and shows them back to you next turn.", items: { type: "object", properties: { foe: { type: "string", description: "The creature the effect is on, named the same way as in fight_foes." }, effect: { type: "string", enum: ["vex", "sap", "slow", "topple"] }, by: { type: "string", description: "Name of the attacker who applied it." } }, required: ["foe", "effect", "by"] } },
         mastery_used: { type: "array", description: "Mastery effects that were USED UP or ENDED this turn (for example the Advantage from Vex was spent on the next attack, or the foe took its attacked turn after Sap).", items: { type: "object", properties: { foe: { type: "string" }, effect: { type: "string", enum: ["vex", "sap", "slow", "topple"] } }, required: ["foe", "effect"] } },
         fight_foe_status: { type: "array", description: "FOE STATUS LEDGER. Report in the SAME turn each time foes registered in fight_foes are killed, flee, or are captured: one entry per kind of foe, with the status (dead, fled or captured), how many, and where it happened (a few words, such as the culvert mouth or the north gate). Dead foes stay where they fell and their position never changes; the game then knows exactly which bodies lie where and which foes are still alive. When the fight ends, make sure every foe that died has been reported dead and every foe that ran off or was taken has been reported fled or captured.", items: { type: "object", properties: { name: { type: "string", description: "The foe's name exactly as in fight_foes." }, status: { type: "string", enum: ["dead", "fled", "captured"] }, count: { type: "integer" }, where: { type: "string" } }, required: ["name", "status"] } },
+        skill_check_dcs: { type: "array", items: { type: "object", properties: { check: { type: "string", description: "The exact label of the roll token, for example Stealth Check (Alastur)." }, dc: { type: "integer", description: "The DC you fixed before the roll." }, obstacle: { type: "string", description: "A few words naming what stands in the way (the same words for every roll against the same obstacle)." } }, required: ["check", "dc"] }, description: "Every skill or ability CHECK (never a saving throw, attack or initiative) the player or a party member rolled this turn: the roll label, the DC and the obstacle. The game compares the rolled total to the DC and pays the experience itself, so never put skill-check XP in xp_gained." },
         fight_resolved: { type: "boolean", description: "TRUE in the turn the last enemy of the fight is defeated, driven off, captured or surrenders. The game then adds up the ledger and pays the party's share itself." },
         trap_changes: {
           type: "object",
@@ -657,7 +659,7 @@ const TOOLS: Anthropic.Tool[] = [
           type: "object",
           properties: {
             hit_point_change: { type: "integer" },
-            xp_gained: { type: "integer", description: "Experience Points earned this turn. FILL THIS IN whenever the player finishes a small task, errand, favor, repair, rescue, healing or other help for someone (10 XP trivial, 25 XP small errand with some effort, 50 XP real work or danger at levels 1-2, scaled up at higher levels), or overcomes an obstacle with a successful skill check (5, 10, 25 or 50 XP at levels 1-2 for an easy, medium, hard or very hard check; never for a saving throw). The sheet changes ONLY from this number; saying XP in the story does nothing. Not for fights (the game pays those from the foe ledger)." },
+            xp_gained: { type: "integer", description: "Experience Points earned this turn. FILL THIS IN whenever the player finishes a small task, errand, favor, repair, rescue, healing or other help for someone (10 XP trivial, 25 XP small errand with some effort, 50 XP real work or danger at levels 1-2, scaled up at higher levels), or overcomes an obstacle with a successful skill check (the game pays skill checks itself from skill_check_dcs, so do not add it here). The sheet changes ONLY from this number; saying XP in the story does nothing. Not for fights (the game pays those from the foe ledger)." },
             conditions_added: { type: "array", items: { type: "string" } },
             conditions_removed: { type: "array", items: { type: "string" } },
             loadouts: {
@@ -1441,6 +1443,7 @@ export async function POST(request: Request) {
             ...auditLootItemsRecorded(shown, reportCall.input),
             ...auditXpRecorded(shown, reportCall.input),
             ...auditPurchaseRecorded(shown, reportCall.input),
+            ...auditSkillChecksReported(shown, reportCall.input, [(campaign.character_sheet as { name?: string }).name ?? "", ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name)]),
             ...auditSaveOutcome(
               shown,
               typeof campaign.character_sheet.spellcasting?.saveDC === "number" ? campaign.character_sheet.spellcasting.saveDC : null,
@@ -1588,6 +1591,23 @@ export async function POST(request: Request) {
       const sentences = prose.split(/(?<=[.!?])\s+/);
       const kind = !atLair && sentences.some((x) => arrive.test(x) && !unsure.test(x)) ? "entered" : atLair && sentences.some((x) => depart.test(x) && !unsure.test(x)) ? "left" : null;
       if (kind) toApply = { ...rep, dragon_changes: { ...dc, lair: kind } };
+    }
+  }
+  // Experience for passed skill checks: the game reads each rolled total against the DC the DM reported, and pays it itself.
+  if (toApply && typeof toApply === "object") {
+    const rep = toApply as Record<string, unknown>;
+    if (typeof rep.narration === "string") {
+      const names = [(campaign.character_sheet as { name?: string }).name ?? "", ...(campaign.notes.companions ?? []).filter((c) => c.inParty).map((c) => c.sheet.name)];
+      const paid = skillCheckXp(insertRolls(rep.narration, rolls, pool, initBonusMap).text, rep, names);
+      if (paid.xp > 0) {
+        const cc = (rep.character_changes && typeof rep.character_changes === "object" ? rep.character_changes : {}) as Record<string, unknown>;
+        const partySize = 1 + (campaign.notes.companions ?? []).filter((c) => c.inParty).length;
+        toApply = {
+          ...rep,
+          character_changes: { ...cc, xp_gained: (Number(cc.xp_gained) > 0 ? Number(cc.xp_gained) : 0) + paid.xp },
+          narration: `${rep.narration}\n\nSkill check passed: ${paid.obstacles.join(", ")}. ${partySize > 1 ? "Each of you earns" : "You earn"} ${paid.xp} experience.`,
+        };
+      }
     }
   }
   const turn = applyTurn(campaign, toApply, (max) => randomInt(max), playerText);
