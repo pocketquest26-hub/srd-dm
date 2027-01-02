@@ -657,7 +657,7 @@ const TOOLS: Anthropic.Tool[] = [
           type: "object",
           properties: {
             hit_point_change: { type: "integer" },
-            xp_gained: { type: "integer", description: "Experience Points earned this turn. FILL THIS IN whenever the player finishes a small task, errand, favor, repair, rescue, healing or other help for someone (10 XP trivial, 25 XP small errand with some effort, 50 XP real work or danger at levels 1-2, scaled up at higher levels), or overcomes an obstacle with a check. The sheet changes ONLY from this number; saying XP in the story does nothing. Not for fights (the game pays those from the foe ledger)." },
+            xp_gained: { type: "integer", description: "Experience Points earned this turn. FILL THIS IN whenever the player finishes a small task, errand, favor, repair, rescue, healing or other help for someone (10 XP trivial, 25 XP small errand with some effort, 50 XP real work or danger at levels 1-2, scaled up at higher levels), or overcomes an obstacle with a successful skill check (10 to 200 XP by the check's DC, never for a saving throw). The sheet changes ONLY from this number; saying XP in the story does nothing. Not for fights (the game pays those from the foe ledger)." },
             conditions_added: { type: "array", items: { type: "string" } },
             conditions_removed: { type: "array", items: { type: "string" } },
             loadouts: {
